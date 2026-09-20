@@ -848,10 +848,10 @@ export default function App() {
   const [faculties, setFaculties] = useState<Faculty[]>(() =>
     loadStorage("et_faculties", INITIAL_FACULTIES),
   );
-  const [majors, setMajors] = useState<Major[]>([]);
-  const [classGroups, setClassGroups] = useState<ClassGroup[]>(() =>
-    loadStorage("et_classes", INITIAL_CLASS_GROUPS),
+  const [majors, setMajors] = useState<Major[]>(() =>
+    loadStorage("et_majors", INITIAL_MAJORS),
   );
+  const [classGroups, setClassGroups] = useState<ClassGroup[]>([]);
   const [courseSections, setCourseSections] = useState<CourseSection[]>(() =>
     loadStorage("et_sections", INITIAL_COURSE_SECTIONS),
   );
@@ -865,7 +865,7 @@ export default function App() {
   useEffect(() => saveStorage("et_exams", exams), [exams]);
   useEffect(() => saveStorage("et_admins", admins), [admins]);
   useEffect(() => saveStorage("et_faculties", faculties), [faculties]);
-  useEffect(() => saveStorage("et_classes", classGroups), [classGroups]);
+  useEffect(() => saveStorage("et_majors", majors), [majors]);
   useEffect(() => saveStorage("et_sections", courseSections), [courseSections]);
   useEffect(() => saveStorage("et_grades", grades), [grades]);
 
@@ -943,14 +943,66 @@ export default function App() {
     }
   };
 
+  // ── Lớp: đồng bộ trực tiếp với SQL Server ──
+  const loadClassGroupsFromApi = async () => {
+    try {
+      const res = await fetch(`${API_BASE}/api/lop`, {
+        method: "GET",
+        cache: "no-store",
+      });
+
+      const rows = await res.json().catch(() => []);
+
+      if (!res.ok || !Array.isArray(rows)) {
+        throw new Error(rows?.message || `API lỗi ${res.status}`);
+      }
+
+      const mapped: ClassGroup[] = rows.map((r: any) => {
+        const facultyCode = String(r.MaKhoa ?? "").trim();
+        const majorCode = String(r.MaNganh ?? "").trim();
+
+        const faculty = faculties.find(
+          (f) =>
+            String(f.code ?? "").trim() === facultyCode ||
+            String(f.id ?? "").trim() === facultyCode,
+        );
+
+        const major = majors.find(
+          (m) =>
+            String(m.code ?? "").trim() === majorCode ||
+            String(m.id ?? "").trim() === majorCode,
+        );
+
+        return {
+          id: String(r.MaLop ?? "").trim(),
+          name: String(r.TenLop ?? "").trim(),
+          cohort: String(r.Khoa_Hoc ?? "").trim(),
+          facultyId: faculty?.id ?? facultyCode,
+          majorId: major?.id ?? majorCode,
+          // Giữ luôn tên ngành từ API /api/lop để hiển thị được
+          // ngay cả khi localStorage của frontend chưa có ngành đó.
+          majorName: String(r.TenNganh ?? "").trim(),
+          studentCount: Number(r.SoSinhVien ?? 0),
+          adviser: String(r.TenGVCN ?? "").trim() || undefined,
+        } as ClassGroup & { majorName?: string };
+      });
+
+      setClassGroups(mapped);
+      console.log(`✅ Backend trả về ${mapped.length} lớp.`);
+    } catch (err) {
+      console.error("❌ Không tải được danh sách lớp từ Backend:", err);
+      setClassGroups([]);
+    }
+  };
+
   // Khi App mở lên: lấy sinh viên, giảng viên, khoa, môn học và phân công từ SQL Server.
   useEffect(() => {
     void loadStudentsFromApi();
     void loadTeachersFromApi();
     void loadFacultiesFromApi();
-    void loadMajorsFromApi();
     void loadCoursesFromApi();
     void loadTeachingAssignmentsFromApi();
+    void loadClassGroupsFromApi();
   }, []);
 
   const addStudent = async (s: StudentAccount): Promise<boolean> => {
@@ -1124,59 +1176,42 @@ export default function App() {
         const rows = await res.json();
         if (Array.isArray(rows)) {
           setFaculties(
-            rows.map((r: any) => ({
-              id: String(r.MaKhoa).trim(),
-              code: String(r.MaKhoa).trim(),
-              name: String(r.TenKhoa).trim(),
-              description: r.MoTa ? String(r.MoTa).trim() : "",
-              createdAt: r.NgayThanhLap
-                ? (() => {
-                    const iso = String(r.NgayThanhLap).slice(0, 10);
-                    const [y, m, d] = iso.split("-");
-                    return y && m && d ? `${d}/${m}/${y}` : iso;
-                  })()
-                : "",
-              roles: Array.isArray(r.roles) ? r.roles : [],
-            })),
+            rows.map((r: any) => {
+              const code = String(r.MaKhoa ?? "").trim();
+              // Giữ lại id cũ của frontend (ví dụ F001) nếu khoa đã tồn tại
+              // để liên kết với facultyId của INITIAL_MAJORS/localStorage.
+              const existing =
+                INITIAL_FACULTIES.find(
+                  (f) =>
+                    String(f.code ?? "").trim() === code ||
+                    String(f.id ?? "").trim() === code,
+                ) ??
+                faculties.find(
+                  (f) =>
+                    String(f.code ?? "").trim() === code ||
+                    String(f.id ?? "").trim() === code,
+                );
+              return {
+                id: existing?.id ?? code,
+                code,
+                name: String(r.TenKhoa ?? "").trim(),
+                description: r.MoTa ? String(r.MoTa).trim() : "",
+                createdAt: r.NgayThanhLap
+                  ? (() => {
+                      const iso = String(r.NgayThanhLap).slice(0, 10);
+                      const [y, m, d] = iso.split("-");
+                      return y && m && d ? `${d}/${m}/${y}` : iso;
+                    })()
+                  : "",
+                roles: Array.isArray(r.roles) ? r.roles : [],
+              };
+            }),
           );
           console.log(`✅ Backend trả về ${rows.length} khoa.`);
         }
       }
     } catch (e) {
       console.warn("Không tải được danh sách khoa từ backend:", e);
-    }
-  };
-
-  const loadMajorsFromApi = async () => {
-    try {
-      const res = await fetch(`${API_BASE}/api/nganh`, {
-        method: "GET",
-        cache: "no-store",
-      });
-      const rows = await res.json().catch(() => []);
-      if (!res.ok || !Array.isArray(rows)) {
-        throw new Error(rows?.message || `API lỗi ${res.status}`);
-      }
-
-      setMajors(
-        rows.map(
-          (r: any) =>
-            ({
-              id: String(r.MaNganh ?? "").trim(),
-              code: String(r.MaNganh ?? "").trim(),
-              name: String(r.TenNganh ?? "").trim(),
-              facultyId: String(r.MaKhoa ?? "").trim(),
-              credits: Number(r.SoTinChiTotNghiep ?? 140),
-              duration: Number(r.ThoiGianDaoTao ?? 4),
-              studentCount: Number(r.SoSinhVien ?? 0),
-              classCount: Number(r.SoLop ?? 0),
-            }) as Major,
-        ),
-      );
-      console.log(`✅ Backend trả về ${rows.length} ngành.`);
-    } catch (err) {
-      console.error("❌ Không tải được ngành từ Backend:", err);
-      setMajors([]);
     }
   };
 
@@ -1535,39 +1570,59 @@ export default function App() {
     }
   };
 
-  const majorPayload = (m: Major) => ({
-    MaNganh: String(m.code || m.id || "")
-      .trim()
-      .toUpperCase(),
-    TenNganh: String(m.name || "").trim(),
-    MaKhoa: String(m.facultyId || "").trim(),
-    SoTinChiTotNghiep: Number(m.credits ?? 140),
-    ThoiGianDaoTao: Number(m.duration ?? 4),
-  });
+  const addMajor = (m: Major) => setMajors((prev) => [...prev, m]);
+  const updateMajor = (m: Major) =>
+    setMajors((prev) => prev.map((p) => (p.id === m.id ? m : p)));
+  const deleteMajor = (id: string) =>
+    setMajors((prev) => prev.filter((m) => m.id !== id));
 
-  const addMajor = async (
-    m: Major,
+  const addClassGroup = async (
+    c: ClassGroup,
   ): Promise<{ success: boolean; message?: string }> => {
     try {
-      const res = await fetch(`${API_BASE}/api/nganh`, {
+      const faculty = faculties.find(
+        (f) => f.id === c.facultyId || f.code === c.facultyId,
+      );
+
+      const major = majors.find(
+        (m) => m.id === c.majorId || m.code === c.majorId,
+      );
+
+      const teacher = teachers.find(
+        (t) =>
+          t.id.trim() === String(c.adviser ?? "").trim() ||
+          t.name.trim() === String(c.adviser ?? "").trim(),
+      );
+
+      const res = await fetch(`${API_BASE}/api/lop`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(majorPayload(m)),
+        body: JSON.stringify({
+          MaLop: c.id.trim(),
+          TenLop: c.name.trim(),
+          Khoa_Hoc: c.cohort.trim(),
+          MaNganh: major?.code?.trim() || c.majorId.trim(),
+          MaGVCN: teacher?.id?.trim() || null,
+        }),
       });
+
       const data = await res.json().catch(() => ({}));
+
       if (!res.ok) {
         return {
           success: false,
-          message: data.message || "Thêm ngành thất bại.",
+          message: data.message || "Thêm lớp thất bại.",
         };
       }
-      await loadMajorsFromApi();
+
+      await loadClassGroupsFromApi();
+
       return {
         success: true,
-        message: data.message || "Thêm ngành thành công!",
+        message: data.message || "Thêm lớp thành công!",
       };
     } catch (err) {
-      console.error("❌ Lỗi API thêm ngành:", err);
+      console.error("❌ Lỗi API thêm lớp:", err);
       return {
         success: false,
         message: "Không kết nối được Backend tại cổng 5000.",
@@ -1575,33 +1630,58 @@ export default function App() {
     }
   };
 
-  const updateMajor = async (
-    m: Major,
+  const updateClassGroup = async (
+    c: ClassGroup,
   ): Promise<{ success: boolean; message?: string }> => {
     try {
-      const oldCode = String(m.id || m.code || "").trim();
+      const classId = String(c.id ?? "").trim();
+
+      const major = majors.find(
+        (m) =>
+          String(m.id ?? "").trim() === String(c.majorId ?? "").trim() ||
+          String(m.code ?? "").trim() === String(c.majorId ?? "").trim(),
+      );
+
+      const teacher = teachers.find(
+        (t) =>
+          String(t.id ?? "").trim() === String(c.adviser ?? "").trim() ||
+          String(t.name ?? "").trim() === String(c.adviser ?? "").trim(),
+      );
+
+      const payload = {
+        MaLop: classId,
+        TenLop: String(c.name ?? "").trim(),
+        Khoa_Hoc: String(c.cohort ?? "").trim(),
+        MaNganh: String(major?.code ?? major?.id ?? c.majorId ?? "").trim(),
+        MaGVCN: teacher?.id?.trim() || null,
+      };
+
       const res = await fetch(
-        `${API_BASE}/api/nganh/${encodeURIComponent(oldCode)}`,
+        `${API_BASE}/api/lop/${encodeURIComponent(classId)}`,
         {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(majorPayload(m)),
+          body: JSON.stringify(payload),
         },
       );
+
       const data = await res.json().catch(() => ({}));
+
       if (!res.ok) {
         return {
           success: false,
-          message: data.message || "Cập nhật ngành thất bại.",
+          message: data?.message || `API lỗi ${res.status}`,
         };
       }
-      await loadMajorsFromApi();
+
+      await loadClassGroupsFromApi();
+
       return {
         success: true,
-        message: data.message || "Cập nhật ngành thành công!",
+        message: data?.message || "Đã cập nhật lớp thành công!",
       };
     } catch (err) {
-      console.error("❌ Lỗi API cập nhật ngành:", err);
+      console.error("❌ Lỗi API cập nhật lớp:", err);
       return {
         success: false,
         message: "Không kết nối được Backend tại cổng 5000.",
@@ -1609,40 +1689,40 @@ export default function App() {
     }
   };
 
-  const deleteMajor = async (
+  const deleteClassGroup = async (
     id: string,
   ): Promise<{ success: boolean; message?: string }> => {
     try {
-      const cleanId = String(id || "").trim();
+      const cleanId = id.trim();
+
       const res = await fetch(
-        `${API_BASE}/api/nganh/${encodeURIComponent(cleanId)}`,
+        `${API_BASE}/api/lop/${encodeURIComponent(cleanId)}`,
         { method: "DELETE" },
       );
+
       const data = await res.json().catch(() => ({}));
+
       if (!res.ok) {
         return {
           success: false,
-          message: data.message || "Xóa ngành thất bại.",
+          message: data.message || "Xóa lớp thất bại.",
         };
       }
-      await loadMajorsFromApi();
+
+      await loadClassGroupsFromApi();
+
       return {
         success: true,
-        message: data.message || "Xóa ngành thành công!",
+        message: data.message || "Đã xóa lớp thành công!",
       };
     } catch (err) {
-      console.error("❌ Lỗi API xóa ngành:", err);
+      console.error("❌ Lỗi API xóa lớp:", err);
       return {
         success: false,
         message: "Không kết nối được Backend tại cổng 5000.",
       };
     }
   };
-
-  const addClassGroup = (c: ClassGroup) =>
-    setClassGroups((prev) => [...prev, c]);
-  const deleteClassGroup = (id: string) =>
-    setClassGroups((prev) => prev.filter((c) => c.id !== id));
 
   const addCourseSection = (s: CourseSection) =>
     setCourseSections((prev) => [...prev, s]);
@@ -1728,6 +1808,7 @@ export default function App() {
               onUpdateMajor={updateMajor}
               onDeleteMajor={deleteMajor}
               onAddClassGroup={addClassGroup}
+              onUpdateClassGroup={updateClassGroup}
               onDeleteClassGroup={deleteClassGroup}
               onAddCourseSection={addCourseSection}
               onUpdateCourseSection={updateCourseSection}

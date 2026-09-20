@@ -830,10 +830,14 @@ app.get("/api/khoa", async (req, res) => {
 // 2) Thêm khoa mới
 app.post("/api/khoa", async (req, res) => {
   try {
-    const cleanMaKhoa = String(req.body.MaKhoa || req.body.code || "")
+    const cleanMaKhoa = String(
+      req.body.MaKhoa || req.body.code || "",
+    )
       .trim()
       .toUpperCase();
-    const cleanTenKhoa = String(req.body.TenKhoa || req.body.name || "").trim();
+    const cleanTenKhoa = String(
+      req.body.TenKhoa || req.body.name || "",
+    ).trim();
     const cleanMoTa = String(
       req.body.MoTa ?? req.body.description ?? "",
     ).trim();
@@ -900,23 +904,21 @@ app.post("/api/khoa", async (req, res) => {
 // 3) Cập nhật thông tin khoa & phân công chức vụ khoa
 app.put("/api/khoa/:makhoa", async (req, res) => {
   try {
-    const maKhoa = String(req.params.makhoa || "")
-      .trim()
-      .toUpperCase();
+    const maKhoa = String(req.params.makhoa || "").trim().toUpperCase();
 
     const cleanTenKhoa =
       req.body.TenKhoa !== undefined
         ? String(req.body.TenKhoa).trim()
         : req.body.name !== undefined
-          ? String(req.body.name).trim()
-          : null;
+        ? String(req.body.name).trim()
+        : null;
 
     const cleanMoTa =
       req.body.MoTa !== undefined
         ? String(req.body.MoTa).trim()
         : req.body.description !== undefined
-          ? String(req.body.description).trim()
-          : null;
+        ? String(req.body.description).trim()
+        : null;
 
     const rawNgay = req.body.NgayThanhLap || req.body.createdAt || null;
     const cleanNgay = rawNgay ? parseVietnameseDate(rawNgay) : null;
@@ -925,7 +927,9 @@ app.put("/api/khoa/:makhoa", async (req, res) => {
     const pool = await poolPromise;
 
     // Kiểm tra khoa tồn tại
-    const checkFac = await pool.request().input("MaKhoa", sql.Char(10), maKhoa)
+    const checkFac = await pool
+      .request()
+      .input("MaKhoa", sql.Char(10), maKhoa)
       .query(`
         SELECT TOP 1 RTRIM(MaKhoa) AS MaKhoa, TenKhoa
         FROM KHOA
@@ -987,16 +991,13 @@ app.put("/api/khoa/:makhoa", async (req, res) => {
           .request()
           .input("MaKhoa", sql.Char(10), maKhoa)
           .input("MaGV", sql.Char(10), teacherId)
-          .input("ChucVu", sql.NVarChar(30), posText).query(`
+          .input("ChucVu", sql.NVarChar(30), posText)
+          .query(`
             INSERT INTO CHUCVUKHOA (MaKhoa, MaGV, ChucVu, NgayBatDau)
             VALUES (@MaKhoa, @MaGV, @ChucVu, CAST(GETDATE() AS DATE));
           `);
       }
-      console.log(
-        `✅ Đã cập nhật chức vụ cho khoa ${maKhoa}:`,
-        roles.length,
-        "chức vụ.",
-      );
+      console.log(`✅ Đã cập nhật chức vụ cho khoa ${maKhoa}:`, roles.length, "chức vụ.");
     }
 
     console.log("✅ Cập nhật thành công khoa:", maKhoa);
@@ -1017,9 +1018,7 @@ app.put("/api/khoa/:makhoa", async (req, res) => {
 // 4) Xóa khoa
 app.delete("/api/khoa/:makhoa", async (req, res) => {
   try {
-    const maKhoa = String(req.params.makhoa || "")
-      .trim()
-      .toUpperCase();
+    const maKhoa = String(req.params.makhoa || "").trim().toUpperCase();
 
     if (!maKhoa) {
       return res.status(400).json({
@@ -1033,7 +1032,8 @@ app.delete("/api/khoa/:makhoa", async (req, res) => {
     // Kiểm tra xem khoa có ngành học nào trực thuộc không
     const checkMajors = await pool
       .request()
-      .input("MaKhoa", sql.Char(10), maKhoa).query(`
+      .input("MaKhoa", sql.Char(10), maKhoa)
+      .query(`
         SELECT COUNT(*) AS MajorCount
         FROM NGANH
         WHERE RTRIM(MaKhoa) = @MaKhoa;
@@ -1501,299 +1501,427 @@ app.delete("/api/phancong/:malhp/:magv", async (req, res) => {
   }
 });
 
-// ============================================================
-// 9. KHỞI ĐỘNG SERVER
-// ============================================================
 
 // ============================================================
-// API QUẢN LÝ NGÀNH
+// API QUẢN LÝ LỚP
 // ============================================================
 
-app.get("/api/nganh", async (req, res) => {
+// GET: danh sách lớp
+app.get("/api/lop", async (req, res) => {
   try {
     const pool = await poolPromise;
 
     const result = await pool.request().query(`
       SELECT
-        RTRIM(n.MaNganh) AS MaNganh,
+        RTRIM(l.MaLop) AS MaLop,
+        LTRIM(RTRIM(l.TenLop)) AS TenLop,
+        LTRIM(RTRIM(l.Khoa_Hoc)) AS Khoa_Hoc,
+        RTRIM(l.MaNganh) AS MaNganh,
         LTRIM(RTRIM(n.TenNganh)) AS TenNganh,
         RTRIM(n.MaKhoa) AS MaKhoa,
         LTRIM(RTRIM(k.TenKhoa)) AS TenKhoa,
-        n.SoTinChiTotNghiep,
-        n.ThoiGianDaoTao,
-        COUNT(l.MaLop) AS SoLop
-      FROM NGANH n
+        RTRIM(l.MaGVCN) AS MaGVCN,
+        LTRIM(RTRIM(gv.HoTen)) AS TenGVCN,
+        COUNT(sv.MSSV) AS SoSinhVien
+      FROM LOP l
+      INNER JOIN NGANH n
+        ON RTRIM(l.MaNganh) = RTRIM(n.MaNganh)
       LEFT JOIN KHOA k
         ON RTRIM(n.MaKhoa) = RTRIM(k.MaKhoa)
-      LEFT JOIN LOP l
-        ON RTRIM(l.MaNganh) = RTRIM(n.MaNganh)
+      LEFT JOIN GIANGVIEN gv
+        ON RTRIM(l.MaGVCN) = RTRIM(gv.MaGV)
+      LEFT JOIN SINHVIEN sv
+        ON RTRIM(sv.MaLop) = RTRIM(l.MaLop)
       GROUP BY
-        n.MaNganh, n.TenNganh, n.MaKhoa, k.TenKhoa,
-        n.SoTinChiTotNghiep, n.ThoiGianDaoTao
-      ORDER BY n.MaNganh;
+        l.MaLop,
+        l.TenLop,
+        l.Khoa_Hoc,
+        l.MaNganh,
+        n.TenNganh,
+        n.MaKhoa,
+        k.TenKhoa,
+        l.MaGVCN,
+        gv.HoTen
+      ORDER BY l.MaLop ASC;
     `);
 
     res.json(result.recordset);
   } catch (err) {
-    console.error("❌ Lỗi GET /api/nganh:", err);
+    console.error("❌ Lỗi GET /api/lop:", err);
     res.status(500).json({
       success: false,
-      message: "Không thể lấy danh sách ngành.",
+      message: "Không thể tải danh sách lớp.",
     });
   }
 });
 
-app.get("/api/nganh/:manganh", async (req, res) => {
+// GET: chi tiết 1 lớp
+app.get("/api/lop/:malop", async (req, res) => {
   try {
-    const maNganh = String(req.params.manganh || "").trim();
+    const maLop = String(req.params.malop || "").trim();
+
+    if (!maLop) {
+      return res.status(400).json({
+        success: false,
+        message: "Mã lớp không được để trống.",
+      });
+    }
 
     const pool = await poolPromise;
-    const result = await pool.request().input("MaNganh", sql.Char(10), maNganh)
+
+    const result = await pool.request()
+      .input("MaLop", sql.VarChar(10), maLop)
       .query(`
         SELECT
-          RTRIM(n.MaNganh) AS MaNganh,
+          RTRIM(l.MaLop) AS MaLop,
+          LTRIM(RTRIM(l.TenLop)) AS TenLop,
+          LTRIM(RTRIM(l.Khoa_Hoc)) AS Khoa_Hoc,
+          RTRIM(l.MaNganh) AS MaNganh,
           LTRIM(RTRIM(n.TenNganh)) AS TenNganh,
           RTRIM(n.MaKhoa) AS MaKhoa,
           LTRIM(RTRIM(k.TenKhoa)) AS TenKhoa,
-          n.SoTinChiTotNghiep,
-          n.ThoiGianDaoTao,
-          COUNT(l.MaLop) AS SoLop
-        FROM NGANH n
-        LEFT JOIN KHOA k ON RTRIM(n.MaKhoa) = RTRIM(k.MaKhoa)
-        LEFT JOIN LOP l ON RTRIM(l.MaNganh) = RTRIM(n.MaNganh)
-        WHERE RTRIM(n.MaNganh) = @MaNganh
+          RTRIM(l.MaGVCN) AS MaGVCN,
+          LTRIM(RTRIM(gv.HoTen)) AS TenGVCN,
+          COUNT(sv.MSSV) AS SoSinhVien
+        FROM LOP l
+        INNER JOIN NGANH n
+          ON RTRIM(l.MaNganh) = RTRIM(n.MaNganh)
+        LEFT JOIN KHOA k
+          ON RTRIM(n.MaKhoa) = RTRIM(k.MaKhoa)
+        LEFT JOIN GIANGVIEN gv
+          ON RTRIM(l.MaGVCN) = RTRIM(gv.MaGV)
+        LEFT JOIN SINHVIEN sv
+          ON RTRIM(sv.MaLop) = RTRIM(l.MaLop)
+        WHERE RTRIM(l.MaLop) = @MaLop
         GROUP BY
-          n.MaNganh, n.TenNganh, n.MaKhoa, k.TenKhoa,
-          n.SoTinChiTotNghiep, n.ThoiGianDaoTao;
+          l.MaLop,
+          l.TenLop,
+          l.Khoa_Hoc,
+          l.MaNganh,
+          n.TenNganh,
+          n.MaKhoa,
+          k.TenKhoa,
+          l.MaGVCN,
+          gv.HoTen;
       `);
 
-    if (!result.recordset.length) {
+    if (result.recordset.length === 0) {
       return res.status(404).json({
         success: false,
-        message: `Không tìm thấy ngành ${maNganh}.`,
+        message: `Không tìm thấy lớp "${maLop}".`,
       });
     }
 
     res.json(result.recordset[0]);
   } catch (err) {
-    console.error("❌ Lỗi GET /api/nganh/:manganh:", err);
+    console.error("❌ Lỗi GET /api/lop/:malop:", err);
     res.status(500).json({
       success: false,
-      message: "Không thể lấy thông tin ngành.",
+      message: "Không thể tải thông tin lớp.",
     });
   }
 });
 
-app.post("/api/nganh", async (req, res) => {
+// POST: thêm lớp
+app.post("/api/lop", async (req, res) => {
   try {
-    const maNganh = String(req.body.MaNganh ?? "").trim();
-    const tenNganh = String(req.body.TenNganh ?? "").trim();
-    const maKhoa = String(req.body.MaKhoa ?? "").trim();
-    const soTinChi = Number(req.body.SoTinChiTotNghiep ?? 140);
-    const thoiGian = Number(req.body.ThoiGianDaoTao ?? 4);
+    const maLop = String(req.body?.MaLop ?? "").trim();
+    const tenLop = String(req.body?.TenLop ?? "").trim();
+    const khoaHoc = String(req.body?.Khoa_Hoc ?? "").trim();
+    const maNganh = String(req.body?.MaNganh ?? "").trim();
+    const maGVCN = String(req.body?.MaGVCN ?? "").trim();
 
-    if (!maNganh || !tenNganh || !maKhoa) {
+    if (!maLop || !tenLop || !khoaHoc || !maNganh) {
       return res.status(400).json({
         success: false,
-        message: "Mã ngành, tên ngành và khoa là bắt buộc.",
+        message: "Mã lớp, tên lớp, khóa học và ngành là bắt buộc.",
+      });
+    }
+
+    if (maLop.length > 10) {
+      return res.status(400).json({
+        success: false,
+        message: "Mã lớp tối đa 10 ký tự.",
       });
     }
 
     const pool = await poolPromise;
 
-    const khoa = await pool.request().input("MaKhoa", sql.Char(10), maKhoa)
+    const major = await pool.request()
+      .input("MaNganh", sql.VarChar(10), maNganh)
       .query(`
-        SELECT TOP 1 MaKhoa
-        FROM KHOA
-        WHERE RTRIM(MaKhoa) = @MaKhoa;
+        SELECT TOP 1 MaNganh
+        FROM NGANH
+        WHERE RTRIM(MaNganh) = @MaNganh;
       `);
 
-    if (!khoa.recordset.length) {
+    if (major.recordset.length === 0) {
       return res.status(400).json({
         success: false,
-        message: `Không tìm thấy khoa ${maKhoa}.`,
+        message: `Ngành "${maNganh}" không tồn tại.`,
       });
     }
 
-    await pool
-      .request()
+    if (maGVCN) {
+      const teacher = await pool.request()
+        .input("MaGV", sql.VarChar(10), maGVCN)
+        .query(`
+          SELECT TOP 1 MaGV
+          FROM GIANGVIEN
+          WHERE RTRIM(MaGV) = @MaGV;
+        `);
+
+      if (teacher.recordset.length === 0) {
+        return res.status(400).json({
+          success: false,
+          message: `Giảng viên "${maGVCN}" không tồn tại.`,
+        });
+      }
+    }
+
+    await pool.request()
+      .input("MaLop", sql.Char(10), maLop)
+      .input("TenLop", sql.NVarChar(50), tenLop)
+      .input("Khoa_Hoc", sql.VarChar(20), khoaHoc)
       .input("MaNganh", sql.Char(10), maNganh)
-      .input("TenNganh", sql.NVarChar(100), tenNganh)
-      .input("MaKhoa", sql.Char(10), maKhoa)
-      .input("SoTinChiTotNghiep", sql.Int, soTinChi)
-      .input("ThoiGianDaoTao", sql.Int, thoiGian).query(`
-        INSERT INTO NGANH
-          (MaNganh, TenNganh, MaKhoa, SoTinChiTotNghiep, ThoiGianDaoTao)
-        VALUES
-          (@MaNganh, @TenNganh, @MaKhoa, @SoTinChiTotNghiep, @ThoiGianDaoTao);
+      .input("MaGVCN", sql.Char(10), maGVCN || null)
+      .query(`
+        INSERT INTO LOP (
+          MaLop,
+          TenLop,
+          Khoa_Hoc,
+          MaNganh,
+          MaGVCN
+        )
+        VALUES (
+          @MaLop,
+          @TenLop,
+          @Khoa_Hoc,
+          @MaNganh,
+          @MaGVCN
+        );
       `);
 
     res.status(201).json({
       success: true,
-      message: "Thêm ngành thành công!",
+      message: `Đã thêm lớp "${tenLop}" thành công.`,
     });
   } catch (err) {
-    console.error("❌ Lỗi POST /api/nganh:", err);
+    console.error("❌ Lỗi POST /api/lop:", err);
 
     if (err.number === 2627 || err.number === 2601) {
       return res.status(409).json({
         success: false,
-        message: "Mã ngành đã tồn tại.",
+        message: "Mã lớp đã tồn tại.",
       });
     }
 
     if (err.number === 547) {
       return res.status(400).json({
         success: false,
-        message: "Mã khoa không tồn tại.",
+        message: "Ngành hoặc giảng viên chủ nhiệm không hợp lệ.",
       });
     }
 
     res.status(500).json({
       success: false,
-      message: "Không thể thêm ngành.",
+      message: "Không thể thêm lớp.",
     });
   }
 });
 
-app.put("/api/nganh/:manganh", async (req, res) => {
+// PUT: cập nhật lớp
+app.put("/api/lop/:malop", async (req, res) => {
   try {
-    const oldMaNganh = String(req.params.manganh || "").trim();
-    const maNganh = String(req.body.MaNganh ?? oldMaNganh).trim();
-    const tenNganh = String(req.body.TenNganh ?? "").trim();
-    const maKhoa = String(req.body.MaKhoa ?? "").trim();
-    const soTinChi = Number(req.body.SoTinChiTotNghiep ?? 140);
-    const thoiGian = Number(req.body.ThoiGianDaoTao ?? 4);
+    const oldMaLop = String(req.params.malop || "").trim();
+    const maLop = String(req.body?.MaLop ?? oldMaLop).trim();
+    const tenLop = String(req.body?.TenLop ?? "").trim();
+    const khoaHoc = String(req.body?.Khoa_Hoc ?? "").trim();
+    const maNganh = String(req.body?.MaNganh ?? "").trim();
+    const maGVCN = String(req.body?.MaGVCN ?? "").trim();
 
-    if (!oldMaNganh || !maNganh || !tenNganh || !maKhoa) {
+    if (!oldMaLop || !maLop || !tenLop || !khoaHoc || !maNganh) {
       return res.status(400).json({
         success: false,
-        message: "Mã ngành, tên ngành và khoa là bắt buộc.",
+        message: "Mã lớp, tên lớp, khóa học và ngành là bắt buộc.",
+      });
+    }
+
+    if (maLop.length > 10) {
+      return res.status(400).json({
+        success: false,
+        message: "Mã lớp tối đa 10 ký tự.",
       });
     }
 
     const pool = await poolPromise;
 
-    const khoa = await pool.request().input("MaKhoa", sql.Char(10), maKhoa)
+    const current = await pool.request()
+      .input("MaLop", sql.VarChar(10), oldMaLop)
       .query(`
-        SELECT TOP 1 MaKhoa FROM KHOA
-        WHERE RTRIM(MaKhoa) = @MaKhoa;
+        SELECT TOP 1 MaLop
+        FROM LOP
+        WHERE RTRIM(MaLop) = @MaLop;
       `);
 
-    if (!khoa.recordset.length) {
-      return res.status(400).json({
+    if (current.recordset.length === 0) {
+      return res.status(404).json({
         success: false,
-        message: `Không tìm thấy khoa ${maKhoa}.`,
+        message: `Không tìm thấy lớp "${oldMaLop}".`,
       });
     }
 
-    const exists = await pool
-      .request()
-      .input("MaNganh", sql.Char(10), oldMaNganh).query(`
-        SELECT TOP 1 MaNganh FROM NGANH
+    const major = await pool.request()
+      .input("MaNganh", sql.VarChar(10), maNganh)
+      .query(`
+        SELECT TOP 1 MaNganh
+        FROM NGANH
         WHERE RTRIM(MaNganh) = @MaNganh;
       `);
 
-    if (!exists.recordset.length) {
-      return res.status(404).json({
+    if (major.recordset.length === 0) {
+      return res.status(400).json({
         success: false,
-        message: `Không tìm thấy ngành ${oldMaNganh}.`,
+        message: `Ngành "${maNganh}" không tồn tại.`,
       });
     }
 
-    await pool
-      .request()
-      .input("OldMaNganh", sql.Char(10), oldMaNganh)
+    if (maGVCN) {
+      const teacher = await pool.request()
+        .input("MaGV", sql.VarChar(10), maGVCN)
+        .query(`
+          SELECT TOP 1 MaGV
+          FROM GIANGVIEN
+          WHERE RTRIM(MaGV) = @MaGV;
+        `);
+
+      if (teacher.recordset.length === 0) {
+        return res.status(400).json({
+          success: false,
+          message: `Giảng viên "${maGVCN}" không tồn tại.`,
+        });
+      }
+    }
+
+    await pool.request()
+      .input("OldMaLop", sql.Char(10), oldMaLop)
+      .input("MaLop", sql.Char(10), maLop)
+      .input("TenLop", sql.NVarChar(50), tenLop)
+      .input("Khoa_Hoc", sql.VarChar(20), khoaHoc)
       .input("MaNganh", sql.Char(10), maNganh)
-      .input("TenNganh", sql.NVarChar(100), tenNganh)
-      .input("MaKhoa", sql.Char(10), maKhoa)
-      .input("SoTinChiTotNghiep", sql.Int, soTinChi)
-      .input("ThoiGianDaoTao", sql.Int, thoiGian).query(`
-        UPDATE NGANH
+      .input("MaGVCN", sql.Char(10), maGVCN || null)
+      .query(`
+        UPDATE LOP
         SET
+          MaLop = @MaLop,
+          TenLop = @TenLop,
+          Khoa_Hoc = @Khoa_Hoc,
           MaNganh = @MaNganh,
-          TenNganh = @TenNganh,
-          MaKhoa = @MaKhoa,
-          SoTinChiTotNghiep = @SoTinChiTotNghiep,
-          ThoiGianDaoTao = @ThoiGianDaoTao
-        WHERE RTRIM(MaNganh) = @OldMaNganh;
+          MaGVCN = @MaGVCN
+        WHERE RTRIM(MaLop) = @OldMaLop;
       `);
 
     res.json({
       success: true,
-      message: "Cập nhật ngành thành công!",
+      message: `Đã cập nhật lớp "${tenLop}" thành công.`,
     });
   } catch (err) {
-    console.error("❌ Lỗi PUT /api/nganh:", err);
+    console.error("❌ Lỗi PUT /api/lop/:malop:", err);
 
     if (err.number === 2627 || err.number === 2601) {
       return res.status(409).json({
         success: false,
-        message: "Mã ngành mới đã tồn tại.",
+        message: "Mã lớp mới đã tồn tại.",
+      });
+    }
+
+    if (err.number === 547) {
+      return res.status(400).json({
+        success: false,
+        message: "Dữ liệu ngành hoặc giảng viên chủ nhiệm không hợp lệ.",
       });
     }
 
     res.status(500).json({
       success: false,
-      message: "Không thể cập nhật ngành.",
+      message: "Không thể cập nhật lớp.",
     });
   }
 });
 
-app.delete("/api/nganh/:manganh", async (req, res) => {
+// DELETE: xóa lớp
+app.delete("/api/lop/:malop", async (req, res) => {
   try {
-    const maNganh = String(req.params.manganh || "").trim();
+    const maLop = String(req.params.malop || "").trim();
+
+    if (!maLop) {
+      return res.status(400).json({
+        success: false,
+        message: "Mã lớp không được để trống.",
+      });
+    }
+
     const pool = await poolPromise;
 
-    const check = await pool.request().input("MaNganh", sql.Char(10), maNganh)
+    const check = await pool.request()
+      .input("MaLop", sql.VarChar(10), maLop)
       .query(`
-        SELECT COUNT(l.MaLop) AS SoLop
-        FROM NGANH n
-        LEFT JOIN LOP l ON RTRIM(l.MaNganh) = RTRIM(n.MaNganh)
-        WHERE RTRIM(n.MaNganh) = @MaNganh;
+        SELECT
+          COUNT(sv.MSSV) AS SoSinhVien
+        FROM LOP l
+        LEFT JOIN SINHVIEN sv
+          ON RTRIM(sv.MaLop) = RTRIM(l.MaLop)
+        WHERE RTRIM(l.MaLop) = @MaLop
+        GROUP BY l.MaLop;
       `);
 
-    if (!check.recordset.length) {
+    if (check.recordset.length === 0) {
       return res.status(404).json({
         success: false,
-        message: `Không tìm thấy ngành ${maNganh}.`,
+        message: `Không tìm thấy lớp "${maLop}".`,
       });
     }
 
-    const soLop = Number(check.recordset[0].SoLop || 0);
+    const soSinhVien = Number(check.recordset[0].SoSinhVien || 0);
 
-    if (soLop > 0) {
+    if (soSinhVien > 0) {
       return res.status(409).json({
         success: false,
-        message: `Không thể xóa ngành vì đang có ${soLop} lớp sử dụng ngành này.`,
+        message: `Không thể xóa lớp "${maLop}" vì đang có ${soSinhVien} sinh viên.`,
       });
     }
 
-    await pool.request().input("MaNganh", sql.Char(10), maNganh).query(`
-        DELETE FROM NGANH
-        WHERE RTRIM(MaNganh) = @MaNganh;
+    await pool.request()
+      .input("MaLop", sql.Char(10), maLop)
+      .query(`
+        DELETE FROM LOP
+        WHERE RTRIM(MaLop) = @MaLop;
       `);
 
     res.json({
       success: true,
-      message: "Xóa ngành thành công!",
+      message: `Đã xóa lớp "${maLop}" thành công.`,
     });
   } catch (err) {
-    console.error("❌ Lỗi DELETE /api/nganh:", err);
+    console.error("❌ Lỗi DELETE /api/lop/:malop:", err);
 
     if (err.number === 547) {
       return res.status(409).json({
         success: false,
-        message: "Không thể xóa ngành vì đang có dữ liệu liên quan.",
+        message: "Không thể xóa lớp vì đang có dữ liệu liên quan.",
       });
     }
 
     res.status(500).json({
       success: false,
-      message: "Không thể xóa ngành.",
+      message: "Không thể xóa lớp.",
     });
   }
 });
+
+// ============================================================
+// 9. KHỞI ĐỘNG SERVER
+// ============================================================
 
 app.listen(5000, "0.0.0.0", () => {
   console.log("🚀 Backend API đang chạy tại http://0.0.0.0:5000");

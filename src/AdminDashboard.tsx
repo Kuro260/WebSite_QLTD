@@ -86,8 +86,15 @@ type Props = {
   onAddMajor: (m: Major) => void;
   onUpdateMajor: (m: Major) => void;
   onDeleteMajor: (id: string) => void;
-  onAddClassGroup: (c: ClassGroup) => void;
-  onDeleteClassGroup: (id: string) => void;
+  onAddClassGroup: (
+    c: ClassGroup,
+  ) => Promise<{ success: boolean; message?: string }>;
+  onDeleteClassGroup: (
+    id: string,
+  ) => Promise<{ success: boolean; message?: string }>;
+  onUpdateClassGroup: (
+    c: ClassGroup,
+  ) => Promise<{ success: boolean; message?: string }>;
   onAddCourseSection: (s: CourseSection) => void;
   onUpdateCourseSection: (s: CourseSection) => void;
   onDeleteCourseSection: (id: string) => void;
@@ -5532,6 +5539,7 @@ function AcademiaPage({
   onDeleteMajor,
   onAddClassGroup,
   onDeleteClassGroup,
+  onUpdateClassGroup,
 }: {
   faculties: Faculty[];
   majors: Major[];
@@ -5543,8 +5551,15 @@ function AcademiaPage({
   onAddMajor: (m: Major) => void;
   onUpdateMajor: (m: Major) => void;
   onDeleteMajor: (id: string) => void;
-  onAddClassGroup: (c: ClassGroup) => void;
-  onDeleteClassGroup: (id: string) => void;
+  onAddClassGroup: (
+    c: ClassGroup,
+  ) => Promise<{ success: boolean; message?: string }>;
+  onDeleteClassGroup: (
+    id: string,
+  ) => Promise<{ success: boolean; message?: string }>;
+  onUpdateClassGroup: (
+    c: ClassGroup,
+  ) => Promise<{ success: boolean; message?: string }>;
 }) {
   const [sub, setSub] = useState<"faculties" | "majors" | "classes">(
     "faculties",
@@ -5690,21 +5705,83 @@ function AcademiaPage({
   const [classSearch, setClassSearch] = useState("");
   const [showClassForm, setShowClassForm] = useState(false);
   const [cForm, setCForm] = useState<Partial<ClassGroup>>({});
+  const [editClass, setEditClass] = useState<ClassGroup | null>(null);
   const [confirmDelClass, setConfirmDelClass] = useState<ClassGroup | null>(
     null,
   );
   const [classFacFilter, setClassFacFilter] = useState("all");
+  const resetClassFilters = () => {
+    setClassSearch("");
+    setClassFacFilter("all");
+  };
 
-  const saveClass = () => {
-    if (!cForm.name || !cForm.cohort || !cForm.facultyId || !cForm.majorId)
+  const openEditClass = (c: ClassGroup) => {
+    setEditClass(c);
+    setCForm({
+      id: c.id,
+      name: c.name,
+      cohort: c.cohort,
+      facultyId: c.facultyId,
+      majorId: c.majorId,
+      adviser: c.adviser,
+      studentCount: c.studentCount,
+    });
+    setShowClassForm(true);
+  };
+
+  const saveClass = async () => {
+    const maLop = String(cForm.id ?? "").trim();
+    const tenLop = String(cForm.name ?? "").trim();
+    const khoaHoc = String(cForm.cohort ?? "").trim();
+
+    if (!maLop || !tenLop || !khoaHoc || !cForm.facultyId || !cForm.majorId) {
+      showToast("Vui lòng nhập đầy đủ thông tin lớp.");
       return;
-    onAddClassGroup({
-      id: "CL" + Date.now(),
-      studentCount: 0,
-      ...cForm,
-    } as ClassGroup);
-    showToast("Đã thêm lớp mới thành công!");
+    }
+
+    if (maLop.length > 10) {
+      showToast("Mã lớp tối đa 10 ký tự.");
+      return;
+    }
+
+    if (editClass) {
+      const result = await onUpdateClassGroup({
+        id: editClass.id,
+        name: tenLop,
+        cohort: khoaHoc,
+        facultyId: String(cForm.facultyId),
+        majorId: String(cForm.majorId),
+        adviser: cForm.adviser ? String(cForm.adviser) : undefined,
+        studentCount: editClass.studentCount ?? 0,
+      } as ClassGroup);
+
+      if (result?.success === false) {
+        showToast(result.message || "Cập nhật lớp thất bại!");
+        return;
+      }
+
+      showToast(result?.message || "Đã cập nhật lớp thành công!");
+    } else {
+      const result = await onAddClassGroup({
+        id: maLop,
+        name: tenLop,
+        cohort: khoaHoc,
+        facultyId: String(cForm.facultyId),
+        majorId: String(cForm.majorId),
+        adviser: cForm.adviser ? String(cForm.adviser) : undefined,
+        studentCount: 0,
+      } as ClassGroup);
+
+      if (result?.success === false) {
+        showToast(result.message || "Thêm lớp thất bại!");
+        return;
+      }
+
+      showToast(result?.message || "Đã thêm lớp mới thành công!");
+    }
+
     setCForm({});
+    setEditClass(null);
     setShowClassForm(false);
   };
 
@@ -5721,8 +5798,24 @@ function AcademiaPage({
     );
   });
 
+  const majorBelongsToFaculty = (major: Major, facultyId: string) => {
+    const selectedFaculty = faculties.find(
+      (f) =>
+        String(f.id ?? "").trim() === String(facultyId ?? "").trim() ||
+        String(f.code ?? "").trim() === String(facultyId ?? "").trim(),
+    );
+    if (!selectedFaculty) return false;
+
+    return (
+      String(major.facultyId ?? "").trim() ===
+        String(selectedFaculty.id ?? "").trim() ||
+      String(major.facultyId ?? "").trim() ===
+        String(selectedFaculty.code ?? "").trim()
+    );
+  };
+
   const majorsInFaculty = (facId: string) =>
-    majors.filter((m) => m.facultyId === facId);
+    majors.filter((m) => majorBelongsToFaculty(m, facId));
   const classesInFaculty = (facId: string) =>
     classGroups.filter((c) => c.facultyId === facId);
 
@@ -6128,8 +6221,27 @@ function AcademiaPage({
                   </tr>
                 )}
                 {filteredClasses.map((c) => {
-                  const fac = faculties.find((f) => f.id === c.facultyId);
-                  const maj = majors.find((m) => m.id === c.majorId);
+                  const fac = faculties.find(
+                    (f) =>
+                      String(f.id ?? "").trim() ===
+                        String(c.facultyId ?? "").trim() ||
+                      String(f.code ?? "").trim() ===
+                        String(c.facultyId ?? "").trim(),
+                  );
+                  const maj = majors.find(
+                    (m) =>
+                      String(m.id ?? "").trim() ===
+                        String(c.majorId ?? "").trim() ||
+                      String(m.code ?? "").trim() ===
+                        String(c.majorId ?? "").trim(),
+                  );
+                  const majorName =
+                    maj?.name ||
+                    String(
+                      (c as ClassGroup & { majorName?: string }).majorName ??
+                        "",
+                    ).trim() ||
+                    String(c.majorId ?? "").trim();
                   return (
                     <tr key={c.id}>
                       <td
@@ -6156,7 +6268,7 @@ function AcademiaPage({
                         </span>
                       </td>
                       <td style={{ fontSize: "0.8rem", color: "#374151" }}>
-                        {maj?.name ?? "—"}
+                        {majorName || "—"}
                       </td>
                       <td style={{ fontSize: "0.78rem", color: "#64748b" }}>
                         {fac?.name ?? "—"}
@@ -6169,8 +6281,18 @@ function AcademiaPage({
                       </td>
                       <td>
                         <button
+                          type="button"
+                          className="ad-act-btn edit"
+                          onClick={() => openEditClass(c)}
+                          title="Sửa lớp"
+                        >
+                          Sửa
+                        </button>
+                        <button
+                          type="button"
                           className="ad-act-btn del"
                           onClick={() => setConfirmDelClass(c)}
+                          title="Xóa lớp"
                         >
                           Xóa
                         </button>
@@ -6463,16 +6585,18 @@ function AcademiaPage({
           onClick={() => {
             setShowClassForm(false);
             setCForm({});
+            setEditClass(null);
           }}
         >
           <div className="ad-modal" onClick={(e) => e.stopPropagation()}>
             <div className="ad-modal-header">
-              <h3>Thêm lớp mới</h3>
+              <h3>{editClass ? "Sửa lớp" : "Thêm lớp mới"}</h3>
               <button
                 className="ad-modal-close"
                 onClick={() => {
                   setShowClassForm(false);
                   setCForm({});
+                  setEditClass(null);
                 }}
               >
                 ✕
@@ -6480,6 +6604,22 @@ function AcademiaPage({
             </div>
             <div className="ad-modal-body">
               <div className="ad-form-grid">
+                <div className="ad-form-field">
+                  <label>Mã lớp *</label>
+                  <input
+                    className="ad-form-input"
+                    value={cForm.id || ""}
+                    disabled={!!editClass}
+                    onChange={(e) =>
+                      setCForm((c) => ({
+                        ...c,
+                        id: e.target.value.toUpperCase().slice(0, 10),
+                      }))
+                    }
+                    placeholder="CTK48A"
+                    maxLength={10}
+                  />
+                </div>
                 <div className="ad-form-field">
                   <label>Tên lớp *</label>
                   <input
@@ -6558,7 +6698,9 @@ function AcademiaPage({
                   >
                     <option value="">-- Chọn ngành --</option>
                     {majors
-                      .filter((m) => m.facultyId === cForm.facultyId)
+                      .filter((m) =>
+                        majorBelongsToFaculty(m, String(cForm.facultyId ?? "")),
+                      )
                       .map((m) => (
                         <option key={m.id} value={m.id}>
                           {m.name}
@@ -6607,7 +6749,7 @@ function AcademiaPage({
                 }
                 onClick={saveClass}
               >
-                Thêm lớp
+                {editClass ? "Lưu thay đổi" : "Thêm lớp"}
               </button>
             </div>
           </div>
@@ -6639,10 +6781,16 @@ function AcademiaPage({
       {confirmDelClass && (
         <ConfirmDialog
           message={`Bạn có chắc muốn xóa lớp "${confirmDelClass.name}"?`}
-          onConfirm={() => {
-            onDeleteClassGroup(confirmDelClass.id);
+          onConfirm={async () => {
+            const result = await onDeleteClassGroup(confirmDelClass.id);
+
+            if (result?.success === false) {
+              showToast(result.message || "Xóa lớp thất bại!");
+              return;
+            }
+
             setConfirmDelClass(null);
-            showToast("Đã xóa lớp thành công!");
+            showToast(result?.message || "Đã xóa lớp thành công!");
           }}
           onCancel={() => setConfirmDelClass(null)}
         />
@@ -7677,6 +7825,7 @@ export default function AdminDashboard(props: Props) {
               onDeleteMajor={props.onDeleteMajor}
               onAddClassGroup={props.onAddClassGroup}
               onDeleteClassGroup={props.onDeleteClassGroup}
+              onUpdateClassGroup={props.onUpdateClassGroup}
             />
           )}
           {nav === "courses" && (
