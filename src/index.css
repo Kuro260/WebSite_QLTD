@@ -1,0 +1,69 @@
+@import url('https://fonts.googleapis.com/css2?family=Roboto:ital,wght@0,300;0,400;0,500;0,700;1,400&family=Outfit:wght@300;400;500;600;700&family=DM+Serif+Display:ital@0;1&display=swap');
+@import 'tailwindcss';
+
+@theme inline {
+  --font-sans: 'Roboto', 'Outfit', sans-serif;
+  --font-serif: 'DM Serif Display', serif;
+
+  --color-background: #f5f7ff;
+  --color-foreground: #0f172a;
+  --color-card: #ffffff;
+  --color-card-foreground: #0f172a;
+  --color-primary: #3b4fd8;
+  --color-primary-foreground: #ffffff;
+  --color-secondary: #eef0ff;
+  --color-secondary-foreground: #3b4fd8;
+  --color-muted: #f1f3f9;
+  --color-muted-foreground: #64748b;
+  --color-accent: #06b6d4;
+  --color-accent-foreground: #ffffff;
+  --color-border: #e2e6f3;
+  --color-ring: #3b4fd8;
+  --radius: 0.75rem;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  font-family: 'Roboto', 'Outfit', sans-serif;
+  background-color: #f5f7ff;
+  color: #0f172a;
+  margin: 0;
+}
+
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus {
+  -webkit-box-shadow: 0 0 0px 1000px #f5f7ff inset;
+  -webkit-text-fill-color: #0f172a;
+}
+
+::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+}
+
+@keyframes fadeInUp {
+  from { opacity: 0; transform: translateY(12px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes gradientShift {
+  0%   { background-position: 0% 50%; }
+  50%  { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+.animated-gradient-student {
+  background: linear-gradient(145deg, #0d47a1, #1565c0, #283593, #1a237e, #0d47a1, #1976d2);
+  background-size: 300% 300%;
+  animation: gradientShift 10s ease infinite;
+}
+
+.animated-gradient-teacher {
+  background: linear-gradient(145deg, #0d3b0d, #145214, #1f4620, #1b2e1a, #0d3b0d, #166534);
+  background-size: 300% 300%;
+  animation: gradientShift 10s ease infinite;
+}

@@ -1,0 +1,10 @@
+{
+  "description": "Enables students and educators to securely log in and track academic progress through an intuitive, user-friendly interface.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}
