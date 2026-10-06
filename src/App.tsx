@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import type { CSSProperties, Dispatch, SetStateAction, FormEvent } from "react";
 import {
   BrowserRouter,
@@ -23,10 +23,12 @@ import {
   INITIAL_CLASS_GROUPS,
   INITIAL_COURSE_SECTIONS,
   INITIAL_GRADES,
+  calculateStudentGpa,
   type StudentAccount,
   type TeacherAccount,
   type Course,
   type ScheduleEntry,
+  type Classroom,
   type ExamEntry,
   type AdminAccount,
   type Faculty,
@@ -72,8 +74,63 @@ function saveStorage<T>(key: string, value: T) {
 // Ví dụ mở bằng 192.168.1.14 thì frontend sẽ gọi 192.168.1.14:5000,
 // tránh trường hợp browser ở máy khác gọi nhầm localhost của chính máy đó.
 const API_BASE = `http://${window.location.hostname}:5000`;
+const TEACHER_SESSION_KEY = "et_teacher_session";
+const adminAuthHeaders = () => ({
+  Authorization:
+    "Bearer " + (localStorage.getItem("et_admin_session") || ""),
+});
 
 type Role = "student" | "teacher";
+
+function clearTeacherSession() {
+  try {
+    sessionStorage.removeItem(TEACHER_SESSION_KEY);
+  } catch (error) {
+    console.error("Không thể xóa phiên giảng viên:", error);
+  }
+}
+
+function restoreTeacherSession(): TeacherAccount | undefined {
+  try {
+    const saved = sessionStorage.getItem(TEACHER_SESSION_KEY);
+    if (!saved) return undefined;
+
+    const account = JSON.parse(saved) as Partial<TeacherAccount>;
+    if (
+      typeof account.id !== "string" ||
+      !account.id.trim() ||
+      typeof account.name !== "string" ||
+      !account.name.trim() ||
+      typeof account.email !== "string" ||
+      !account.email.trim() ||
+      account.status !== "active"
+    ) {
+      clearTeacherSession();
+      return undefined;
+    }
+
+    return {
+      id: account.id,
+      name: account.name,
+      email: account.email,
+      password: "",
+      faculty: typeof account.faculty === "string" ? account.faculty : "",
+      title: typeof account.title === "string" ? account.title : "",
+      activeCourses: Number.isFinite(account.activeCourses)
+        ? Number(account.activeCourses)
+        : 0,
+      status: "active",
+      createdAt: typeof account.createdAt === "string" ? account.createdAt : "",
+      dateOfBirth:
+        typeof account.dateOfBirth === "string" ? account.dateOfBirth : "",
+      phone: typeof account.phone === "string" ? account.phone : "",
+    };
+  } catch (error) {
+    console.error("Không thể khôi phục phiên giảng viên:", error);
+    clearTeacherSession();
+    return undefined;
+  }
+}
 
 const PANELS = {
   student: {
@@ -166,43 +223,98 @@ function LoginPage({
     "--lp-ring": colors.ring,
   } as CSSProperties;
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setLoginError("");
     setLoading(true);
 
+    if (role === "teacher") {
+      try {
+        const response = await fetch(`${API_BASE}/api/giangvien/login`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, password }),
+        });
+        const data = (await response.json().catch(() => null)) as
+          | {
+              success?: boolean;
+              message?: string;
+              teacher?: Record<string, unknown>;
+            }
+          | null;
+
+        if (!response.ok || !data?.success) {
+          setLoginError(
+            data?.message || "Email/mã giảng viên hoặc mật khẩu không đúng.",
+          );
+          return;
+        }
+
+        const row = data.teacher;
+        const id = String(row?.MaGV ?? "").trim();
+        const name = String(row?.HoTen ?? "").trim();
+        const teacherEmail = String(row?.Email ?? "").trim();
+        if (!row || !id || !name || !teacherEmail) {
+          setLoginError("Máy chủ trả về thông tin giảng viên không hợp lệ.");
+          return;
+        }
+
+        const knownTeacher = teachers.find((teacher) => teacher.id === id);
+        const apiActiveCourses = Number(row.ActiveCourses);
+        const isoDate = row.NgaySinh ? String(row.NgaySinh).slice(0, 10) : "";
+        const [year, month, day] = isoDate.split("-");
+        const account: TeacherAccount = {
+          id,
+          name,
+          email: teacherEmail,
+          password: "",
+          faculty: String(row.TenKhoa ?? row.MaKhoa ?? "").trim(),
+          title: String(row.HocHamHocVi ?? "").trim(),
+          activeCourses: Number.isFinite(apiActiveCourses)
+            ? apiActiveCourses
+            : (knownTeacher?.activeCourses ?? 0),
+          status: String(row.TrangThai ?? "").trim() === "Đình chỉ"
+            ? "suspended"
+            : "active",
+          createdAt:
+            knownTeacher?.createdAt ?? new Date().toLocaleDateString("vi-VN"),
+          dateOfBirth:
+            year && month && day ? `${day}/${month}/${year}` : isoDate,
+          phone: String(row.DienThoai ?? "").trim(),
+        };
+
+        sessionStorage.setItem(
+          TEACHER_SESSION_KEY,
+          JSON.stringify({ ...account, password: undefined }),
+        );
+        setLoggedInTeacher(account);
+        navigate("/teacher/dashboard");
+      } catch (error) {
+        console.error("Lỗi gọi API đăng nhập giảng viên:", error);
+        setLoginError(error instanceof TypeError
+          ? "Không thể kết nối tới máy chủ. Hãy kiểm tra Backend Server."
+          : "Không thể lưu phiên đăng nhập giảng viên trong trình duyệt.");
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
+
     setTimeout(() => {
       setLoading(false);
-      if (role === "student") {
-        const found = students.find(
-          (s) =>
-            (s.email === email || s.id === email) &&
-            s.password === password &&
-            s.status !== "suspended",
-        );
-        if (found) {
-          setLoggedInStudent(found);
-          navigate("/dashboard");
-        } else {
-          setLoginError(
-            "Email/MSSV hoặc mật khẩu không đúng, hoặc tài khoản chưa được kích hoạt.",
-          );
-        }
+      const found = students.find(
+        (s) =>
+          (s.email === email || s.id === email) &&
+          s.password === password &&
+          s.status !== "suspended",
+      );
+      if (found) {
+        setLoggedInStudent(found);
+        navigate("/dashboard");
       } else {
-        const found = teachers.find(
-          (t) =>
-            t.email === email &&
-            t.password === password &&
-            t.status === "active",
+        setLoginError(
+          "Email/MSSV hoặc mật khẩu không đúng, hoặc tài khoản chưa được kích hoạt.",
         );
-        if (found) {
-          setLoggedInTeacher(found);
-          navigate("/teacher/dashboard");
-        } else {
-          setLoginError(
-            "Email hoặc mật khẩu không đúng, hoặc tài khoản chưa được kích hoạt.",
-          );
-        }
       }
     }, 1000);
   };
@@ -462,7 +574,7 @@ function LoginPage({
                   }}
                   placeholder={
                     isStudent
-                      ? "sv@student.edu.vn hoặc 22520012"
+                      ? "sv@student.edu.vn hoặc MSSV"
                       : "gv@university.edu.vn"
                   }
                   required
@@ -771,10 +883,16 @@ function AdminLoginWrapper({
   admins,
   setAdmins,
   setLoggedInAdminId,
+  setAdminSessionReady,
+  loadAdminsFromApi,
+  loadGradesFromApi,
 }: {
   admins: AdminAccount[];
   setAdmins: Dispatch<SetStateAction<AdminAccount[]>>;
   setLoggedInAdminId: (id: string) => void;
+  setAdminSessionReady: (ready: boolean) => void;
+  loadAdminsFromApi: () => Promise<void>;
+  loadGradesFromApi: () => Promise<void>;
 }) {
   const navigate = useNavigate();
 
@@ -789,30 +907,27 @@ function AdminLoginWrapper({
   }) => {
     console.log("✅ APP NHẬN ADMIN TỪ SQL SERVER:", admin);
 
-    const username = admin.TenTaiKhoan.trim().toLowerCase();
+    const adminId = String(admin.MaAdmin);
+    const existingAdmin = admins.find((item) => item.id === adminId);
+    const loggedInAdmin: AdminAccount = {
+      id: adminId,
+      name: admin.HoTen,
+      username: admin.TenTaiKhoan,
+      password: "",
+      role: admin.VaiTro === "System Master" ? "master" : "staff",
+      createdAt:
+        existingAdmin?.createdAt || new Date().toLocaleDateString("vi-VN"),
+    };
 
-    const localAdmin = admins.find(
-      (a) => a.username.trim().toLowerCase() === username,
+    setAdmins((previous) =>
+      previous.some((item) => item.id === adminId)
+        ? previous.map((item) => (item.id === adminId ? loggedInAdmin : item))
+        : [...previous, loggedInAdmin],
     );
-
-    if (localAdmin) {
-      // Dùng ID local nếu đã có tài khoản tương ứng.
-      setLoggedInAdminId(localAdmin.id);
-    } else {
-      // Nếu localStorage chưa có admin này, tạo một bản ghi local tối thiểu
-      // để AdminDashboard vẫn nhận diện được tài khoản vừa đăng nhập.
-      const newAdmin: AdminAccount = {
-        id: String(admin.MaAdmin),
-        name: admin.HoTen,
-        username: admin.TenTaiKhoan,
-        password: "",
-        role: admin.VaiTro === "System Master" ? "master" : "staff",
-        createdAt: new Date().toLocaleDateString("vi-VN"),
-      };
-
-      setAdmins((prev) => [...prev, newAdmin]);
-      setLoggedInAdminId(newAdmin.id);
-    }
+    setLoggedInAdminId(adminId);
+    setAdminSessionReady(true);
+    void loadAdminsFromApi();
+    void loadGradesFromApi();
 
     navigate("/admin/dashboard", { replace: true });
   };
@@ -829,6 +944,9 @@ export default function App() {
   // Shared account data — persisted to localStorage
   // Sinh viên lấy trực tiếp từ SQL Server qua Backend API
   const [students, setStudents] = useState<StudentAccount[]>([]);
+  const [pendingWarningChanges, setPendingWarningChanges] = useState<
+    Record<string, "active" | "warning">
+  >({});
   const [teachers, setTeachers] = useState<TeacherAccount[]>([]);
   const [teachingAssignments, setTeachingAssignments] = useState<
     TeachingAssignment[]
@@ -839,6 +957,7 @@ export default function App() {
   const [schedule, setSchedule] = useState<ScheduleEntry[]>(() =>
     loadStorage("et_schedule", INITIAL_SCHEDULE),
   );
+  const [classrooms, setClassrooms] = useState<Classroom[]>([]);
   const [exams, setExams] = useState<ExamEntry[]>(() =>
     loadStorage("et_exams", INITIAL_EXAMS),
   );
@@ -858,6 +977,28 @@ export default function App() {
   const [grades, setGrades] = useState<StudentGrade[]>(() =>
     loadStorage("et_grades", INITIAL_GRADES),
   );
+  const [gradeDataAvailable, setGradeDataAvailable] = useState(false);
+  const studentsWithCurrentGpa = useMemo(
+    () =>
+      students.map((student) => {
+        if (!gradeDataAvailable) return student;
+
+        const result = calculateStudentGpa(
+          grades.filter(
+            (grade) => grade.studentId.trim() === student.id.trim(),
+          ),
+        );
+        return {
+          ...student,
+          gpa: result.gpa ?? 0,
+          hasGradedCourses: result.courseCount > 0,
+        };
+      }),
+    [students, grades, gradeDataAvailable],
+  );
+  const [gradeLoadError, setGradeLoadError] = useState("");
+  const [gradeLoading, setGradeLoading] = useState(false);
+  const [statsRefreshKey, setStatsRefreshKey] = useState(0);
 
   // Persist every state change
   useEffect(() => saveStorage("et_courses", courses), [courses]);
@@ -875,8 +1016,11 @@ export default function App() {
   >();
   const [loggedInTeacher, setLoggedInTeacher] = useState<
     TeacherAccount | undefined
-  >();
-  const [loggedInAdminId, setLoggedInAdminId] = useState<string>("admin001");
+  >(restoreTeacherSession);
+  const [loggedInAdminId, setLoggedInAdminId] = useState<string>("");
+  const [adminSessionReady, setAdminSessionReady] = useState(
+    () => !localStorage.getItem("et_admin_session"),
+  );
 
   // ── Sinh viên: đồng bộ trực tiếp với SQL Server qua Backend API ──
   const mapApiStudent = (row: any): StudentAccount => {
@@ -892,6 +1036,21 @@ export default function App() {
     return {
       id: String(row.MSSV ?? "").trim(),
       name: String(row.HoTen ?? "").trim(),
+      gender: (String(row.GioiTinh ?? "Nam").trim() === "Nữ"
+        ? "Nữ"
+        : String(row.GioiTinh ?? "Nam").trim() === "Khác"
+          ? "Khác"
+          : "Nam") as StudentAccount["gender"],
+      dateOfBirth:
+        row.NgaySinh || row.dateOfBirth
+          ? (() => {
+              const iso = String(row.NgaySinh ?? row.dateOfBirth).slice(0, 10);
+              const parts = iso.split("-");
+              return parts.length === 3
+                ? `${parts[2]}/${parts[1]}/${parts[0]}`
+                : iso;
+            })()
+          : "",
       email: String(row.Email ?? "").trim(),
       password: String(row.MatKhau ?? ""),
       class: String(row.TenLop ?? row.MaLop ?? "").trim(),
@@ -905,6 +1064,8 @@ export default function App() {
       failedCourses: Number(row.FailedCourses ?? 0),
       debtCredits: Number(row.DebtCredits ?? 0),
       dGrades: Number(row.DGrades ?? 0),
+      warningLevel: Number(row.MucDoCanhBao ?? 0),
+      hasGradedCourses: Number(row.SoMonCoDiem ?? 0) > 0,
       createdAt: row.NgayTao
         ? new Date(row.NgayTao).toLocaleDateString("vi-VN")
         : new Date().toLocaleDateString("vi-VN"),
@@ -977,8 +1138,8 @@ export default function App() {
           id: String(r.MaLop ?? "").trim(),
           name: String(r.TenLop ?? "").trim(),
           cohort: String(r.Khoa_Hoc ?? "").trim(),
-          facultyId: faculty?.id ?? facultyCode,
-          majorId: major?.id ?? majorCode,
+          facultyId: facultyCode || faculty?.id || "",
+          majorId: majorCode,
           // Giữ luôn tên ngành từ API /api/lop để hiển thị được
           // ngay cả khi localStorage của frontend chưa có ngành đó.
           majorName: String(r.TenNganh ?? "").trim(),
@@ -995,28 +1156,117 @@ export default function App() {
     }
   };
 
-  // Khi App mở lên: lấy sinh viên, giảng viên, khoa, môn học và phân công từ SQL Server.
+  // Khi App mở lên: lấy dữ liệu chính từ SQL Server.
   useEffect(() => {
     void loadStudentsFromApi();
     void loadTeachersFromApi();
     void loadFacultiesFromApi();
+    void loadMajorsFromApi();
     void loadCoursesFromApi();
+    void loadScheduleFromApi();
+    void loadExamsFromApi();
+    void loadClassroomsFromApi();
+    void loadCourseSectionsFromApi();
     void loadTeachingAssignmentsFromApi();
-    void loadClassGroupsFromApi();
   }, []);
+
+  // Lớp phải tải lại sau khi Khoa/Ngành đã có dữ liệu.
+  // Nếu tải Lớp cùng lúc với Khoa/Ngành, mapping MaNganh -> majorId có thể chạy quá sớm.
+  useEffect(() => {
+    if (faculties.length === 0 || majors.length === 0) return;
+    void loadClassGroupsFromApi();
+  }, [faculties, majors]);
+
+  const setPendingWarningStatus = (
+    studentId: string,
+    status: "active" | "warning",
+  ) => {
+    const normalizedId = studentId.trim();
+
+    setStudents((prev) =>
+      prev.map((student) =>
+        student.id.trim() === normalizedId ? { ...student, status } : student,
+      ),
+    );
+
+    setPendingWarningChanges((prev) => ({
+      ...prev,
+      [normalizedId]: status,
+    }));
+  };
+
+  const flushPendingWarningChanges = async () => {
+    const pending = pendingWarningChanges;
+    const entries = Object.entries(pending) as [string, "active" | "warning"][];
+
+    if (entries.length === 0) return true;
+
+    try {
+      for (const [studentId, status] of entries) {
+        const res = await fetch(
+          `${API_BASE}/api/sinhvien/${encodeURIComponent(studentId)}/trangthai`,
+          {
+            method: "PATCH",
+            headers: {
+              "Content-Type": "application/json",
+              ...adminAuthHeaders(),
+            },
+            body: JSON.stringify({
+              TrangThai: status === "warning" ? "Cảnh báo" : "Hoạt động",
+            }),
+          },
+        );
+
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data?.message || `Không lưu được ${studentId}`);
+        }
+      }
+
+      setPendingWarningChanges({});
+      return true;
+    } catch (error) {
+      console.error(
+        "❌ Không thể lưu trạng thái cảnh báo khi đăng xuất:",
+        error,
+      );
+      alert(
+        error instanceof Error
+          ? error.message
+          : "Không thể lưu trạng thái cảnh báo. Vui lòng thử lại.",
+      );
+      return false;
+    }
+  };
 
   const addStudent = async (s: StudentAccount): Promise<boolean> => {
     try {
       const res = await fetch(`${API_BASE}/api/sinhvien`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...adminAuthHeaders(),
+        },
         body: JSON.stringify({
           MSSV: s.id.trim(),
           HoTen: s.name.trim(),
+          GioiTinh: String((s as any).gender ?? "Nam").trim() || "Nam",
           Email: s.email.trim(),
           NgaySinh: (s as any).dob || (s as any).dateOfBirth || null,
           MatKhau: s.password,
-          MaLop: (s as any).class || null,
+          // Form đang lưu TÊN lớp (ví dụ: "Công nghệ thông tin K48B").
+          // Database cần MÃ lớp (ví dụ: "CTK48B").
+          MaLop: (() => {
+            const selectedClassName = String((s as any).class ?? "").trim();
+            const selectedClass = classGroups.find(
+              (c) =>
+                String(c.name ?? "").trim() === selectedClassName ||
+                String(c.id ?? "").trim() === selectedClassName,
+            );
+            return (
+              String(selectedClass?.id ?? selectedClassName).trim() || null
+            );
+          })(),
           NamHoc: s.year ?? 1,
           TrangThai:
             (
@@ -1052,19 +1302,35 @@ export default function App() {
     }
   };
 
-  const updateStudent = async (s: StudentAccount) => {
+  const updateStudent = async (s: StudentAccount): Promise<boolean> => {
     try {
       const res = await fetch(
         `${API_BASE}/api/sinhvien/${encodeURIComponent(s.id.trim())}`,
         {
           method: "PUT",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            ...adminAuthHeaders(),
+          },
           body: JSON.stringify({
             HoTen: s.name.trim(),
+            GioiTinh: String((s as any).gender ?? "Nam").trim() || "Nam",
             Email: s.email.trim(),
             NgaySinh: (s as any).dob || (s as any).dateOfBirth || null,
             MatKhau: s.password || "",
-            MaLop: (s as any).class || null,
+            // Form đang lưu TÊN lớp (ví dụ: "Công nghệ thông tin K48B").
+            // Database cần MÃ lớp (ví dụ: "CTK48B").
+            MaLop: (() => {
+              const selectedClassName = String((s as any).class ?? "").trim();
+              const selectedClass = classGroups.find(
+                (c) =>
+                  String(c.name ?? "").trim() === selectedClassName ||
+                  String(c.id ?? "").trim() === selectedClassName,
+              );
+              return (
+                String(selectedClass?.id ?? selectedClassName).trim() || null
+              );
+            })(),
             NamHoc: s.year ?? 1,
             TrangThai:
               (
@@ -1084,16 +1350,18 @@ export default function App() {
       const data = await res.json();
       if (!res.ok) {
         alert(data.message || "Cập nhật sinh viên thất bại.");
-        return;
+        return false;
       }
 
       setStudents((prev) =>
         prev.map((p) => (p.id.trim() === s.id.trim() ? s : p)),
       );
       console.log("✅ Frontend đã cập nhật sinh viên trong SQL Server:", s.id);
+      return true;
     } catch (err) {
       console.error("❌ Lỗi gọi API cập nhật sinh viên:", err);
       alert("Không kết nối được Backend tại cổng 5000.");
+      return false;
     }
   };
 
@@ -1102,7 +1370,7 @@ export default function App() {
       const cleanId = id.trim();
       const res = await fetch(
         `${API_BASE}/api/sinhvien/${encodeURIComponent(cleanId)}`,
-        { method: "DELETE" },
+        { method: "DELETE", headers: adminAuthHeaders() },
       );
 
       const data = await res.json();
@@ -1175,43 +1443,103 @@ export default function App() {
       if (res.ok) {
         const rows = await res.json();
         if (Array.isArray(rows)) {
-          setFaculties(
-            rows.map((r: any) => {
-              const code = String(r.MaKhoa ?? "").trim();
-              // Giữ lại id cũ của frontend (ví dụ F001) nếu khoa đã tồn tại
-              // để liên kết với facultyId của INITIAL_MAJORS/localStorage.
-              const existing =
-                INITIAL_FACULTIES.find(
-                  (f) =>
-                    String(f.code ?? "").trim() === code ||
-                    String(f.id ?? "").trim() === code,
-                ) ??
-                faculties.find(
-                  (f) =>
-                    String(f.code ?? "").trim() === code ||
-                    String(f.id ?? "").trim() === code,
-                );
-              return {
-                id: existing?.id ?? code,
-                code,
-                name: String(r.TenKhoa ?? "").trim(),
-                description: r.MoTa ? String(r.MoTa).trim() : "",
-                createdAt: r.NgayThanhLap
-                  ? (() => {
-                      const iso = String(r.NgayThanhLap).slice(0, 10);
-                      const [y, m, d] = iso.split("-");
-                      return y && m && d ? `${d}/${m}/${y}` : iso;
-                    })()
-                  : "",
-                roles: Array.isArray(r.roles) ? r.roles : [],
-              };
-            }),
+          const mappedFaculties: Faculty[] = rows.map((r: any) => {
+            const code = String(r.MaKhoa ?? "").trim();
+            // Giữ lại id cũ của frontend (ví dụ F001) nếu khoa đã tồn tại
+            // để liên kết với facultyId của INITIAL_MAJORS/localStorage.
+            const existing =
+              INITIAL_FACULTIES.find(
+                (f) =>
+                  String(f.code ?? "").trim() === code ||
+                  String(f.id ?? "").trim() === code,
+              ) ??
+              faculties.find(
+                (f) =>
+                  String(f.code ?? "").trim() === code ||
+                  String(f.id ?? "").trim() === code,
+              );
+            return {
+              id: existing?.id ?? code,
+              code,
+              name: String(r.TenKhoa ?? "").trim(),
+              description: r.MoTa ? String(r.MoTa).trim() : "",
+              createdAt: r.NgayThanhLap
+                ? (() => {
+                    const iso = String(r.NgayThanhLap).slice(0, 10);
+                    const [y, m, d] = iso.split("-");
+                    return y && m && d ? `${d}/${m}/${y}` : iso;
+                  })()
+                : "",
+              roles: Array.isArray(r.roles) ? r.roles : [],
+            };
+          });
+          const normalizedFaculties = mappedFaculties.filter((faculty) => {
+            const majorWithSameCode = majors.find(
+              (major) =>
+                major.code === faculty.code || major.id === faculty.code,
+            );
+            if (!majorWithSameCode) return true;
+
+            const parentFaculty = mappedFaculties.find(
+              (item) =>
+                item.id === majorWithSameCode.facultyId ||
+                item.code === majorWithSameCode.facultyId,
+            );
+            return !parentFaculty || parentFaculty.id === faculty.id;
+          });
+
+          setFaculties(normalizedFaculties);
+          console.log(
+            `✅ Backend trả về ${normalizedFaculties.length} khoa sau khi chuẩn hóa.`,
           );
-          console.log(`✅ Backend trả về ${rows.length} khoa.`);
         }
       }
     } catch (e) {
       console.warn("Không tải được danh sách khoa từ backend:", e);
+    }
+  };
+
+  const loadMajorsFromApi = async () => {
+    try {
+      const res = await fetch(`${API_BASE}/api/nganh`, {
+        method: "GET",
+        cache: "no-store",
+      });
+      const rows = await res.json().catch(() => []);
+      if (!res.ok || !Array.isArray(rows)) {
+        throw new Error(rows?.message || `API lỗi ${res.status}`);
+      }
+
+      setMajors(
+        rows.map((row: any) => {
+          const code = String(row.MaNganh ?? "").trim();
+          const facultyCode = String(row.MaKhoa ?? "").trim();
+          const faculty =
+            faculties.find(
+              (item) => item.code === facultyCode || item.id === facultyCode,
+            ) ??
+            INITIAL_FACULTIES.find(
+              (item) => item.code === facultyCode || item.id === facultyCode,
+            );
+          return {
+            id: code,
+            code,
+            name: String(row.TenNganh ?? "").trim(),
+            facultyId: faculty?.id ?? facultyCode,
+            credits: Number(row.SoTinChiTotNghiep ?? 0),
+            duration: Number(row.ThoiGianDaoTao ?? 0),
+            note: String(row.GhiChu ?? "").trim(),
+          } as Major;
+        }),
+      );
+      console.log(`✅ Backend trả về ${rows.length} ngành.`);
+      return { success: true };
+    } catch (error) {
+      console.warn("Không tải được danh sách ngành từ backend:", error);
+      return {
+        success: false,
+        message: "Không tải được danh sách ngành từ máy chủ.",
+      };
     }
   };
 
@@ -1223,14 +1551,14 @@ export default function App() {
       });
       if (res.ok) {
         const rows = await res.json();
-        if (Array.isArray(rows) && rows.length > 0) {
+        if (Array.isArray(rows)) {
           setCourses(
             rows.map((r: any) => ({
               code: String(r.MaMon).trim(),
               name: String(r.TenMonHoc).trim(),
               credits: Number(r.SoTinChi || 3),
               faculty: String(r.TenKhoa || r.MaKhoa || "").trim(),
-              teacher: "",
+              teacher: "Giảng viên mẫu",
               teacherId: "",
               students: 0,
               semester: "HK1 2024-2025",
@@ -1244,6 +1572,279 @@ export default function App() {
       console.warn("Không tải được môn học từ backend:", e);
     }
   };
+
+  const loadScheduleFromApi = async () => {
+    try {
+      const response = await fetch(`${API_BASE}/api/lichhoc`, {
+        method: "GET",
+        cache: "no-store",
+      });
+      const rows = await response.json().catch(() => []);
+      if (!response.ok || !Array.isArray(rows)) {
+        throw new Error(rows?.message || `API lỗi ${response.status}`);
+      }
+      setSchedule(
+        rows.map((row: any) => ({
+          id: String(row.id ?? ""),
+          maLhp: row.maLhp == null ? undefined : Number(row.maLhp),
+          maLop: String(row.maLop ?? "").trim(),
+          courseCode: String(row.courseCode ?? "").trim(),
+          courseName: String(row.courseName ?? "").trim(),
+          class: String(row.class ?? "").trim(),
+          teacher: String(row.teacher ?? "").trim(),
+          day: String(row.day ?? "").trim(),
+          date: String(row.date ?? "").trim(),
+          shift: String(row.shift ?? "").trim(),
+          startTime: String(row.startTime ?? "").trim(),
+          endTime: String(row.endTime ?? "").trim(),
+          room: String(row.room ?? "").trim(),
+          type: String(row.type ?? "LT").trim() as ScheduleEntry["type"],
+          semester: String(row.semester ?? "").trim(),
+        })),
+      );
+    } catch (error) {
+      console.warn("Không tải được thời khóa biểu từ backend:", error);
+    }
+  };
+
+  const loadExamsFromApi = async () => {
+    try {
+      const response = await fetch(`${API_BASE}/api/lichthi`, {
+        cache: "no-store",
+      });
+      const rows = await response.json().catch(() => []);
+      if (!response.ok || !Array.isArray(rows)) {
+        throw new Error(rows?.message || `API lỗi ${response.status}`);
+      }
+      setExams(
+        rows.map((row: any) => ({
+          id: String(row.id ?? ""),
+          maLhp: row.maLhp == null ? undefined : Number(row.maLhp),
+          courseCode: String(row.courseCode ?? "").trim(),
+          courseName: String(row.courseName ?? "").trim(),
+          class: String(row.class ?? "").trim(),
+          date: String(row.date ?? "").trim(),
+          day: String(row.day ?? "").trim(),
+          startTime: String(row.startTime ?? "").trim(),
+          endTime: String(row.endTime ?? "").trim(),
+          room: String(row.room ?? "").trim(),
+          format: String(row.format ?? "tu_luan") as ExamEntry["format"],
+          semester: String(row.semester ?? "").trim(),
+          note: String(row.note ?? "").trim(),
+        })),
+      );
+    } catch (error) {
+      console.warn("Không tải được lịch thi từ backend:", error);
+    }
+  };
+
+  const loadClassroomsFromApi = async () => {
+    try {
+      const res = await fetch(`${API_BASE}/api/phonghoc`, {
+        method: "GET",
+        cache: "no-store",
+      });
+      const rows = await res.json().catch(() => []);
+      if (!res.ok || !Array.isArray(rows)) {
+        throw new Error(rows?.message || `API lỗi ${res.status}`);
+      }
+      setClassrooms(
+        rows.map((row: any) => ({
+          code: String(row.MaPhong ?? "").trim(),
+          name: String(row.TenPhong ?? "").trim(),
+          building: String(row.ToaNha ?? "").trim(),
+          capacity: Number(row.SucChua ?? 0),
+          type: String(
+            row.LoaiPhong ?? "Lý thuyết",
+          ).trim() as Classroom["type"],
+          status: String(
+            row.TrangThai ?? "Hoạt động",
+          ).trim() as Classroom["status"],
+        })),
+      );
+      return { success: true };
+    } catch (error) {
+      console.warn("Không tải được danh sách phòng học:", error);
+      return {
+        success: false,
+        message: "Không tải được phòng học từ máy chủ.",
+      };
+    }
+  };
+
+  const loadCourseSectionsFromApi = async () => {
+    try {
+      const res = await fetch(`${API_BASE}/api/lophocphan`, {
+        method: "GET",
+        cache: "no-store",
+      });
+      const rows = await res.json().catch(() => []);
+      if (!res.ok || !Array.isArray(rows)) {
+        throw new Error(rows?.message || `API lỗi ${res.status}`);
+      }
+      setCourseSections(
+        rows.map((row: any) => ({
+          id: String(row.MaLHP),
+          courseCode: String(row.MaMon ?? "").trim(),
+          courseName: String(row.TenMonHoc ?? "").trim(),
+          teacherIds: Array.isArray(row.MaGVs) ? row.MaGVs : [],
+          teacherNames: Array.isArray(row.TenGVs) ? row.TenGVs : [],
+          maxStudents: Number(row.SoSVToiDa ?? 0),
+          enrolled: Number(row.DaDangKy ?? 0),
+          semester: String(row.TenHocKy || row.MaHocKy || "").trim(),
+          room: String(row.PhongHoc ?? "").trim(),
+          note: String(row.GhiChu ?? "").trim(),
+          status: row.TrangThai === "completed" ? "completed" : "open",
+          createdAt: "",
+        })),
+      );
+      console.log(`✅ Backend trả về ${rows.length} lớp học phần.`);
+      return { success: true };
+    } catch (error) {
+      console.warn("Không tải được lớp học phần từ backend:", error);
+      return {
+        success: false,
+        message: "Không tải được lớp học phần từ máy chủ.",
+      };
+    }
+  };
+
+  const loadGradesFromApi = async () => {
+    setGradeLoadError("");
+    setGradeLoading(true);
+    try {
+      const response = await fetch(`${API_BASE}/api/diem`, {
+        cache: "no-store",
+        headers: adminAuthHeaders(),
+      });
+      const rows = await response.json().catch(() => ({}));
+      if (!response.ok || !Array.isArray(rows)) {
+        throw new Error(rows?.message || `API lỗi ${response.status}`);
+      }
+      setGrades(
+        rows.map((row: any) => ({
+          id: String(row.id ?? ""),
+          studentId: String(row.studentId ?? "").trim(),
+          studentName: String(row.studentName ?? "").trim(),
+          courseCode: String(row.courseCode ?? "").trim(),
+          courseName: String(row.courseName ?? "").trim(),
+          sectionId: String(row.sectionId ?? "").trim(),
+          midterm: Number(row.midterm ?? 0),
+          final: Number(row.final ?? 0),
+          total: row.total == null ? null : Number(row.total),
+          semester: String(row.semester ?? "").trim(),
+          credits: Number(row.credits ?? 0),
+        })),
+      );
+      setGradeDataAvailable(true);
+      try {
+        const response = await fetch(
+          `${API_BASE}/api/admin/canhbao/tu-dong`,
+          {
+            method: "POST",
+            headers: adminAuthHeaders(),
+          },
+        );
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          throw new Error(result.message || "Không thể đồng bộ cảnh báo.");
+        }
+        await loadStudentsFromApi();
+      } catch (error) {
+        console.error("Lỗi tự động đồng bộ cảnh báo học vụ:", error);
+      }
+    } catch (error) {
+      console.warn("Không tải được điểm từ backend:", error);
+      setGrades([]);
+      setGradeDataAvailable(false);
+      setGradeLoadError(
+        error instanceof Error
+          ? error.message
+          : "Không tải được danh sách điểm từ máy chủ.",
+      );
+    } finally {
+      setGradeLoading(false);
+    }
+  };
+
+  const loadAdminsFromApi = async () => {
+    try {
+      const response = await fetch(`${API_BASE}/api/admins`, {
+        cache: "no-store",
+        headers: adminAuthHeaders(),
+      });
+      const rows = await response.json().catch(() => []);
+      if (!response.ok || !Array.isArray(rows)) {
+        throw new Error(rows?.message || `API lỗi ${response.status}`);
+      }
+      setAdmins(
+        rows.map((row: any) => ({
+          id: String(row.id ?? ""),
+          name: String(row.name ?? "").trim(),
+          username: String(row.username ?? "").trim(),
+          password:
+            row.role === "master" ? String(row.password ?? "") : "",
+          createdAt: String(row.createdAt ?? "").trim(),
+          role: row.role === "master" ? "master" : "staff",
+        })),
+      );
+    } catch (error) {
+      console.warn("Không tải được danh sách quản trị viên:", error);
+    }
+  };
+
+  useEffect(() => {
+    const sessionToken = localStorage.getItem("et_admin_session");
+    if (!sessionToken) return;
+
+    let active = true;
+    const restoreAdminSession = async () => {
+      try {
+        const response = await fetch(`${API_BASE}/api/admin/session`, {
+          cache: "no-store",
+          headers: adminAuthHeaders(),
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || !data.success || !data.admin?.id) {
+          throw new Error(data.message || "Phiên quản trị không hợp lệ.");
+        }
+        if (
+          !active ||
+          localStorage.getItem("et_admin_session") !== sessionToken
+        ) {
+          return;
+        }
+        const currentAdmin: AdminAccount = {
+          id: String(data.admin.id),
+          name: String(data.admin.name ?? "").trim(),
+          username: String(data.admin.username ?? "").trim(),
+          password: "",
+          createdAt: String(data.admin.createdAt ?? "").trim(),
+          role: data.admin.role === "master" ? "master" : "staff",
+        };
+        setLoggedInAdminId(currentAdmin.id);
+        setAdmins((previous) => [
+          ...previous.filter((admin) => admin.id !== currentAdmin.id),
+          currentAdmin,
+        ]);
+        void loadAdminsFromApi();
+        void loadGradesFromApi();
+      } catch (error) {
+        console.warn("Không thể khôi phục phiên quản trị:", error);
+        if (localStorage.getItem("et_admin_session") === sessionToken) {
+          localStorage.removeItem("et_admin_session");
+          setLoggedInAdminId("");
+        }
+      } finally {
+        if (active) setAdminSessionReady(true);
+      }
+    };
+
+    void restoreAdminSession();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const loadTeachingAssignmentsFromApi = async () => {
     try {
@@ -1275,7 +1876,7 @@ export default function App() {
       Email: t.email.trim(),
       NgaySinh: t.dateOfBirth || null,
       DienThoai: t.phone || null,
-      MatKhau: t.password || "123456",
+      MatKhau: t.password,
       MaKhoa: faculty?.code?.trim() || null,
       HocHamHocVi: t.title || null,
       TrangThai: t.status === "suspended" ? "Đình chỉ" : "Hoạt động",
@@ -1288,7 +1889,10 @@ export default function App() {
     try {
       const res = await fetch(`${API_BASE}/api/giangvien`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...adminAuthHeaders(),
+        },
         body: JSON.stringify(teacherPayload(t)),
       });
       const data = await res.json().catch(() => ({}));
@@ -1322,7 +1926,10 @@ export default function App() {
         `${API_BASE}/api/giangvien/${encodeURIComponent(t.id.trim())}`,
         {
           method: "PUT",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            ...adminAuthHeaders(),
+          },
           body: JSON.stringify(teacherPayload(t)),
         },
       );
@@ -1356,7 +1963,7 @@ export default function App() {
       const cleanId = id.trim();
       const res = await fetch(
         `${API_BASE}/api/giangvien/${encodeURIComponent(cleanId)}`,
-        { method: "DELETE" },
+        { method: "DELETE", headers: adminAuthHeaders() },
       );
       const data = await res.json().catch(() => ({}));
 
@@ -1446,25 +2053,523 @@ export default function App() {
     }
   };
 
-  const addCourse = (c: Course) => setCourses((prev) => [...prev, c]);
-  const deleteCourse = (code: string) =>
-    setCourses((prev) => prev.filter((c) => c.code !== code));
+  const getCoursePayload = (course: Course) => {
+    const faculty = faculties.find(
+      (item) =>
+        item.name === course.faculty ||
+        item.code === course.faculty ||
+        item.id === course.faculty,
+    );
+    return {
+      MaMon: course.code.trim().toUpperCase(),
+      TenMonHoc: course.name.trim(),
+      SoTinChi: Number(course.credits),
+      MaKhoa: faculty?.code?.trim() || "",
+    };
+  };
 
-  const addSchedule = (e: ScheduleEntry) => setSchedule((prev) => [...prev, e]);
-  const deleteSchedule = (id: string) =>
-    setSchedule((prev) => prev.filter((s) => s.id !== id));
+  const addCourse = async (
+    course: Course,
+  ): Promise<{ success: boolean; message?: string }> => {
+    try {
+      const res = await fetch(`${API_BASE}/api/monhoc`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(getCoursePayload(course)),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return {
+          success: false,
+          message: data.message || "Thêm môn học thất bại.",
+        };
+      }
+      await loadCoursesFromApi();
+      return {
+        success: true,
+        message: data.message || "Thêm môn học thành công.",
+      };
+    } catch (error) {
+      console.error("Lỗi API thêm môn học:", error);
+      return {
+        success: false,
+        message: "Không kết nối được Backend tại cổng 5000.",
+      };
+    }
+  };
 
-  const addExam = (e: ExamEntry) => setExams((prev) => [...prev, e]);
-  const updateExam = (e: ExamEntry) =>
-    setExams((prev) => prev.map((p) => (p.id === e.id ? e : p)));
-  const deleteExam = (id: string) =>
-    setExams((prev) => prev.filter((e) => e.id !== id));
+  const updateCourse = async (
+    course: Course,
+  ): Promise<{ success: boolean; message?: string }> => {
+    try {
+      const res = await fetch(
+        `${API_BASE}/api/monhoc/${encodeURIComponent(course.code)}`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(getCoursePayload(course)),
+        },
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return {
+          success: false,
+          message: data.message || "Cập nhật môn học thất bại.",
+        };
+      }
+      await loadCoursesFromApi();
+      return {
+        success: true,
+        message: data.message || "Cập nhật môn học thành công.",
+      };
+    } catch (error) {
+      console.error("Lỗi API cập nhật môn học:", error);
+      return {
+        success: false,
+        message: "Không kết nối được Backend tại cổng 5000.",
+      };
+    }
+  };
 
-  const addAdmin = (a: AdminAccount) => setAdmins((prev) => [...prev, a]);
-  const updateAdmin = (a: AdminAccount) =>
-    setAdmins((prev) => prev.map((p) => (p.id === a.id ? a : p)));
-  const deleteAdmin = (id: string) =>
-    setAdmins((prev) => prev.filter((a) => a.id !== id));
+  const deleteCourse = async (
+    code: string,
+  ): Promise<{ success: boolean; message?: string }> => {
+    try {
+      const res = await fetch(
+        `${API_BASE}/api/monhoc/${encodeURIComponent(code.trim())}`,
+        { method: "DELETE" },
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return {
+          success: false,
+          message: data.message || "Xóa môn học thất bại.",
+        };
+      }
+      await loadCoursesFromApi();
+      return {
+        success: true,
+        message: data.message || "Đã xóa môn học thành công.",
+      };
+    } catch (error) {
+      console.error("Lỗi API xóa môn học:", error);
+      return {
+        success: false,
+        message: "Không kết nối được Backend tại cổng 5000.",
+      };
+    }
+  };
+
+  const addClassroom = async (
+    classroom: Classroom,
+  ): Promise<{ success: boolean; message?: string }> => {
+    try {
+      const res = await fetch(`${API_BASE}/api/phonghoc`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          MaPhong: classroom.code.trim().toUpperCase(),
+          TenPhong: classroom.name.trim(),
+          ToaNha: classroom.building.trim(),
+          SucChua: Number(classroom.capacity),
+          LoaiPhong: classroom.type,
+          TrangThai: classroom.status,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return {
+          success: false,
+          message: data.message || "Thêm phòng học thất bại.",
+        };
+      }
+      await loadClassroomsFromApi();
+      return {
+        success: true,
+        message: data.message || "Thêm phòng học thành công.",
+      };
+    } catch (error) {
+      console.error("Lỗi API thêm phòng học:", error);
+      return {
+        success: false,
+        message: "Không kết nối được Backend tại cổng 5000.",
+      };
+    }
+  };
+
+  const updateClassroom = async (
+    classroom: Classroom,
+  ): Promise<{ success: boolean; message?: string }> => {
+    try {
+      const res = await fetch(
+        `${API_BASE}/api/phonghoc/${encodeURIComponent(classroom.code)}`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            TenPhong: classroom.name.trim(),
+            ToaNha: classroom.building.trim(),
+            SucChua: Number(classroom.capacity),
+            LoaiPhong: classroom.type,
+            TrangThai: classroom.status,
+          }),
+        },
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return {
+          success: false,
+          message: data.message || "Cập nhật phòng học thất bại.",
+        };
+      }
+      await loadClassroomsFromApi();
+      return {
+        success: true,
+        message: data.message || "Cập nhật phòng học thành công.",
+      };
+    } catch (error) {
+      console.error("Lỗi API cập nhật phòng học:", error);
+      return {
+        success: false,
+        message: "Không kết nối được Backend tại cổng 5000.",
+      };
+    }
+  };
+
+  const deleteClassroom = async (
+    code: string,
+  ): Promise<{ success: boolean; message?: string }> => {
+    try {
+      const res = await fetch(
+        `${API_BASE}/api/phonghoc/${encodeURIComponent(code.trim())}`,
+        { method: "DELETE" },
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return {
+          success: false,
+          message: data.message || "Xóa phòng học thất bại.",
+        };
+      }
+      await loadClassroomsFromApi();
+      return {
+        success: true,
+        message: data.message || "Xóa phòng học thành công.",
+      };
+    } catch (error) {
+      console.error("Lỗi API xóa phòng học:", error);
+      return {
+        success: false,
+        message: "Không kết nối được Backend tại cổng 5000.",
+      };
+    }
+  };
+
+  const addSchedule = async (
+    entry: ScheduleEntry,
+  ): Promise<{ success: boolean; message?: string }> => {
+    if (!entry.date && !entry.maLhp && !entry.maLop) {
+      setSchedule((prev) => [...prev, entry]);
+      return { success: true };
+    }
+
+    try {
+      const response = await fetch(`${API_BASE}/api/lichhoc`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...adminAuthHeaders(),
+        },
+        body: JSON.stringify({
+          MaLHP: entry.maLhp,
+          MaLop: entry.maLop,
+          NgayCuThe: entry.date,
+          GioBatDau: entry.startTime,
+          GioKetThuc: entry.endTime,
+          PhongHoc: entry.room,
+          LoaiTiet: entry.type === "TH" ? "Thực hành" : "Lý Thuyết",
+        }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.success) {
+        return {
+          success: false,
+          message: data.message || "Không thể lưu lịch học.",
+        };
+      }
+      const savedEntry = { ...entry, id: String(data.id) };
+      setSchedule((current) => [
+        ...current.filter((item) => item.id !== savedEntry.id),
+        savedEntry,
+      ]);
+      await loadScheduleFromApi();
+      return { success: true, message: data.message };
+    } catch (error) {
+      console.error("Lỗi API tạo lịch học:", error);
+      return {
+        success: false,
+        message: "Không kết nối được Backend tại cổng 5000.",
+      };
+    }
+  };
+  const deleteSchedule = async (
+    id: string,
+  ): Promise<{ success: boolean; message?: string }> => {
+    try {
+      const response = await fetch(`${API_BASE}/api/lichhoc/${encodeURIComponent(id)}`, {
+        method: "DELETE",
+        headers: adminAuthHeaders(),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.success) {
+        return {
+          success: false,
+          message: data.message || "Không thể xóa lịch học.",
+        };
+      }
+      await loadScheduleFromApi();
+      return { success: true, message: data.message };
+    } catch (error) {
+      console.error("Lỗi API xóa lịch học:", error);
+      return {
+        success: false,
+        message: "Không kết nối được Backend tại cổng 5000.",
+      };
+    }
+  };
+
+  const examApiPayload = (entry: ExamEntry) => ({
+    MaLHP: Number(entry.maLhp),
+    NgayThi: entry.date,
+    GioBatDau: entry.startTime,
+    GioKetThuc: entry.endTime,
+    PhongThi: entry.room,
+    HinhThucThi: entry.format,
+    GhiChu: entry.note,
+  });
+
+  const addExam = async (
+    entry: ExamEntry,
+  ): Promise<{ success: boolean; message?: string }> => {
+    try {
+      const response = await fetch(`${API_BASE}/api/lichthi`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...adminAuthHeaders(),
+        },
+        body: JSON.stringify(examApiPayload(entry)),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.exam)
+        return {
+          success: false,
+          message: data.message || "Thêm lịch thi thất bại.",
+        };
+      setExams((previous) => [...previous, data.exam as ExamEntry]);
+      return { success: true, message: "Đã lưu lịch thi vào cơ sở dữ liệu." };
+    } catch (error) {
+      console.error("Lỗi API thêm lịch thi:", error);
+      return {
+        success: false,
+        message: "Không kết nối được Backend tại cổng 5000.",
+      };
+    }
+  };
+
+  const updateExam = async (
+    entry: ExamEntry,
+  ): Promise<{ success: boolean; message?: string }> => {
+    try {
+      const response = await fetch(
+        `${API_BASE}/api/lichthi/${encodeURIComponent(entry.id)}`,
+        {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            ...adminAuthHeaders(),
+          },
+          body: JSON.stringify(examApiPayload(entry)),
+        },
+      );
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.exam)
+        return {
+          success: false,
+          message: data.message || "Cập nhật lịch thi thất bại.",
+        };
+      setExams((previous) =>
+        previous.map((item) =>
+          item.id === entry.id ? (data.exam as ExamEntry) : item,
+        ),
+      );
+      return { success: true, message: "Đã cập nhật lịch thi." };
+    } catch (error) {
+      console.error("Lỗi API cập nhật lịch thi:", error);
+      return {
+        success: false,
+        message: "Không kết nối được Backend tại cổng 5000.",
+      };
+    }
+  };
+
+  const deleteExam = async (
+    id: string,
+  ): Promise<{ success: boolean; message?: string }> => {
+    try {
+      const response = await fetch(
+        `${API_BASE}/api/lichthi/${encodeURIComponent(id)}`,
+        { method: "DELETE", headers: adminAuthHeaders() },
+      );
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok)
+        return {
+          success: false,
+          message: data.message || "Xóa lịch thi thất bại.",
+        };
+      setExams((previous) => previous.filter((item) => item.id !== id));
+      return { success: true, message: data.message || "Đã xóa lịch thi." };
+    } catch (error) {
+      console.error("Lỗi API xóa lịch thi:", error);
+      return {
+        success: false,
+        message: "Không kết nối được Backend tại cổng 5000.",
+      };
+    }
+  };
+
+  const addAdmin = async (
+    admin: AdminAccount,
+  ): Promise<{ success: boolean; message?: string }> => {
+    try {
+      const response = await fetch(`${API_BASE}/api/admins`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
+        body: JSON.stringify({
+          HoTen: admin.name,
+          TenTaiKhoan: admin.username,
+          MatKhau: admin.password,
+        }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.admin)
+        return {
+          success: false,
+          message: data.message || "Thêm quản trị viên thất bại.",
+        };
+      setAdmins((previous) => [...previous, data.admin as AdminAccount]);
+      return {
+        success: true,
+        message: data.message || "Đã thêm quản trị viên.",
+      };
+    } catch (error) {
+      console.error("Lỗi API thêm quản trị viên:", error);
+      return {
+        success: false,
+        message: "Không kết nối được Backend tại cổng 5000.",
+      };
+    }
+  };
+
+  const updateAdmin = async (
+    admin: AdminAccount,
+  ): Promise<{ success: boolean; message?: string }> => {
+    try {
+      const response = await fetch(
+        `${API_BASE}/api/admins/${encodeURIComponent(admin.id)}`,
+        {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            ...adminAuthHeaders(),
+          },
+          body: JSON.stringify({
+            HoTen: admin.name,
+            TenTaiKhoan: admin.username,
+            ...(admin.password ? { MatKhauMoi: admin.password } : {}),
+          }),
+        },
+      );
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.admin)
+        return {
+          success: false,
+          message: data.message || "Cập nhật quản trị viên thất bại.",
+        };
+      setAdmins((previous) =>
+        previous.map((item) =>
+          item.id === admin.id ? (data.admin as AdminAccount) : item,
+        ),
+      );
+      return {
+        success: true,
+        message: data.message || "Đã cập nhật quản trị viên.",
+      };
+    } catch (error) {
+      console.error("Lỗi API cập nhật quản trị viên:", error);
+      return {
+        success: false,
+        message: "Không kết nối được Backend tại cổng 5000.",
+      };
+    }
+  };
+
+  const deleteAdmin = async (
+    id: string,
+  ): Promise<{ success: boolean; message?: string }> => {
+    try {
+      const response = await fetch(
+        `${API_BASE}/api/admins/${encodeURIComponent(id)}`,
+        {
+          method: "DELETE",
+          headers: adminAuthHeaders(),
+        },
+      );
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok)
+        return {
+          success: false,
+          message: data.message || "Xóa quản trị viên thất bại.",
+        };
+      setAdmins((previous) => previous.filter((admin) => admin.id !== id));
+      return {
+        success: true,
+        message: data.message || "Đã xóa quản trị viên.",
+      };
+    } catch (error) {
+      console.error("Lỗi API xóa quản trị viên:", error);
+      return {
+        success: false,
+        message: "Không kết nối được Backend tại cổng 5000.",
+      };
+    }
+  };
+
+  const changeAdminPassword = async (
+    currentPassword: string,
+    newPassword: string,
+  ): Promise<{ success: boolean; message?: string }> => {
+    try {
+      const response = await fetch(`${API_BASE}/api/admin/change-password`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
+        body: JSON.stringify({
+          MatKhauHienTai: currentPassword,
+          MatKhauMoi: newPassword,
+        }),
+      });
+      const data = await response.json().catch(() => ({}));
+      return response.ok
+        ? { success: true, message: data.message || "Đã đổi mật khẩu." }
+        : { success: false, message: data.message || "Đổi mật khẩu thất bại." };
+    } catch (error) {
+      console.error("Lỗi API đổi mật khẩu quản trị viên:", error);
+      return {
+        success: false,
+        message: "Không kết nối được Backend tại cổng 5000.",
+      };
+    }
+  };
 
   const addFaculty = async (
     f: Faculty,
@@ -1515,6 +2620,7 @@ export default function App() {
           body: JSON.stringify({
             TenKhoa: f.name.trim(),
             MoTa: f.description?.trim() || "",
+            NgayThanhLap: f.createdAt || null,
             roles: f.roles || [],
           }),
         },
@@ -1570,11 +2676,115 @@ export default function App() {
     }
   };
 
-  const addMajor = (m: Major) => setMajors((prev) => [...prev, m]);
-  const updateMajor = (m: Major) =>
-    setMajors((prev) => prev.map((p) => (p.id === m.id ? m : p)));
-  const deleteMajor = (id: string) =>
-    setMajors((prev) => prev.filter((m) => m.id !== id));
+  const getMajorPayload = (major: Major) => {
+    const faculty = faculties.find(
+      (item) => item.id === major.facultyId || item.code === major.facultyId,
+    );
+    return {
+      MaNganh: major.code.trim(),
+      TenNganh: major.name.trim(),
+      MaKhoa: faculty?.code?.trim() || major.facultyId.trim(),
+      SoTinChiTotNghiep: Number(major.credits),
+      ThoiGianDaoTao: Number(major.duration),
+      GhiChu: major.note?.trim() || "",
+    };
+  };
+
+  const addMajor = async (
+    major: Major,
+  ): Promise<{ success: boolean; message?: string }> => {
+    try {
+      const res = await fetch(`${API_BASE}/api/nganh`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(getMajorPayload(major)),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return {
+          success: false,
+          message: data.message || "Thêm ngành thất bại.",
+        };
+      }
+      await loadMajorsFromApi();
+      return {
+        success: true,
+        message: data.message || "Thêm ngành thành công.",
+      };
+    } catch (error) {
+      console.error("Lỗi gọi API thêm ngành:", error);
+      return {
+        success: false,
+        message: "Không kết nối được Backend tại cổng 5000.",
+      };
+    }
+  };
+
+  const updateMajor = async (
+    major: Major,
+  ): Promise<{ success: boolean; message?: string }> => {
+    try {
+      const res = await fetch(
+        `${API_BASE}/api/nganh/${encodeURIComponent(major.code || major.id)}`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(getMajorPayload(major)),
+        },
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return {
+          success: false,
+          message: data.message || "Cập nhật ngành thất bại.",
+        };
+      }
+      await loadMajorsFromApi();
+      return {
+        success: true,
+        message: data.message || "Cập nhật ngành thành công.",
+      };
+    } catch (error) {
+      console.error("Lỗi gọi API cập nhật ngành:", error);
+      return {
+        success: false,
+        message: "Không kết nối được Backend tại cổng 5000.",
+      };
+    }
+  };
+
+  const deleteMajor = async (
+    id: string,
+  ): Promise<{ success: boolean; message?: string }> => {
+    try {
+      const major = majors.find((item) => item.id === id || item.code === id);
+      const code = major?.code ?? id;
+      const res = await fetch(
+        `${API_BASE}/api/nganh/${encodeURIComponent(code)}`,
+        {
+          method: "DELETE",
+        },
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return {
+          success: false,
+          message: data.message || "Xóa ngành thất bại.",
+        };
+      }
+      await loadMajorsFromApi();
+      return {
+        success: true,
+        message: data.message || "Xóa ngành thành công.",
+      };
+    } catch (error) {
+      console.error("Lỗi gọi API xóa ngành:", error);
+      return {
+        success: false,
+        message: "Không kết nối được Backend tại cổng 5000.",
+      };
+    }
+  };
 
   const addClassGroup = async (
     c: ClassGroup,
@@ -1724,16 +2934,149 @@ export default function App() {
     }
   };
 
-  const addCourseSection = (s: CourseSection) =>
-    setCourseSections((prev) => [...prev, s]);
-  const updateCourseSection = (s: CourseSection) =>
-    setCourseSections((prev) => prev.map((p) => (p.id === s.id ? s : p)));
-  const deleteCourseSection = (id: string) =>
-    setCourseSections((prev) => prev.filter((s) => s.id !== id));
+  const courseSectionPayload = (section: CourseSection) => ({
+    MaMon: section.courseCode,
+    MaHocKy: section.semester,
+    SoSVToiDa: Number(section.maxStudents),
+    PhongHoc: section.room?.trim() || "",
+    GhiChu: section.note?.trim() || "",
+    MaGVs: section.teacherIds,
+  });
+
+  const addCourseSection = async (
+    section: CourseSection,
+  ): Promise<{ success: boolean; message?: string }> => {
+    try {
+      const res = await fetch(`${API_BASE}/api/lophocphan`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(courseSectionPayload(section)),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok)
+        return {
+          success: false,
+          message: data.message || "Mở lớp học phần thất bại.",
+        };
+      await loadCourseSectionsFromApi();
+      return {
+        success: true,
+        message: data.message || "Mở lớp học phần thành công.",
+      };
+    } catch (error) {
+      console.error("Lỗi API thêm lớp học phần:", error);
+      return {
+        success: false,
+        message: "Không kết nối được Backend tại cổng 5000.",
+      };
+    }
+  };
+
+  const updateCourseSection = async (
+    section: CourseSection,
+  ): Promise<{ success: boolean; message?: string }> => {
+    try {
+      const res = await fetch(
+        `${API_BASE}/api/lophocphan/${encodeURIComponent(section.id)}`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(courseSectionPayload(section)),
+        },
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok)
+        return {
+          success: false,
+          message: data.message || "Cập nhật lớp học phần thất bại.",
+        };
+      await loadCourseSectionsFromApi();
+      return {
+        success: true,
+        message: data.message || "Cập nhật lớp học phần thành công.",
+      };
+    } catch (error) {
+      console.error("Lỗi API cập nhật lớp học phần:", error);
+      return {
+        success: false,
+        message: "Không kết nối được Backend tại cổng 5000.",
+      };
+    }
+  };
+
+  const deleteCourseSection = async (
+    id: string,
+  ): Promise<{ success: boolean; message?: string }> => {
+    try {
+      const res = await fetch(
+        `${API_BASE}/api/lophocphan/${encodeURIComponent(id)}`,
+        { method: "DELETE" },
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok)
+        return {
+          success: false,
+          message: data.message || "Xóa lớp học phần thất bại.",
+        };
+      await loadCourseSectionsFromApi();
+      return {
+        success: true,
+        message: data.message || "Xóa lớp học phần thành công.",
+      };
+    } catch (error) {
+      console.error("Lỗi API xóa lớp học phần:", error);
+      return {
+        success: false,
+        message: "Không kết nối được Backend tại cổng 5000.",
+      };
+    }
+  };
 
   const addGrade = (g: StudentGrade) => setGrades((prev) => [...prev, g]);
-  const updateGrade = (g: StudentGrade) =>
-    setGrades((prev) => prev.map((p) => (p.id === g.id ? g : p)));
+  const updateGrade = async (
+    grade: StudentGrade,
+  ): Promise<{ success: boolean; message?: string }> => {
+    try {
+      const response = await fetch(
+        `${API_BASE}/api/diem/${encodeURIComponent(grade.id)}`,
+        {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            ...adminAuthHeaders(),
+          },
+          body: JSON.stringify({
+            DiemGiuaKy: grade.midterm,
+            DiemCuoiKy: grade.final,
+          }),
+        },
+      );
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok)
+        return {
+          success: false,
+          message: data.message || "Cập nhật điểm thất bại.",
+        };
+      if (data.id !== String(grade.id) || !Number.isFinite(Number(data.total))) {
+        return {
+          success: false,
+          message: "Máy chủ trả về kết quả cập nhật điểm không hợp lệ.",
+        };
+      }
+      const saved = { ...grade, total: Number(data.total ?? grade.total) };
+      setGrades((previous) =>
+        previous.map((item) => (item.id === saved.id ? saved : item)),
+      );
+      setStatsRefreshKey((key) => key + 1);
+      return { success: true };
+    } catch (error) {
+      console.error("Lỗi API cập nhật điểm:", error);
+      return {
+        success: false,
+        message: "Không kết nối được Backend tại cổng 5000.",
+      };
+    }
+  };
   const deleteGrade = (id: string) =>
     setGrades((prev) => prev.filter((g) => g.id !== id));
 
@@ -1761,6 +3104,9 @@ export default function App() {
               admins={admins}
               setAdmins={setAdmins}
               setLoggedInAdminId={setLoggedInAdminId}
+              setAdminSessionReady={setAdminSessionReady}
+              loadAdminsFromApi={loadAdminsFromApi}
+              loadGradesFromApi={loadGradesFromApi}
             />
           }
         />
@@ -1770,11 +3116,20 @@ export default function App() {
         <Route
           path="/admin/dashboard"
           element={
-            <AdminDashboard
-              students={students}
+            !adminSessionReady ? (
+              <div role="status" style={{ padding: 24 }}>
+                Đang khôi phục phiên quản trị...
+              </div>
+            ) : !localStorage.getItem("et_admin_session") ||
+              !loggedInAdminId ? (
+              <Navigate to="/admin/login" replace />
+            ) : (
+              <AdminDashboard
+              students={studentsWithCurrentGpa}
               teachers={teachers}
               courses={courses}
               schedule={schedule}
+              classrooms={classrooms}
               teachingAssignments={teachingAssignments}
               onAddAssignment={addTeachingAssignment}
               onDeleteAssignment={deleteTeachingAssignment}
@@ -1784,6 +3139,10 @@ export default function App() {
               classGroups={classGroups}
               courseSections={courseSections}
               grades={grades}
+              gradeLoadError={gradeLoadError}
+              gradeLoading={gradeLoading}
+              onReloadGrades={() => loadGradesFromApi()}
+              statsRefreshKey={statsRefreshKey}
               onAddStudent={addStudent}
               onUpdateStudent={updateStudent}
               onDeleteStudent={deleteStudent}
@@ -1791,16 +3150,23 @@ export default function App() {
               onUpdateTeacher={updateTeacher}
               onDeleteTeacher={deleteTeacher}
               onAddCourse={addCourse}
+              onUpdateCourse={updateCourse}
               onDeleteCourse={deleteCourse}
+              pendingWarningChanges={pendingWarningChanges}
+              onPendingWarningChange={setPendingWarningStatus}
               exams={exams}
               onAddExam={addExam}
               onUpdateExam={updateExam}
               onDeleteExam={deleteExam}
               onAddSchedule={addSchedule}
+              onAddClassroom={addClassroom}
+              onUpdateClassroom={updateClassroom}
+              onDeleteClassroom={deleteClassroom}
               onDeleteSchedule={deleteSchedule}
               onAddAdmin={addAdmin}
               onUpdateAdmin={updateAdmin}
               onDeleteAdmin={deleteAdmin}
+              onChangeAdminPassword={changeAdminPassword}
               onAddFaculty={addFaculty}
               onUpdateFaculty={updateFaculty}
               onDeleteFaculty={deleteFaculty}
@@ -1817,7 +3183,20 @@ export default function App() {
               onUpdateGrade={updateGrade}
               onDeleteGrade={deleteGrade}
               currentAdminId={loggedInAdminId}
-              onLogout={() => (window.location.href = "/admin/login")}
+              onLogout={async () => {
+                const saved = await flushPendingWarningChanges();
+                if (saved) {
+                  try {
+                    await fetch(`${API_BASE}/api/admin/logout`, {
+                      method: "POST",
+                      headers: adminAuthHeaders(),
+                    });
+                  } finally {
+                    localStorage.removeItem("et_admin_session");
+                    window.location.href = "/admin/login";
+                  }
+                }
+              }}
               onViewStudentDashboard={() =>
                 (window.location.href = "/dashboard")
               }
@@ -1825,6 +3204,7 @@ export default function App() {
                 (window.location.href = "/teacher/dashboard")
               }
             />
+            )
           }
         />
 
@@ -1843,11 +3223,19 @@ export default function App() {
         <Route
           path="/teacher/dashboard"
           element={
-            <TeacherDashboard
-              account={loggedInTeacher}
-              faculties={faculties}
-              onLogout={() => (window.location.href = "/")}
-            />
+            loggedInTeacher ? (
+              <TeacherDashboard
+                account={loggedInTeacher}
+                faculties={faculties}
+                onLogout={() => {
+                  clearTeacherSession();
+                  setLoggedInTeacher(undefined);
+                  window.location.href = "/";
+                }}
+              />
+            ) : (
+              <Navigate to="/" replace />
+            )
           }
         />
 

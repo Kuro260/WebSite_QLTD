@@ -404,6 +404,20 @@
 }
 @media (max-width: 1100px) { .td-two-col { grid-template-columns: 1fr; } }
 
+.td-report-layout {
+  grid-template-columns: minmax(220px, 0.7fr) minmax(0, 1.8fr);
+}
+
+.td-report-layout .td-report-bars {
+  gap: 8px;
+}
+
+@media (max-width: 900px) {
+  .td-two-col.td-report-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
 .td-col-right {
   display: flex;
   flex-direction: column;
@@ -923,6 +937,16 @@
   border-color: #16a34a;
   color: #16a34a;
   background: #f0fdf4;
+}
+
+.td-grade-actions > *,
+.td-grade-actions > div > button {
+  flex: 0 0 auto;
+}
+
+.td-grade-actions > button.td-btn-outline,
+.td-grade-actions > div > button.td-btn-outline {
+  width: auto;
 }
 
 /* ── SEARCH / SELECT ── */

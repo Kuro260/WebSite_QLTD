@@ -27,16 +27,19 @@ export default function AdminLogin({ onLoginSuccess, onBackToMain }: Props) {
     setLoading(true);
 
     try {
-      const response = await fetch("http://localhost:5000/api/admin/login", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
+      const response = await fetch(
+        `http://${window.location.hostname}:5000/api/admin/login`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            username,
+            password,
+          }),
         },
-        body: JSON.stringify({
-          username,
-          password,
-        }),
-      });
+      );
 
       const data = await response.json();
 
@@ -44,6 +47,12 @@ export default function AdminLogin({ onLoginSuccess, onBackToMain }: Props) {
         setError(data.message || "Tên đăng nhập hoặc mật khẩu không đúng.");
         return;
       }
+
+      if (!data.sessionToken) {
+        setError("Máy chủ không cấp phiên đăng nhập quản trị.");
+        return;
+      }
+      localStorage.setItem("et_admin_session", String(data.sessionToken));
 
       console.log("✅ Admin đăng nhập thành công:", data.admin);
 

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef, useLayoutEffect, useEffect } from "react";
 import {
   BarChart,
   Bar,
@@ -15,11 +15,13 @@ import {
   Legend,
 } from "recharts";
 import "./admin-dashboard.css";
+import { calculateStudentGpa } from "./store";
 import type {
   StudentAccount,
   TeacherAccount,
   Course,
   ScheduleEntry,
+  Classroom,
   ExamEntry,
   AdminAccount,
   Faculty,
@@ -30,14 +32,21 @@ import type {
   StudentGrade,
 } from "./store";
 
+const adminAuthHeaders = () => ({
+  Authorization:
+    "Bearer " + (localStorage.getItem("et_admin_session") || ""),
+});
+
 type NavItem =
   | "overview"
   | "students"
+  | "warnings"
   | "teachers"
   | "courses"
   | "schedule"
   | "stats"
   | "admins"
+  | "profile"
   | "academia"
   | "grades";
 
@@ -46,6 +55,7 @@ type Props = {
   teachers: TeacherAccount[];
   courses: Course[];
   schedule: ScheduleEntry[];
+  classrooms: Classroom[];
   exams: ExamEntry[];
   admins: AdminAccount[];
   faculties: Faculty[];
@@ -53,8 +63,12 @@ type Props = {
   classGroups: ClassGroup[];
   courseSections: CourseSection[];
   grades: StudentGrade[];
+  gradeLoadError: string;
+  gradeLoading: boolean;
+  onReloadGrades: () => Promise<void>;
+  statsRefreshKey: number;
   onAddStudent: (s: StudentAccount) => void;
-  onUpdateStudent: (s: StudentAccount) => void;
+  onUpdateStudent: (s: StudentAccount) => Promise<boolean> | void;
   onDeleteStudent: (id: string) => void;
   onAddTeacher: (t: TeacherAccount) => Promise<any> | void;
   onUpdateTeacher: (t: TeacherAccount) => Promise<any> | void;
@@ -70,39 +84,90 @@ type Props = {
     maLhp: number,
     maGv: string,
   ) => Promise<{ success: boolean; message?: string }>;
-  onAddCourse: (c: Course) => void;
-  onDeleteCourse: (code: string) => void;
-  onAddSchedule: (e: ScheduleEntry) => void;
-  onDeleteSchedule: (id: string) => void;
-  onAddExam: (e: ExamEntry) => void;
-  onUpdateExam: (e: ExamEntry) => void;
-  onDeleteExam: (id: string) => void;
-  onAddAdmin: (a: AdminAccount) => void;
-  onUpdateAdmin: (a: AdminAccount) => void;
-  onDeleteAdmin: (id: string) => void;
+  onAddCourse: (
+    c: Course,
+  ) => void | Promise<{ success: boolean; message?: string }>;
+  onUpdateCourse: (
+    c: Course,
+  ) => void | Promise<{ success: boolean; message?: string }>;
+  onDeleteCourse: (
+    code: string,
+  ) => void | Promise<{ success: boolean; message?: string }>;
+  onAddSchedule: (
+    e: ScheduleEntry,
+  ) => Promise<{ success: boolean; message?: string }>;
+  onDeleteSchedule: (
+    id: string,
+  ) => Promise<{ success: boolean; message?: string }>;
+  onAddClassroom: (
+    classroom: Classroom,
+  ) => Promise<{ success: boolean; message?: string }>;
+  onUpdateClassroom: (
+    classroom: Classroom,
+  ) => Promise<{ success: boolean; message?: string }>;
+  onDeleteClassroom: (
+    code: string,
+  ) => Promise<{ success: boolean; message?: string }>;
+  onAddExam: (e: ExamEntry) => Promise<{ success: boolean; message?: string }>;
+  onUpdateExam: (
+    e: ExamEntry,
+  ) => Promise<{ success: boolean; message?: string }>;
+  onDeleteExam: (id: string) => Promise<{ success: boolean; message?: string }>;
+  onAddAdmin: (
+    a: AdminAccount,
+  ) => Promise<{ success: boolean; message?: string }>;
+  onUpdateAdmin: (
+    a: AdminAccount,
+  ) => Promise<{ success: boolean; message?: string }>;
+  onDeleteAdmin: (
+    id: string,
+  ) => Promise<{ success: boolean; message?: string }>;
+  onChangeAdminPassword: (
+    currentPassword: string,
+    newPassword: string,
+  ) => Promise<{ success: boolean; message?: string }>;
   onAddFaculty: (f: Faculty) => void;
   onUpdateFaculty: (f: Faculty) => void;
   onDeleteFaculty: (id: string) => void;
-  onAddMajor: (m: Major) => void;
-  onUpdateMajor: (m: Major) => void;
-  onDeleteMajor: (id: string) => void;
+  onAddMajor: (
+    m: Major,
+  ) => void | Promise<{ success: boolean; message?: string }>;
+  onUpdateMajor: (
+    m: Major,
+  ) => void | Promise<{ success: boolean; message?: string }>;
+  onDeleteMajor: (
+    id: string,
+  ) => void | Promise<{ success: boolean; message?: string }>;
   onAddClassGroup: (
     c: ClassGroup,
-  ) => Promise<{ success: boolean; message?: string }>;
+  ) => void | Promise<{ success: boolean; message?: string }>;
   onDeleteClassGroup: (
     id: string,
-  ) => Promise<{ success: boolean; message?: string }>;
+  ) => void | Promise<{ success: boolean; message?: string }>;
   onUpdateClassGroup: (
     c: ClassGroup,
-  ) => Promise<{ success: boolean; message?: string }>;
-  onAddCourseSection: (s: CourseSection) => void;
-  onUpdateCourseSection: (s: CourseSection) => void;
-  onDeleteCourseSection: (id: string) => void;
+  ) => void | Promise<{ success: boolean; message?: string }>;
+  onAddCourseSection: (
+    s: CourseSection,
+  ) => void | Promise<{ success: boolean; message?: string }>;
+  onUpdateCourseSection: (
+    s: CourseSection,
+  ) => void | Promise<{ success: boolean; message?: string }>;
+  onDeleteCourseSection: (
+    id: string,
+  ) => void | Promise<{ success: boolean; message?: string }>;
   onAddGrade: (g: StudentGrade) => void;
-  onUpdateGrade: (g: StudentGrade) => void;
+  onUpdateGrade: (
+    g: StudentGrade,
+  ) => Promise<{ success: boolean; message?: string }>;
   onDeleteGrade: (id: string) => void;
+  pendingWarningChanges: Record<string, "active" | "warning">;
+  onPendingWarningChange: (
+    studentId: string,
+    status: "active" | "warning",
+  ) => void;
   currentAdminId: string;
-  onLogout: () => void;
+  onLogout: () => void | Promise<void>;
   onViewStudentDashboard: () => void;
   onViewTeacherDashboard: () => void;
 };
@@ -117,6 +182,11 @@ const NAV: { id: NavItem; label: string; icon: string }[] = [
     id: "students",
     label: "Quản lý sinh viên",
     icon: "M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z",
+  },
+  {
+    id: "warnings",
+    label: "Cảnh báo học vụ",
+    icon: "M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z",
   },
   {
     id: "teachers",
@@ -134,14 +204,14 @@ const NAV: { id: NavItem; label: string; icon: string }[] = [
     icon: "M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253",
   },
   {
-    id: "grades",
-    label: "Sửa điểm",
-    icon: "M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01",
-  },
-  {
     id: "schedule",
     label: "Quản lý lịch học",
     icon: "M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z",
+  },
+  {
+    id: "grades",
+    label: "Sửa điểm",
+    icon: "M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01",
   },
   {
     id: "stats",
@@ -152,6 +222,11 @@ const NAV: { id: NavItem; label: string; icon: string }[] = [
     id: "admins",
     label: "Quản lý quản trị viên",
     icon: "M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z",
+  },
+  {
+    id: "profile",
+    label: "Hồ sơ cá nhân",
+    icon: "M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2m8-10a4 4 0 100-8 4 4 0 000 8z",
   },
 ];
 
@@ -351,77 +426,149 @@ const FACULTY_COLORS = [
   "#ec4899",
 ];
 
-const RECENT_ACTIVITY = [
-  {
-    icon: "👤",
-    text: "Sinh viên Nguyễn Văn An vừa được thêm vào hệ thống",
-    time: "5 phút trước",
-    type: "info",
-  },
-  {
-    icon: "⚠️",
-    text: "Trần Thị Bình bị cảnh báo học vụ do GPA dưới 2.0",
-    time: "32 phút trước",
-    type: "warn",
-  },
-  {
-    icon: "📋",
-    text: "Lịch thi HK1 2024–2025 đã được cập nhật",
-    time: "1 giờ trước",
-    type: "info",
-  },
-  {
-    icon: "🎓",
-    text: "Giảng viên Lê Minh Tuấn được phân công lớp IT3040",
-    time: "2 giờ trước",
-    type: "info",
-  },
-  {
-    icon: "❌",
-    text: "Lê Hoàng Khải bị đình chỉ học tập",
-    time: "3 giờ trước",
-    type: "danger",
-  },
-  {
-    icon: "📝",
-    text: "Điểm thi môn Mạng máy tính đã được cập nhật",
-    time: "Hôm qua",
-    type: "info",
-  },
-];
-
 function OverviewPage({
   students,
   teachers,
   courses,
   faculties: facs,
-}: Pick<Props, "students" | "teachers" | "courses" | "faculties">) {
+  onOpenWarningStudent,
+}: Pick<Props, "students" | "teachers" | "courses" | "faculties"> & {
+  onOpenWarningStudent: (student: StudentAccount) => void;
+}) {
+  const [recentActivitiesFromApi, setRecentActivitiesFromApi] = useState<
+    {
+      id: number;
+      type: string;
+      title: string;
+      text: string;
+      adminName: string;
+      happenedAt: string;
+    }[]
+  >([]);
+  const [activityLoading, setActivityLoading] = useState(true);
+  const [activityError, setActivityError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    const loadRecentActivities = async () => {
+      setActivityLoading(true);
+      setActivityError("");
+      try {
+        const response = await fetch(
+          `http://${window.location.hostname}:5000/api/admin/tongquan/hoat-dong`,
+          {
+            cache: "no-store",
+            headers: adminAuthHeaders(),
+          },
+        );
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          throw new Error(data.message || "Không thể tải hoạt động gần đây.");
+        }
+        if (!Array.isArray(data)) {
+          throw new Error("Dữ liệu hoạt động từ máy chủ không hợp lệ.");
+        }
+        if (active) setRecentActivitiesFromApi(data);
+      } catch (error) {
+        if (active) {
+          setActivityError(
+            error instanceof Error
+              ? error.message
+              : "Không thể tải hoạt động gần đây.",
+          );
+        }
+      } finally {
+        if (active) setActivityLoading(false);
+      }
+    };
+
+    void loadRecentActivities();
+    const refreshInterval = window.setInterval(
+      () => void loadRecentActivities(),
+      15000,
+    );
+    return () => {
+      active = false;
+      window.clearInterval(refreshInterval);
+    };
+  }, []);
+
   const warned = students.filter((s) => s.status === "warning").length;
   const active = students.filter((s) => s.status === "active").length;
-  const avgGpa = (
-    students.reduce((a, s) => a + s.gpa, 0) / (students.length || 1)
-  ).toFixed(2);
-  const uniqueFacs = Array.from(
-    new Set(students.map((s) => s.faculty).filter(Boolean)),
-  );
-
+  const studentsWithGpa = students.filter((student) => student.hasGradedCourses);
+  const avgGpa = studentsWithGpa.length
+    ? (
+        studentsWithGpa.reduce((total, student) => total + student.gpa, 0) /
+        studentsWithGpa.length
+      ).toFixed(2)
+    : "—";
   const atRisk = students.filter(
-    (s) =>
-      s.gpa < 2.5 || (s.failedCourses ?? 0) > 0 || (s.debtCredits ?? 0) >= 10,
+    (s) => {
+      const warningLevel = Number(s.warningLevel ?? 0);
+      if (
+        warningLevel === 1 ||
+        s.status === "graduated" ||
+        s.status === "dropout"
+      ) {
+        return false;
+      }
+
+      return (
+        warningLevel >= 2 ||
+        (s.hasGradedCourses && s.gpa < 2.5) ||
+        (s.failedCourses ?? 0) > 0 ||
+        (s.debtCredits ?? 0) >= 10
+      );
+    },
   );
 
   const reasons = (s: StudentAccount) => {
     const r: string[] = [];
-    if (s.gpa < 2.5) r.push(`GPA ${s.gpa}`);
+    if ((s.warningLevel ?? 0) > 0)
+      r.push(`Đã nhận cảnh báo mức ${s.warningLevel}`);
+    if (s.hasGradedCourses && s.gpa < 2.5) r.push(`GPA ${s.gpa}`);
     if ((s.failedCourses ?? 0) > 0) r.push(`${s.failedCourses} môn F`);
     if ((s.debtCredits ?? 0) >= 10) r.push(`Nợ ${s.debtCredits} TC`);
     return r;
   };
 
-  const facChartData = uniqueFacs.map((f) => ({
-    name: f.length > 12 ? f.slice(0, 12) + "…" : f,
-    "Sinh viên": students.filter((s) => s.faculty === f).length,
-  }));
+  const recentActivities = recentActivitiesFromApi.map((activity) => {
+    const elapsed = Math.max(
+      0,
+      Date.now() - new Date(activity.happenedAt).getTime(),
+    );
+    const minutes = Math.floor(elapsed / 60000);
+    const time =
+      minutes < 1
+        ? "Vừa xong"
+        : minutes < 60
+          ? `${minutes} phút trước`
+          : minutes < 1440
+            ? `${Math.floor(minutes / 60)} giờ trước`
+            : new Date(activity.happenedAt).toLocaleDateString("vi-VN");
+    const icons: Record<string, string> = {
+      Diem: "📝",
+      SinhVien: "👤",
+      CanhBao: "⚠️",
+      LichHoc: "📅",
+      LichThi: "🧾",
+      HeThong: "⚙️",
+    };
+    const categories: Record<string, string> = {
+      Diem: "Điểm",
+      SinhVien: "Sinh viên",
+      CanhBao: "Cảnh báo",
+      LichHoc: "Lịch học",
+      LichThi: "Lịch thi",
+      HeThong: "Hệ thống",
+    };
+    return {
+      ...activity,
+      category: categories[activity.type] ?? "Khác",
+      icon: icons[activity.type] ?? "ℹ️",
+      time,
+    };
+  });
 
   return (
     <div className="ad-page">
@@ -458,7 +605,7 @@ function OverviewPage({
           },
           {
             label: "Tổng khoa",
-            value: facs.length || uniqueFacs.length,
+            value: facs.length,
             sub: "đơn vị đào tạo",
             color: "#8b5cf6",
             icon: "M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-2 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4",
@@ -581,7 +728,20 @@ function OverviewPage({
                 </thead>
                 <tbody>
                   {atRisk.map((s) => (
-                    <tr key={s.id}>
+                    <tr
+                      key={s.id}
+                      role="link"
+                      tabIndex={0}
+                      aria-label={`Mở cảnh báo học vụ cho sinh viên ${s.name}`}
+                      onClick={() => onOpenWarningStudent(s)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter" || event.key === " ") {
+                          event.preventDefault();
+                          onOpenWarningStudent(s);
+                        }
+                      }}
+                      style={{ cursor: "pointer" }}
+                    >
                       <td>
                         <span className="ad-code">{s.id}</span>
                       </td>
@@ -602,7 +762,7 @@ function OverviewPage({
                       </td>
                       <td>
                         <span
-                          className={`ad-score ${s.gpa >= 3.2 ? "good" : s.gpa >= 2.5 ? "ok" : "bad"}`}
+                          className={`ad-score ${s.hasGradedCourses ? (s.gpa >= 3.2 ? "good" : s.gpa >= 2.5 ? "ok" : "bad") : ""}`}
                         >
                           {s.gpa}
                         </span>
@@ -654,16 +814,44 @@ function OverviewPage({
           <div className="ad-card-header">
             <h3 className="ad-card-title">Hoạt động gần đây</h3>
           </div>
-          <div style={{ display: "flex", flexDirection: "column", gap: 0 }}>
-            {RECENT_ACTIVITY.map((a, i) => (
+          <div
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              gap: 0,
+              maxHeight: 420,
+              overflowY: "auto",
+            }}
+          >
+            {activityError && (
+              <p role="alert" style={{ color: "#b91c1c", fontSize: "0.78rem" }}>
+                {activityError}
+              </p>
+            )}
+            {activityLoading && (
+              <p
+                role="status"
+                style={{ color: "#94a3b8", fontSize: "0.78rem" }}
+              >
+                Đang tải hoạt động...
+              </p>
+            )}
+            {!activityLoading &&
+              !activityError &&
+              recentActivities.length === 0 && (
+                <p style={{ color: "#94a3b8", fontSize: "0.78rem" }}>
+                  Không có hoạt động gần đây.
+                </p>
+              )}
+            {recentActivities.map((a, i) => (
               <div
-                key={i}
+                key={a.id}
                 style={{
                   display: "flex",
                   gap: 12,
                   padding: "11px 0",
                   borderBottom:
-                    i < RECENT_ACTIVITY.length - 1
+                    i < recentActivities.length - 1
                       ? "1px solid #f8f9fc"
                       : "none",
                 }}
@@ -680,12 +868,24 @@ function OverviewPage({
                       lineHeight: 1.4,
                     }}
                   >
-                    {a.text}
+                    <strong>{a.title}</strong>
                   </p>
+                  {a.text && (
+                    <p
+                      style={{
+                        fontSize: "0.73rem",
+                        color: "#64748b",
+                        margin: "0 0 3px",
+                        lineHeight: 1.4,
+                      }}
+                    >
+                      {a.text}
+                    </p>
+                  )}
                   <p
                     style={{ fontSize: "0.69rem", color: "#94a3b8", margin: 0 }}
                   >
-                    {a.time}
+                    {a.category} · {a.adminName} · {a.time}
                   </p>
                 </div>
               </div>
@@ -693,66 +893,997 @@ function OverviewPage({
           </div>
         </div>
       </div>
+    </div>
+  );
+}
 
-      {/* ── Faculty distribution bar chart ── */}
-      <div className="ad-card">
-        <div className="ad-card-header">
-          <h3 className="ad-card-title">Phân bố sinh viên theo khoa</h3>
-          <span className="ad-badge">{students.length} sinh viên</span>
+/* ── ACADEMIC WARNINGS PAGE ── */
+function AcademicWarningsPage({
+  students,
+  onUpdate,
+  pendingWarningChanges,
+  onPendingWarningChange,
+  initialSubTab,
+}: {
+  students: StudentAccount[];
+  onUpdate: (student: StudentAccount) => Promise<boolean> | void;
+  pendingWarningChanges: Record<string, "active" | "warning">;
+  onPendingWarningChange: (
+    studentId: string,
+    status: "active" | "warning",
+  ) => void;
+  initialSubTab: "issued" | "attention";
+}) {
+  const [subTab, setSubTab] = useState<"issued" | "attention">(
+    initialSubTab,
+  );
+  const [search, setSearch] = useState("");
+  const [classFilter, setClassFilter] = useState("all");
+  const [level, setLevel] = useState("all");
+  const [selected, setSelected] = useState<string[]>([]);
+  const [toast, setToast] = useState("");
+  const [warningMenu, setWarningMenu] = useState<{
+    x: number;
+    y: number;
+    student: StudentAccount;
+  } | null>(null);
+  const [warningTarget, setWarningTarget] = useState<StudentAccount | null>(
+    null,
+  );
+  const [warningHistory, setWarningHistory] = useState<
+    {
+      MucDo: number;
+      GhiChu?: string | null;
+      NgayCanhBao?: string;
+      MaCanhBao?: number;
+    }[]
+  >([]);
+  const [warningLoading, setWarningLoading] = useState(false);
+  const [warningSaving, setWarningSaving] = useState(false);
+  const [warningNote, setWarningNote] = useState("");
+  const [warningLevelOverrides, setWarningLevelOverrides] = useState<
+    Record<string, number>
+  >({});
+
+  const API_BASE = `http://${window.location.hostname}:5000`;
+
+  const showToast = (message: string) => {
+    setToast(message);
+    window.setTimeout(() => setToast(""), 3000);
+  };
+
+  const getCurrentLevel = (student: StudentAccount) =>
+    Math.min(
+      Math.max(
+        Number(
+          warningLevelOverrides[student.id] ?? student.warningLevel ?? 0,
+        ),
+        0,
+      ),
+      3,
+    );
+
+  const getDisplayLevel = (student: StudentAccount) => {
+    const current = getCurrentLevel(student);
+    return current > 0 ? current : 1;
+  };
+
+  // Sinh viên chưa phát cảnh báo chỉ được đưa vào tab "Sinh viên cần được chú ý"
+  // khi GPA tích lũy thấp hơn ngưỡng tương ứng với năm học:
+  // Năm 1 < 1.2 | Năm 2 < 1.4 | Năm 3 < 1.6 | Năm 4 trở đi < 1.8.
+  const getAttentionThreshold = (student: StudentAccount) => {
+    const year = Number(student.year ?? 0);
+    if (year === 1) return 1.2;
+    if (year === 2) return 1.4;
+    if (year === 3) return 1.6;
+    if (year >= 4) return 1.8;
+    return null;
+  };
+
+  const isAttentionStudent = (student: StudentAccount) => {
+    const currentLevel = getCurrentLevel(student);
+    const threshold = getAttentionThreshold(student);
+    if (currentLevel === 2) return student.status !== "graduated";
+    return (
+      student.status !== "graduated" &&
+      currentLevel === 0 &&
+      student.status !== "warning" &&
+      student.hasGradedCourses !== false &&
+      threshold !== null &&
+      Number(student.gpa) < threshold
+    );
+  };
+
+  const getReasons = (student: StudentAccount) => {
+    const reasons: string[] = [];
+    const threshold = getAttentionThreshold(student);
+
+    if (
+      getCurrentLevel(student) === 0 &&
+      student.status !== "warning" &&
+      student.hasGradedCourses !== false &&
+      threshold !== null &&
+      Number(student.gpa) < threshold
+    ) {
+      reasons.push(
+        `GPA tích lũy dưới ${threshold.toFixed(1)} (${Number(student.gpa).toFixed(2)})`,
+      );
+    }
+
+    if (getCurrentLevel(student) > 0) {
+      if (student.gpa < 2) reasons.push(`GPA dưới 2.0 (${student.gpa})`);
+      else if (student.gpa < 2.5) reasons.push(`GPA thấp (${student.gpa})`);
+      if ((student.failedCourses ?? 0) > 0)
+        reasons.push(`${student.failedCourses} môn điểm F`);
+      if ((student.debtCredits ?? 0) >= 10)
+        reasons.push(`Nợ ${student.debtCredits} tín chỉ`);
+      if ((student.dGrades ?? 0) >= 4)
+        reasons.push(`${student.dGrades} môn điểm D`);
+      if (reasons.length === 0 && student.status === "warning")
+        reasons.push("Đang trong diện cảnh báo");
+    }
+
+    return reasons;
+  };
+
+  const getLevel = (student: StudentAccount) => {
+    const current = getCurrentLevel(student);
+    if (current > 0) return `level-${current}`;
+    if (isAttentionStudent(student)) return "urgent";
+    return "watch";
+  };
+
+  // Danh sách đã phát cảnh báo: chỉ dựa trên warningLevel/status thực tế.
+  const issuedStudents = students.filter(
+    (student) =>
+      student.status !== "graduated" &&
+      (getCurrentLevel(student) === 1 ||
+        (getCurrentLevel(student) === 0 &&
+          (student.status === "warning" ||
+            pendingWarningChanges[student.id] === "active"))),
+  );
+
+  // Mức 2 cần được theo dõi riêng; sinh viên chưa phát cảnh báo chỉ hiện ở đây
+  // khi GPA thấp hơn ngưỡng của năm học.
+  const attentionStudents = students.filter(isAttentionStudent);
+  const candidates = [
+    ...issuedStudents,
+    ...attentionStudents.filter(
+      (student) => !issuedStudents.some((item) => item.id === student.id),
+    ),
+  ];
+
+  const classes = Array.from(
+    new Set(candidates.map((student) => student.class).filter(Boolean)),
+  );
+
+  const tabStudents = subTab === "issued" ? issuedStudents : attentionStudents;
+
+  const filtered = tabStudents.filter((student) => {
+    const query = search.trim().toLowerCase();
+    return (
+      (classFilter === "all" || student.class === classFilter) &&
+      (level === "all" || getLevel(student) === level) &&
+      (!query ||
+        student.name.toLowerCase().includes(query) ||
+        student.id.toLowerCase().includes(query) ||
+        student.email.toLowerCase().includes(query))
+    );
+  });
+
+  const visibleIds = filtered.map((student) => student.id);
+  const allVisibleSelected =
+    visibleIds.length > 0 && visibleIds.every((id) => selected.includes(id));
+  const warnedCount = issuedStudents.length;
+  const pendingCount = attentionStudents.length;
+  const urgentCount = attentionStudents.length;
+  const averageGpa = attentionStudents.length
+    ? (
+        attentionStudents.reduce(
+          (sum, student) => sum + Number(student.gpa),
+          0,
+        ) / attentionStudents.length
+      ).toFixed(2)
+    : "0.00";
+
+  const updateWarningStatus = (
+    student: StudentAccount,
+    status: "active" | "warning",
+  ) => {
+    onPendingWarningChange(student.id, status);
+    setSelected((current) => current.filter((id) => id !== student.id));
+    showToast(
+      status === "active"
+        ? `Đã đánh dấu ${student.name} là đã cải thiện. Chưa lưu CSDL cho tới khi đăng xuất.`
+        : `Đã hoàn tác ${student.name}: sinh viên vẫn ở diện cảnh báo.`,
+    );
+  };
+
+  const openWarningForm = async (student: StudentAccount) => {
+    setWarningMenu(null);
+    setWarningTarget(student);
+    setWarningHistory([]);
+    setWarningNote("");
+    setWarningLoading(true);
+
+    try {
+      const res = await fetch(
+        `${API_BASE}/api/sinhvien/${encodeURIComponent(student.id.trim())}/canhbao`,
+        { cache: "no-store" },
+      );
+      const data = await res.json();
+      if (!res.ok || !Array.isArray(data)) {
+        throw new Error(data?.message || "Không lấy được lịch sử cảnh báo.");
+      }
+      setWarningHistory(data);
+    } catch (error) {
+      console.error("❌ Lỗi lấy lịch sử cảnh báo:", error);
+      showToast("Không lấy được lịch sử cảnh báo của sinh viên.");
+    } finally {
+      setWarningLoading(false);
+    }
+  };
+
+  const nextWarningLevel = Math.min(
+    Math.max(
+      getCurrentLevel(warningTarget ?? ({ warningLevel: 0 } as StudentAccount)),
+      ...warningHistory.map((item) => Number(item.MucDo) || 0),
+    ) + 1,
+    4,
+  );
+
+  const sendWarning = async () => {
+    if (!warningTarget || warningSaving || nextWarningLevel > 3) return;
+
+    setWarningSaving(true);
+    try {
+      const res = await fetch(
+        `${API_BASE}/api/sinhvien/${encodeURIComponent(warningTarget.id.trim())}/canhbao`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...adminAuthHeaders(),
+          },
+          body: JSON.stringify({ GhiChu: warningNote.trim() || null }),
+        },
+      );
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data?.message || "Gửi cảnh báo thất bại.");
+      }
+
+      const savedLevel = Number(data.MucDo ?? nextWarningLevel);
+      const savedStatus: StudentAccount["status"] =
+        savedLevel >= 3 ? "dropout" : "warning";
+
+      setWarningLevelOverrides((current) => ({
+        ...current,
+        [warningTarget.id]: savedLevel,
+      }));
+      setSubTab(savedLevel === 2 ? "attention" : "issued");
+      setLevel("all");
+
+      const updated = await onUpdate({
+        ...warningTarget,
+        warningLevel: savedLevel,
+        status: savedStatus,
+      });
+
+      setWarningHistory((prev) => [
+        ...prev,
+        {
+          MucDo: savedLevel,
+          GhiChu: warningNote.trim() || null,
+          NgayCanhBao: new Date().toISOString(),
+          MaCanhBao: data.MaCanhBao ?? data.maCanhBao,
+        },
+      ]);
+      setWarningTarget({
+        ...warningTarget,
+        warningLevel: savedLevel,
+        status: savedStatus,
+      });
+      setWarningNote("");
+      showToast(
+        updated === false
+          ? `Đã phát hành Cảnh báo Mức độ ${savedLevel} cho ${warningTarget.name}, nhưng chưa đồng bộ được danh sách sinh viên.`
+          : `Đã phát hành Cảnh báo Mức độ ${savedLevel} cho ${warningTarget.name}.`,
+      );
+    } catch (error) {
+      console.error("❌ Lỗi gửi cảnh báo:", error);
+      showToast(
+        error instanceof Error ? error.message : "Gửi cảnh báo thất bại.",
+      );
+    } finally {
+      setWarningSaving(false);
+    }
+  };
+
+  const issueSelectedWarnings = () => {
+    const targets = students.filter(
+      (student) =>
+        selected.includes(student.id) && getCurrentLevel(student) === 0,
+    );
+    targets.forEach((student) => void openWarningForm(student));
+    setSelected([]);
+    if (targets.length === 0) {
+      showToast("Các sinh viên đã chọn đều đã có mức cảnh báo.");
+    }
+  };
+
+  return (
+    <div className="ad-page">
+      <div className="ad-stats-grid">
+        <StatCard
+          label="Đang cảnh báo"
+          value={warnedCount}
+          sub="sinh viên đang hiển thị"
+          color="#d97706"
+          icon="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
+        />
+        <StatCard
+          label="Chưa xử lý"
+          value={pendingCount}
+          sub="trường hợp cần xem xét"
+          color="#4f46e5"
+          icon="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"
+        />
+        <StatCard
+          label="Mức khẩn cấp"
+          value={urgentCount}
+          sub="bao gồm sinh viên ở Mức cảnh báo 2"
+          color="#ef4444"
+          icon="M18.364 5.636l-12.728 12.728m0-12.728l12.728 12.728"
+        />
+        <StatCard
+          label="GPA trung bình"
+          value={averageGpa}
+          sub="trong nhóm cần theo dõi"
+          color="#0891b2"
+          icon="M4 19h16M6 16l4-4 3 3 5-7"
+        />
+      </div>
+
+      <SubTabs
+        tabs={[
+          { id: "issued", label: `Đang cảnh báo (${warnedCount})` },
+          {
+            id: "attention",
+            label: `Sinh viên cần được chú ý (${attentionStudents.length})`,
+          },
+        ]}
+        active={subTab}
+        onChange={(id) => {
+          setSubTab(id as "issued" | "attention");
+          setSelected([]);
+          setWarningMenu(null);
+        }}
+      />
+
+      <div className="ad-card" style={{ padding: 0, overflow: "hidden" }}>
+        <div className="ad-warning-toolbar">
+          <div>
+            <h3 className="ad-card-title">
+              {subTab === "issued"
+                ? `Danh sách cảnh báo (${filtered.length})`
+                : `Danh sách sinh viên cần được chú ý (${filtered.length})`}
+            </h3>
+            <p>Nhấp chuột phải vào sinh viên để gửi mức cảnh báo tiếp theo.</p>
+          </div>
+          <div className="ad-warning-filters">
+            <input
+              className="ad-search"
+              placeholder="Tìm tên, MSSV, email..."
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+            />
+            <select
+              className="ad-select-sm"
+              value={classFilter}
+              onChange={(event) => setClassFilter(event.target.value)}
+            >
+              <option value="all">Tất cả lớp</option>
+              {classes.map((item) => (
+                <option key={item} value={item}>
+                  {item}
+                </option>
+              ))}
+            </select>
+            <select
+              className="ad-select-sm"
+              value={level}
+              onChange={(event) => setLevel(event.target.value)}
+            >
+              <option value="all">Tất cả mức độ</option>
+              <option value="level-1">Mức độ 1</option>
+              <option value="level-2">Mức độ 2</option>
+              <option value="level-3">Mức độ 3</option>
+              <option value="urgent">Chưa cảnh báo - khẩn cấp</option>
+              <option value="warning">Chưa cảnh báo - cảnh báo</option>
+              <option value="watch">Theo dõi</option>
+            </select>
+            {selected.length > 0 && (
+              <button
+                className="ad-btn-primary"
+                onClick={issueSelectedWarnings}
+              >
+                Gửi cảnh báo ({selected.length})
+              </button>
+            )}
+          </div>
         </div>
-        {facChartData.length === 0 ? (
+
+        <div className="ad-table-wrap">
+          <table className="ad-table">
+            <thead>
+              <tr>
+                <th style={{ width: 42 }}>
+                  <input
+                    type="checkbox"
+                    aria-label="Chọn tất cả sinh viên đang hiển thị"
+                    checked={allVisibleSelected}
+                    onChange={() =>
+                      setSelected((current) =>
+                        allVisibleSelected
+                          ? current.filter((id) => !visibleIds.includes(id))
+                          : Array.from(new Set([...current, ...visibleIds])),
+                      )
+                    }
+                  />
+                </th>
+                <th>Sinh viên</th>
+                <th>Lớp</th>
+                <th>GPA</th>
+                <th>Nguyên nhân</th>
+                <th>Mức độ</th>
+                <th>Thao tác</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.length === 0 && (
+                <tr>
+                  <td colSpan={7} className="ad-warning-empty">
+                    Không có sinh viên phù hợp với bộ lọc.
+                  </td>
+                </tr>
+              )}
+              {filtered.map((student) => {
+                const riskLevel = getLevel(student);
+                const currentLevel = getCurrentLevel(student);
+                const pendingStatus = pendingWarningChanges[student.id];
+                const isPendingImproved = pendingStatus === "active";
+                const canWarnNext = currentLevel < 3;
+
+                return (
+                  <tr
+                    key={student.id}
+                    onContextMenu={(event) => {
+                      event.preventDefault();
+                      setWarningMenu({
+                        x: event.clientX,
+                        y: event.clientY,
+                        student,
+                      });
+                    }}
+                    style={{ cursor: "context-menu" }}
+                  >
+                    <td>
+                      <input
+                        type="checkbox"
+                        aria-label={`Chọn ${student.name}`}
+                        checked={selected.includes(student.id)}
+                        onChange={() =>
+                          setSelected((current) =>
+                            current.includes(student.id)
+                              ? current.filter((id) => id !== student.id)
+                              : [...current, student.id],
+                          )
+                        }
+                      />
+                    </td>
+                    <td>
+                      <strong className="ad-warning-student">
+                        {student.name}
+                      </strong>
+                      <span className="ad-code">{student.id}</span>
+                    </td>
+                    <td>
+                      <span className="ad-warning-faculty">
+                        {student.class || "Chưa cập nhật"}
+                      </span>
+                    </td>
+                    <td>
+                      <span
+                        className={`ad-score ${student.gpa < 2.5 ? "bad" : "ok"}`}
+                      >
+                        {student.gpa.toFixed(2)}
+                      </span>
+                    </td>
+                    <td>
+                      <div className="ad-warning-reasons">
+                        {getReasons(student).length > 0 ? (
+                          getReasons(student).map((reason) => (
+                            <span key={reason}>{reason}</span>
+                          ))
+                        ) : (
+                          <span>Đang trong diện cảnh báo</span>
+                        )}
+                      </div>
+                    </td>
+                    <td>
+                      {currentLevel > 0 ? (
+                        <span className={`ad-risk-pill ${riskLevel}`}>
+                          Mức độ {currentLevel}
+                        </span>
+                      ) : (
+                        <span
+                          className="ad-code"
+                          style={{ background: "#f3f4f6", color: "#9ca3af" }}
+                        >
+                          Chưa phát
+                        </span>
+                      )}
+                    </td>
+                    <td>
+                      <div
+                        style={{ display: "flex", gap: 8, flexWrap: "wrap" }}
+                      >
+                        {canWarnNext &&
+                          !isPendingImproved &&
+                          currentLevel > 0 && (
+                            <button
+                              className="ad-act-btn ad-warning-action"
+                              onClick={() => void openWarningForm(student)}
+                            >
+                              Cảnh báo mức {currentLevel + 1}
+                            </button>
+                          )}
+
+                        {currentLevel === 0 && subTab === "attention" && (
+                          <button
+                            className="ad-act-btn ad-warning-action"
+                            onClick={() => void openWarningForm(student)}
+                          >
+                            Cảnh báo mức 1
+                          </button>
+                        )}
+
+                        {currentLevel > 0 &&
+                          currentLevel < 3 &&
+                          !isPendingImproved && (
+                            <button
+                              className="ad-act-btn edit"
+                              onClick={() =>
+                                updateWarningStatus(student, "active")
+                              }
+                            >
+                              Đã cải thiện
+                            </button>
+                          )}
+
+                        {isPendingImproved && (
+                          <button
+                            className="ad-act-btn edit"
+                            onClick={() =>
+                              updateWarningStatus(student, "warning")
+                            }
+                          >
+                            Hoàn tác
+                          </button>
+                        )}
+
+                        {currentLevel >= 3 && (
+                          <span className="ad-code">Đã đủ 3 mức</span>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {warningMenu && (
+        <div
+          ref={(node) => {
+            if (node) {
+              const rect = node.getBoundingClientRect();
+              const x = Math.min(
+                warningMenu.x,
+                window.innerWidth - rect.width - 8,
+              );
+              const y = Math.min(
+                warningMenu.y,
+                window.innerHeight - rect.height - 8,
+              );
+              node.style.left = `${Math.max(8, x)}px`;
+              node.style.top = `${Math.max(8, y)}px`;
+            }
+          }}
+          style={{
+            position: "fixed",
+            zIndex: 10000,
+            minWidth: 190,
+            padding: 8,
+            borderRadius: 10,
+            background: "#fff",
+            border: "1px solid #e2e6f3",
+            boxShadow: "0 8px 32px rgba(0,0,0,0.18)",
+            left: warningMenu.x,
+            top: warningMenu.y,
+          }}
+          onClick={() => setWarningMenu(null)}
+        >
+          {getCurrentLevel(warningMenu.student) < 3 && (
+            <button
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 9,
+                width: "100%",
+                padding: "9px 16px",
+                background: "none",
+                border: "none",
+                cursor: "pointer",
+                fontSize: "0.84rem",
+                color: "#d97706",
+                textAlign: "left",
+              }}
+              onMouseEnter={(e) =>
+                (e.currentTarget.style.background = "#fffbeb")
+              }
+              onMouseLeave={(e) => (e.currentTarget.style.background = "none")}
+              onClick={() => void openWarningForm(warningMenu.student)}
+            >
+              <span>⚠️</span> Cảnh báo mức{" "}
+              {getCurrentLevel(warningMenu.student) + 1}
+            </button>
+          )}
+
+          {getCurrentLevel(warningMenu.student) > 0 &&
+            getCurrentLevel(warningMenu.student) < 3 &&
+            pendingWarningChanges[warningMenu.student.id] !== "active" && (
+              <button
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 9,
+                  width: "100%",
+                  padding: "9px 16px",
+                  background: "none",
+                  border: "none",
+                  cursor: "pointer",
+                  fontSize: "0.84rem",
+                  color: "#374151",
+                  textAlign: "left",
+                }}
+                onMouseEnter={(e) =>
+                  (e.currentTarget.style.background = "#f8fafc")
+                }
+                onMouseLeave={(e) =>
+                  (e.currentTarget.style.background = "none")
+                }
+                onClick={() =>
+                  updateWarningStatus(warningMenu.student, "active")
+                }
+              >
+                <span>✓</span> Đã cải thiện
+              </button>
+            )}
+
+          {pendingWarningChanges[warningMenu.student.id] === "active" && (
+            <button
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 9,
+                width: "100%",
+                padding: "9px 16px",
+                background: "none",
+                border: "none",
+                cursor: "pointer",
+                fontSize: "0.84rem",
+                color: "#374151",
+                textAlign: "left",
+              }}
+              onMouseEnter={(e) =>
+                (e.currentTarget.style.background = "#f8fafc")
+              }
+              onMouseLeave={(e) => (e.currentTarget.style.background = "none")}
+              onClick={() =>
+                updateWarningStatus(warningMenu.student, "warning")
+              }
+            >
+              <span>↩</span> Hoàn tác
+            </button>
+          )}
+        </div>
+      )}
+
+      {warningTarget && (
+        <div
+          className="ad-modal-bg"
+          onClick={() => !warningSaving && setWarningTarget(null)}
+        >
           <div
+            className="ad-modal"
+            onClick={(e) => e.stopPropagation()}
             style={{
-              textAlign: "center",
-              padding: "32px 0",
-              color: "#94a3b8",
-              fontSize: "0.85rem",
+              maxWidth: 560,
+              maxHeight: "calc(100vh - 32px)",
+              display: "flex",
+              flexDirection: "column",
+              overflow: "hidden",
             }}
           >
-            Chưa có dữ liệu khoa.
-          </div>
-        ) : (
-          <ResponsiveContainer width="100%" height={220}>
-            <BarChart
-              data={facChartData}
-              margin={{ top: 4, right: 16, left: -10, bottom: 0 }}
+            <div className="ad-modal-header">
+              <h3>⚠️ Cảnh báo học vụ</h3>
+              <button
+                className="ad-modal-close"
+                onClick={() => !warningSaving && setWarningTarget(null)}
+              >
+                ✕
+              </button>
+            </div>
+            <div
+              className="ad-modal-body"
+              style={{
+                overflowY: "auto",
+                flex: "1 1 auto",
+                minHeight: 0,
+              }}
             >
-              <CartesianGrid
-                strokeDasharray="3 3"
-                stroke="#f0f0ff"
-                vertical={false}
-              />
-              <XAxis
-                dataKey="name"
-                tick={{ fontSize: 12, fill: "#64748b" }}
-                axisLine={false}
-                tickLine={false}
-              />
-              <YAxis
-                tick={{ fontSize: 11, fill: "#94a3b8" }}
-                axisLine={false}
-                tickLine={false}
-              />
-              <Tooltip
-                contentStyle={{
+              <div
+                style={{
+                  background: "#fffbeb",
+                  border: "1px solid #fde68a",
                   borderRadius: 10,
-                  border: "1px solid #e8eaff",
-                  fontSize: "0.82rem",
+                  padding: "12px 16px",
+                  marginBottom: 16,
                 }}
-                cursor={{ fill: "#f5f3ff" }}
-              />
-              <Bar dataKey="Sinh viên" radius={[6, 6, 0, 0]}>
-                {facChartData.map((_, i) => (
-                  <Cell
-                    key={i}
-                    fill={FACULTY_COLORS[i % FACULTY_COLORS.length]}
-                  />
-                ))}
-              </Bar>
-            </BarChart>
-          </ResponsiveContainer>
-        )}
-      </div>
+              >
+                <div
+                  style={{
+                    fontWeight: 700,
+                    color: "#92400e",
+                    fontSize: "0.9rem",
+                  }}
+                >
+                  {warningTarget.name}
+                </div>
+                <div
+                  style={{
+                    fontSize: "0.78rem",
+                    color: "#b45309",
+                    marginTop: 2,
+                  }}
+                >
+                  MSSV: {warningTarget.id} · {warningTarget.faculty}
+                </div>
+              </div>
+              <div style={{ display: "grid", gap: 6, marginBottom: 16 }}>
+                {[
+                  {
+                    level: 1,
+                    title: "Chỉ gửi thông báo cảnh báo",
+                    desc: "Sinh viên và cố vấn học tập được thông báo, chưa bị hạn chế gì.",
+                  },
+                  {
+                    level: 2,
+                    title: "Giới hạn đăng ký học phần",
+                    desc: `Chỉ được đăng ký tối đa ${2} học phần/học kỳ để tập trung cải thiện điểm.`,
+                  },
+                  {
+                    level: 3,
+                    title: "Chuyển trạng thái Thôi học",
+                    desc: 'Tài khoản chuyển "Thôi học" ngay và tự động bị xóa khỏi hệ thống sau 60 ngày.',
+                  },
+                ].map((row) => {
+                  const isActive = nextWarningLevel === row.level;
+                  const isPast = nextWarningLevel > row.level;
+                  return (
+                    <div
+                      key={row.level}
+                      style={{
+                        display: "grid",
+                        gridTemplateColumns: "60px 1fr",
+                        gap: 10,
+                        padding: "8px 11px",
+                        borderRadius: 8,
+                        background: isActive ? "#fffbeb" : "#f8fafc",
+                        border: isActive
+                          ? "1px solid #fcd34d"
+                          : "1px solid #eef2f7",
+                        opacity: isPast ? 0.55 : 1,
+                      }}
+                    >
+                      <span
+                        style={{
+                          fontWeight: 800,
+                          fontSize: "0.76rem",
+                          color:
+                            row.level >= 3
+                              ? "#dc2626"
+                              : isActive
+                                ? "#d97706"
+                                : "#94a3b8",
+                        }}
+                      >
+                        Mức {row.level}
+                      </span>
+                      <div>
+                        <div
+                          style={{
+                            fontSize: "0.78rem",
+                            fontWeight: 700,
+                            color: "#374151",
+                          }}
+                        >
+                          {row.title}
+                        </div>
+                        <div
+                          style={{
+                            fontSize: "0.74rem",
+                            color: "#64748b",
+                            marginTop: 1,
+                          }}
+                        >
+                          {row.desc}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              {warningHistory.length > 0 && (
+                <div style={{ marginBottom: 16 }}>
+                  <div
+                    style={{
+                      fontSize: "0.78rem",
+                      fontWeight: 700,
+                      color: "#374151",
+                      marginBottom: 8,
+                    }}
+                  >
+                    Lịch sử cảnh báo
+                  </div>
+                  <div style={{ display: "grid", gap: 7 }}>
+                    {[...warningHistory]
+                      .sort((a, b) => Number(a.MucDo) - Number(b.MucDo))
+                      .map((item, i) => (
+                        <div
+                          key={`${item.MucDo}-${item.MaCanhBao ?? i}`}
+                          style={{
+                            display: "grid",
+                            gridTemplateColumns: "86px 1fr",
+                            gap: 10,
+                            padding: "9px 11px",
+                            borderRadius: 8,
+                            background: "#f8fafc",
+                            border: "1px solid #eef2f7",
+                          }}
+                        >
+                          <span
+                            style={{
+                              fontWeight: 700,
+                              fontSize: "0.76rem",
+                              color:
+                                Number(item.MucDo) >= 3 ? "#dc2626" : "#b45309",
+                            }}
+                          >
+                            Mức độ {item.MucDo}
+                          </span>
+                          <div>
+                            <div
+                              style={{
+                                fontSize: "0.72rem",
+                                color: "#94a3b8",
+                                marginBottom: 2,
+                              }}
+                            >
+                              {item.NgayCanhBao
+                                ? new Date(item.NgayCanhBao).toLocaleString(
+                                    "vi-VN",
+                                  )
+                                : "—"}
+                            </div>
+                            <div
+                              style={{ fontSize: "0.78rem", color: "#475569" }}
+                            >
+                              {item.GhiChu || "Không có ghi chú"}
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                  </div>
+                </div>
+              )}
+              {nextWarningLevel <= 3 ? (
+                <div
+                  className="ad-form-grid"
+                  style={{ gridTemplateColumns: "1fr" }}
+                >
+                  <div className="ad-form-field">
+                    <label>Ghi chú cảnh báo</label>
+                    <textarea
+                      className="ad-form-input"
+                      rows={4}
+                      style={{ resize: "vertical", fontFamily: "inherit" }}
+                      placeholder="Nhập nội dung cảnh báo, yêu cầu cải thiện hoặc hướng dẫn thêm..."
+                      value={warningNote}
+                      onChange={(e) => setWarningNote(e.target.value)}
+                      disabled={warningSaving}
+                    />
+                  </div>
+                  {nextWarningLevel === 3 && (
+                    <div
+                      style={{
+                        padding: "10px 12px",
+                        borderRadius: 8,
+                        background: "#fef2f2",
+                        border: "1px solid #fecaca",
+                        color: "#991b1b",
+                        fontSize: "0.78rem",
+                      }}
+                    >
+                      <strong>Mức độ 3:</strong> sau khi gửi thành công, hệ
+                      thống tự động chuyển sinh viên thành{" "}
+                      <strong>Thôi học</strong>.
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div
+                  style={{
+                    padding: "12px 14px",
+                    borderRadius: 9,
+                    background: "#f1f5f9",
+                    color: "#475569",
+                    fontSize: "0.8rem",
+                  }}
+                >
+                  Sinh viên này đã đủ 3 mức độ cảnh báo. Không thể tạo thêm.
+                </div>
+              )}
+            </div>
+            <div
+              className="ad-modal-footer"
+              style={{ flexShrink: 0, background: "#fff" }}
+            >
+              <button
+                className="ad-btn-ghost"
+                onClick={() => !warningSaving && setWarningTarget(null)}
+                disabled={warningSaving}
+              >
+                Hủy
+              </button>
+              {nextWarningLevel <= 3 && (
+                <button
+                  className={
+                    nextWarningLevel === 3 ? "ad-btn-danger" : "ad-btn-primary"
+                  }
+                  style={
+                    nextWarningLevel < 3 ? { background: "#d97706" } : undefined
+                  }
+                  onClick={() => void sendWarning()}
+                  disabled={warningLoading || warningSaving}
+                >
+                  {warningSaving
+                    ? "Đang lưu..."
+                    : nextWarningLevel === 3
+                      ? "Gửi Mức độ 3 & chuyển Thôi học"
+                      : `Gửi Mức độ ${nextWarningLevel}`}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {toast && <Toast message={toast} onClose={() => setToast("")} />}
     </div>
   );
 }
@@ -762,6 +1893,7 @@ function StudentsPage({
   students,
   faculties,
   majors,
+  classGroups,
   onAdd,
   onUpdate,
   onDelete,
@@ -769,8 +1901,9 @@ function StudentsPage({
   students: StudentAccount[];
   faculties: Faculty[];
   majors: Major[];
-  onAdd: (s: StudentAccount) => void;
-  onUpdate: (s: StudentAccount) => void;
+  classGroups: ClassGroup[];
+  onAdd: (s: StudentAccount) => Promise<boolean> | void;
+  onUpdate: (s: StudentAccount) => Promise<boolean> | void;
   onDelete: (id: string) => void;
 }) {
   const [search, setSearch] = useState("");
@@ -787,6 +1920,29 @@ function StudentsPage({
     y: number;
     student: StudentAccount;
   } | null>(null);
+  const ctxMenuRef = useRef<HTMLDivElement>(null);
+  const [ctxMenuPos, setCtxMenuPos] = useState<{
+    x: number;
+    y: number;
+  } | null>(null);
+  useLayoutEffect(() => {
+    if (!ctxMenu) {
+      setCtxMenuPos(null);
+      return;
+    }
+    if (!ctxMenuRef.current) return;
+    const rect = ctxMenuRef.current.getBoundingClientRect();
+    const margin = 8;
+    let x = ctxMenu.x;
+    let y = ctxMenu.y;
+    if (y + rect.height > window.innerHeight - margin) {
+      y = Math.max(margin, window.innerHeight - rect.height - margin);
+    }
+    if (x + rect.width > window.innerWidth - margin) {
+      x = Math.max(margin, window.innerWidth - rect.width - margin);
+    }
+    setCtxMenuPos({ x, y });
+  }, [ctxMenu]);
   const [warnTarget, setWarnTarget] = useState<StudentAccount | null>(null);
   const [warningHistory, setWarningHistory] = useState<
     {
@@ -799,10 +1955,13 @@ function StudentsPage({
   const [warningLoading, setWarningLoading] = useState(false);
   const [warningSaving, setWarningSaving] = useState(false);
   const [warnNote, setWarnNote] = useState("");
-  const nextWarningLevel =
-    warningHistory.length === 0
-      ? 1
-      : Math.max(...warningHistory.map((x) => Number(x.MucDo) || 0)) + 1;
+  const nextWarningLevel = Math.min(
+    Math.max(
+      Number(warnTarget?.warningLevel ?? 0),
+      ...warningHistory.map((x) => Number(x.MucDo) || 0),
+    ) + 1,
+    4,
+  );
 
   const STUDENT_STATUS_LABELS: Record<string, string> = {
     active: "Hoạt động",
@@ -832,9 +1991,12 @@ function StudentsPage({
     const matchesFaculty = fac === "all" || s.faculty === fac;
     const matchesGpa =
       gpaFilter === "all" ||
-      (gpaFilter === "good" && s.gpa >= 3.2) ||
-      (gpaFilter === "ok" && s.gpa >= 2.5 && s.gpa < 3.2) ||
-      (gpaFilter === "bad" && s.gpa < 2.5);
+      (gpaFilter === "good" && s.hasGradedCourses && s.gpa >= 3.2) ||
+      (gpaFilter === "ok" &&
+        s.hasGradedCourses &&
+        s.gpa >= 2.5 &&
+        s.gpa < 3.2) ||
+      (gpaFilter === "bad" && s.hasGradedCourses && s.gpa < 2.5);
 
     return matchesSearch && matchesFaculty && matchesGpa;
   });
@@ -852,7 +2014,7 @@ function StudentsPage({
 
   const getReasons = (s: StudentAccount) => {
     const r: string[] = [];
-    if (s.gpa < 2.5) r.push(`GPA thấp (${s.gpa})`);
+    if (s.hasGradedCourses && s.gpa < 2.5) r.push(`GPA thấp (${s.gpa})`);
     if ((s.failedCourses ?? 0) > 0) r.push(`Có ${s.failedCourses} môn F`);
     if ((s.debtCredits ?? 0) >= 10) r.push(`Nợ ${s.debtCredits} tín chỉ`);
     if ((s.dGrades ?? 0) >= 4) r.push(`Có ${s.dGrades} môn điểm D`);
@@ -874,29 +2036,80 @@ function StudentsPage({
       credits: 0,
       attendance: 100,
       dateOfBirth: "",
+      gender: "Nam",
       faculty: "Khoa Công nghệ Thông tin",
       createdAt: new Date().toLocaleDateString("vi-VN"),
     });
     setShowForm(true);
   };
 
-  const handleSave = () => {
-    if (!form.id || !form.name || !form.email || !form.password) return;
+  const handleSave = async () => {
+    if (!form.id || !form.name || !form.email) return;
 
-    if (editing) {
-      onUpdate(form as StudentAccount);
-      showToast("Đã cập nhật thông tin sinh viên thành công!");
-      setEditing(null);
-      setForm({});
-      setShowForm(false);
+    const finalPassword = form.password?.trim() || "";
+    if (!editing && !finalPassword) {
+      showToast("Vui lòng nhập mật khẩu cho tài khoản mới.");
       return;
     }
 
-    onAdd(form as StudentAccount);
-    showToast("Đã thêm sinh viên mới thành công!");
-    setEditing(null);
-    setForm({});
-    setShowForm(false);
+    // Chuẩn hóa ngày sinh: người dùng nhập 02042006 -> 02/04/2006.
+    // API/SQL Server nhận yyyy-MM-dd.
+    let normalizedDate = "";
+    if (form.dateOfBirth) {
+      const digits = String(form.dateOfBirth).replace(/\D/g, "");
+      if (digits.length !== 8) {
+        showToast("Ngày sinh phải đủ 8 số, ví dụ: 02042006");
+        return;
+      }
+
+      const day = Number(digits.slice(0, 2));
+      const month = Number(digits.slice(2, 4));
+      const year = Number(digits.slice(4, 8));
+      const testDate = new Date(year, month - 1, day);
+
+      if (
+        testDate.getFullYear() !== year ||
+        testDate.getMonth() !== month - 1 ||
+        testDate.getDate() !== day
+      ) {
+        showToast("Ngày sinh không hợp lệ.");
+        return;
+      }
+
+      normalizedDate = `${year.toString().padStart(4, "0")}-${month
+        .toString()
+        .padStart(2, "0")}-${day.toString().padStart(2, "0")}`;
+    }
+
+    const payload = {
+      ...(form as StudentAccount),
+      dateOfBirth: normalizedDate,
+      password: finalPassword,
+    } as StudentAccount;
+
+    if (editing) {
+      try {
+        const result = await onUpdate(payload);
+        if (result === false) return;
+
+        showToast("Đã cập nhật thông tin sinh viên thành công!");
+        setEditing(null);
+        setForm({});
+        setShowForm(false);
+      } catch (error) {
+        console.error("❌ Lỗi cập nhật sinh viên:", error);
+        showToast("Cập nhật sinh viên thất bại.");
+      }
+      return;
+    }
+
+    const result = await onAdd(payload);
+    if (result !== false) {
+      showToast("Đã thêm sinh viên mới thành công!");
+      setEditing(null);
+      setForm({});
+      setShowForm(false);
+    }
   };
 
   const doDelete = (s: StudentAccount) => {
@@ -936,7 +2149,10 @@ function StudentsPage({
         `${API_BASE}/api/sinhvien/${encodeURIComponent(warnTarget.id)}/canhbao`,
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            ...adminAuthHeaders(),
+          },
           body: JSON.stringify({ GhiChu: warnNote.trim() || null }),
         },
       );
@@ -956,6 +2172,7 @@ function StudentsPage({
       ]);
       const updatedStudent = {
         ...warnTarget,
+        warningLevel: savedLevel,
         status:
           savedLevel >= 3
             ? ("dropout" as StudentAccount["status"])
@@ -1096,9 +2313,9 @@ function StudentsPage({
                   </td>
                   <td>
                     <span
-                      className={`ad-score ${s.gpa >= 3.2 ? "good" : s.gpa >= 2.5 ? "ok" : "bad"}`}
+                      className={`ad-score ${s.hasGradedCourses ? (s.gpa >= 3.2 ? "good" : s.gpa >= 2.5 ? "ok" : "bad") : ""}`}
                     >
-                      {s.gpa}
+                      {s.hasGradedCourses ? s.gpa.toFixed(2) : "—"}
                     </span>
                   </td>
                   <td>
@@ -1205,7 +2422,7 @@ function StudentsPage({
                         }),
                       }));
                     }}
-                    placeholder="22520001"
+                    placeholder="MSSV"
                     disabled={!!editing}
                   />
                 </div>
@@ -1240,22 +2457,55 @@ function StudentsPage({
                   <label>Ngày sinh</label>
                   <input
                     className="ad-form-input"
-                    type="date"
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={10}
+                    placeholder="dd/mm/yyyy (ví dụ 02042006)"
                     value={form.dateOfBirth || ""}
-                    onChange={(e) =>
-                      setForm((f) => ({ ...f, dateOfBirth: e.target.value }))
-                    }
+                    onChange={(e) => {
+                      const digits = e.target.value
+                        .replace(/\D/g, "")
+                        .slice(0, 8);
+                      let value = digits;
+                      if (digits.length > 4) {
+                        value = `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
+                      } else if (digits.length > 2) {
+                        value = `${digits.slice(0, 2)}/${digits.slice(2)}`;
+                      }
+                      setForm((f) => ({ ...f, dateOfBirth: value }));
+                    }}
                   />
                 </div>
                 <div className="ad-form-field">
-                  <label>Mật khẩu *</label>
+                  <label>Giới tính *</label>
+                  <select
+                    className="ad-form-input"
+                    value={(form as any).gender || "Nam"}
+                    onChange={(e) =>
+                      setForm((f) => ({
+                        ...f,
+                        gender: e.target.value as "Nam" | "Nữ" | "Khác",
+                      }))
+                    }
+                  >
+                    <option value="Nam">Nam</option>
+                    <option value="Nữ">Nữ</option>
+                    <option value="Khác">Khác</option>
+                  </select>
+                </div>
+                <div className="ad-form-field">
+                  <label>Mật khẩu</label>
                   <input
                     className="ad-form-input"
+                    type="password"
+                    required={!editing}
                     value={form.password || ""}
                     onChange={(e) =>
                       setForm((f) => ({ ...f, password: e.target.value }))
                     }
-                    placeholder="Nhập mật khẩu"
+                    placeholder={
+                      editing ? "Để trống nếu không đổi mật khẩu" : "Nhập mật khẩu"
+                    }
                   />
                 </div>
                 <div className="ad-form-field">
@@ -1268,8 +2518,15 @@ function StudentsPage({
                       const facultyObj = faculties.find(
                         (f) => f.name === selectedFaculty,
                       );
+                      const facultyKeys = new Set(
+                        [facultyObj?.id, facultyObj?.code]
+                          .map((x) => String(x ?? "").trim())
+                          .filter(Boolean),
+                      );
                       const validMajors = facultyObj
-                        ? majors.filter((m) => m.facultyId === facultyObj.id)
+                        ? majors.filter((m) =>
+                            facultyKeys.has(String(m.facultyId ?? "").trim()),
+                          )
                         : [];
                       const currentMajor = validMajors.some(
                         (m) => m.name === form.major,
@@ -1281,6 +2538,7 @@ function StudentsPage({
                         ...f,
                         faculty: selectedFaculty,
                         major: currentMajor,
+                        class: "",
                       }));
                     }}
                   >
@@ -1299,7 +2557,11 @@ function StudentsPage({
                     value={form.major || ""}
                     disabled={!form.faculty}
                     onChange={(e) =>
-                      setForm((f) => ({ ...f, major: e.target.value }))
+                      setForm((f) => ({
+                        ...f,
+                        major: e.target.value,
+                        class: "",
+                      }))
                     }
                   >
                     <option value="">
@@ -1309,11 +2571,18 @@ function StudentsPage({
                     </option>
                     {(() => {
                       const selectedFaculty = faculties.find(
-                        (f) => f.name === form.faculty,
+                        (f) =>
+                          String(f.name ?? "").trim() ===
+                          String(form.faculty ?? "").trim(),
+                      );
+                      const facultyKeys = new Set(
+                        [selectedFaculty?.id, selectedFaculty?.code]
+                          .map((x) => String(x ?? "").trim())
+                          .filter(Boolean),
                       );
                       const majorsForFaculty = selectedFaculty
-                        ? majors.filter(
-                            (m) => m.facultyId === selectedFaculty.id,
+                        ? majors.filter((m) =>
+                            facultyKeys.has(String(m.facultyId ?? "").trim()),
                           )
                         : [];
 
@@ -1327,14 +2596,75 @@ function StudentsPage({
                 </div>
                 <div className="ad-form-field">
                   <label>Lớp</label>
-                  <input
+                  <select
                     className="ad-form-input"
                     value={form.class || ""}
+                    disabled={!form.major}
                     onChange={(e) =>
                       setForm((f) => ({ ...f, class: e.target.value }))
                     }
-                    placeholder="CNTT2022A"
-                  />
+                  >
+                    <option value="">
+                      {!form.major
+                        ? "-- Chọn ngành trước --"
+                        : "-- Chọn lớp --"}
+                    </option>
+                    {(() => {
+                      const selectedFaculty = faculties.find(
+                        (f) => f.name === form.faculty,
+                      );
+                      const selectedMajor = majors.find((m) => {
+                        const sameName =
+                          String(m.name ?? "").trim() ===
+                          String(form.major ?? "").trim();
+                        if (!sameName) return false;
+                        if (!selectedFaculty) return true;
+                        const facultyKeys = new Set(
+                          [selectedFaculty.id, selectedFaculty.code]
+                            .map((x) => String(x ?? "").trim())
+                            .filter(Boolean),
+                        );
+                        return facultyKeys.has(
+                          String(m.facultyId ?? "").trim(),
+                        );
+                      });
+
+                      if (!selectedMajor) return null;
+
+                      // MaNganh trong database là mã thật: IT, SE, BA...
+                      const majorId = String(selectedMajor.id ?? "").trim();
+                      const majorCode = String(selectedMajor.code ?? "").trim();
+                      const majorName = String(selectedMajor.name ?? "").trim();
+
+                      const matchedClasses = classGroups.filter((c) => {
+                        const classMajorId = String(c.majorId ?? "").trim();
+                        const classMajorName = String(
+                          (c as any).majorName ?? "",
+                        ).trim();
+                        return (
+                          classMajorId === majorId ||
+                          classMajorId === majorCode ||
+                          classMajorName === majorName
+                        );
+                      });
+
+                      console.log("🔎 Lọc lớp:", {
+                        selectedMajor: {
+                          id: majorId,
+                          code: majorCode,
+                          name: majorName,
+                        },
+                        classGroups,
+                        matchedClasses,
+                      });
+
+                      return matchedClasses.map((c) => (
+                        <option key={c.id} value={c.name}>
+                          {c.name}
+                        </option>
+                      ));
+                    })()}
+                  </select>
                 </div>
                 <div className="ad-form-field">
                   <label>Năm học</label>
@@ -1370,7 +2700,7 @@ function StudentsPage({
                   </select>
                 </div>
               </div>
-              {(!form.id || !form.name || !form.email || !form.password) && (
+              {(!form.id || !form.name || !form.email) && (
                 <p
                   style={{
                     fontSize: "0.78rem",
@@ -1379,7 +2709,7 @@ function StudentsPage({
                   }}
                 >
                   * Vui lòng điền đầy đủ các trường bắt buộc: MSSV, Họ tên,
-                  Email, Mật khẩu.
+                  Email.
                 </p>
               )}
             </div>
@@ -1396,9 +2726,7 @@ function StudentsPage({
               <button
                 className="ad-btn-primary"
                 onClick={handleSave}
-                disabled={
-                  !form.id || !form.name || !form.email || !form.password
-                }
+                disabled={!form.id || !form.name || !form.email}
               >
                 {editing ? "Lưu thay đổi" : "Thêm sinh viên"}
               </button>
@@ -1481,7 +2809,10 @@ function StudentsPage({
                   ["Khoa", detail.faculty],
                   ["Năm học", `Năm ${detail.year}`],
                   ["Lớp", (detail as any).class ?? "—"],
-                  ["GPA", detail.gpa],
+                  [
+                    "GPA",
+                    detail.hasGradedCourses ? detail.gpa.toFixed(2) : "—",
+                  ],
                   ["Điểm danh", `${detail.attendance}%`],
                   ["Tín chỉ", detail.credits],
                   ["Nợ tín chỉ", detail.debtCredits ?? 0],
@@ -1587,10 +2918,11 @@ function StudentsPage({
           }}
         >
           <div
+            ref={ctxMenuRef}
             style={{
               position: "fixed",
-              left: ctxMenu.x,
-              top: ctxMenu.y,
+              left: ctxMenuPos ? ctxMenuPos.x : ctxMenu.x,
+              top: ctxMenuPos ? ctxMenuPos.y : -9999,
               background: "#fff",
               borderRadius: 10,
               boxShadow: "0 8px 32px rgba(0,0,0,0.18)",
@@ -1641,33 +2973,46 @@ function StudentsPage({
               >
                 <span>👤</span> Xem chi tiết
               </button>
-              <button
-                onClick={() => {
-                  void openWarning(ctxMenu.student);
-                  setCtxMenu(null);
-                }}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 9,
-                  width: "100%",
-                  padding: "9px 16px",
-                  background: "none",
-                  border: "none",
-                  cursor: "pointer",
-                  fontSize: "0.84rem",
-                  color: "#d97706",
-                  textAlign: "left",
-                }}
-                onMouseEnter={(e) =>
-                  (e.currentTarget.style.background = "#fffbeb")
-                }
-                onMouseLeave={(e) =>
-                  (e.currentTarget.style.background = "none")
-                }
-              >
-                <span>⚠️</span> Cảnh báo điểm
-              </button>
+              {Number(ctxMenu.student.warningLevel ?? 0) < 3 ? (
+                <button
+                  onClick={() => {
+                    void openWarning(ctxMenu.student);
+                    setCtxMenu(null);
+                  }}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 9,
+                    width: "100%",
+                    padding: "9px 16px",
+                    background: "none",
+                    border: "none",
+                    cursor: "pointer",
+                    fontSize: "0.84rem",
+                    color: "#d97706",
+                    textAlign: "left",
+                  }}
+                  onMouseEnter={(e) =>
+                    (e.currentTarget.style.background = "#fffbeb")
+                  }
+                  onMouseLeave={(e) =>
+                    (e.currentTarget.style.background = "none")
+                  }
+                >
+                  <span>⚠️</span> Cảnh báo mức{" "}
+                  {Number(ctxMenu.student.warningLevel ?? 0) + 1}
+                </button>
+              ) : (
+                <div
+                  style={{
+                    padding: "9px 16px",
+                    fontSize: "0.84rem",
+                    color: "#94a3b8",
+                  }}
+                >
+                  ⚠️ Đã đủ 3 mức cảnh báo
+                </div>
+              )}
               <div
                 style={{ height: 1, background: "#f1f5f9", margin: "4px 0" }}
               />
@@ -1775,41 +3120,79 @@ function StudentsPage({
                   MSSV: {warnTarget.id} · {warnTarget.faculty}
                 </div>
               </div>
-              <div
-                style={{
-                  border: "1px solid #e5e7eb",
-                  borderRadius: 10,
-                  padding: "12px 14px",
-                  marginBottom: 16,
-                }}
-              >
-                <div style={{ fontSize: "0.74rem", color: "#94a3b8" }}>
-                  MỨC ĐỘ TIẾP THEO
-                </div>
-                <div
-                  style={{
-                    fontSize: "1.1rem",
-                    fontWeight: 800,
-                    color: nextWarningLevel >= 3 ? "#dc2626" : "#d97706",
-                    marginTop: 3,
-                  }}
-                >
-                  {warningLoading
-                    ? "Đang kiểm tra..."
-                    : nextWarningLevel <= 3
-                      ? `Mức độ ${nextWarningLevel}`
-                      : "Đã đủ 3 mức độ"}
-                </div>
-                <p
-                  style={{
-                    margin: "7px 0 0",
-                    fontSize: "0.76rem",
-                    color: "#64748b",
-                  }}
-                >
-                  Hệ thống tự xác định mức độ dựa trên lịch sử trong CSDL. Không
-                  cần chọn thủ công.
-                </p>
+              <div style={{ display: "grid", gap: 6, marginBottom: 16 }}>
+                {[
+                  {
+                    level: 1,
+                    title: "Chỉ gửi thông báo cảnh báo",
+                    desc: "Sinh viên và cố vấn học tập được thông báo, chưa bị hạn chế gì.",
+                  },
+                  {
+                    level: 2,
+                    title: "Giới hạn đăng ký học phần",
+                    desc: `Chỉ được đăng ký tối đa ${2} học phần/học kỳ để tập trung cải thiện điểm.`,
+                  },
+                  {
+                    level: 3,
+                    title: "Chuyển trạng thái Thôi học",
+                    desc: 'Tài khoản chuyển "Thôi học" ngay và tự động bị xóa khỏi hệ thống sau 60 ngày.',
+                  },
+                ].map((row) => {
+                  const isActive = nextWarningLevel === row.level;
+                  const isPast = nextWarningLevel > row.level;
+                  return (
+                    <div
+                      key={row.level}
+                      style={{
+                        display: "grid",
+                        gridTemplateColumns: "60px 1fr",
+                        gap: 10,
+                        padding: "8px 11px",
+                        borderRadius: 8,
+                        background: isActive ? "#fffbeb" : "#f8fafc",
+                        border: isActive
+                          ? "1px solid #fcd34d"
+                          : "1px solid #eef2f7",
+                        opacity: isPast ? 0.55 : 1,
+                      }}
+                    >
+                      <span
+                        style={{
+                          fontWeight: 800,
+                          fontSize: "0.76rem",
+                          color:
+                            row.level >= 3
+                              ? "#dc2626"
+                              : isActive
+                                ? "#d97706"
+                                : "#94a3b8",
+                        }}
+                      >
+                        Mức {row.level}
+                      </span>
+                      <div>
+                        <div
+                          style={{
+                            fontSize: "0.78rem",
+                            fontWeight: 700,
+                            color: "#374151",
+                          }}
+                        >
+                          {row.title}
+                        </div>
+                        <div
+                          style={{
+                            fontSize: "0.74rem",
+                            color: "#64748b",
+                            marginTop: 1,
+                          }}
+                        >
+                          {row.desc}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
               {warningHistory.length > 0 && (
                 <div style={{ marginBottom: 16 }}>
@@ -2007,6 +3390,12 @@ function TeachersPage({
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState<Partial<TeacherAccount>>({});
   const [confirmDel, setConfirmDel] = useState<TeacherAccount | null>(null);
+  const [confirmUnassign, setConfirmUnassign] = useState<{
+    maLhp: number;
+    maGv: string;
+    courseName: string;
+    teacherName: string;
+  } | null>(null);
   const [toast, setToast] = useState("");
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
@@ -2014,11 +3403,51 @@ function TeachersPage({
   const [facFilter, setFacFilter] = useState("all");
   const [aTeacher, setATeacher] = useState("");
   const [aCourse, setACourse] = useState("");
+  const normalizeFaculty = (faculty: string) =>
+    faculty
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[đĐ]/g, "d")
+      .replace(/[^a-z0-9]/gi, "")
+      .toLowerCase();
+  const selectedTeacher = teachers.find(
+    (teacher) => teacher.id === aTeacher || teacher.name === aTeacher,
+  );
+  const assignableCourses = selectedTeacher
+    ? courses.filter(
+        (course) =>
+          normalizeFaculty(course.faculty) ===
+          normalizeFaculty(selectedTeacher.faculty),
+      )
+    : [];
   const [ctxMenu, setCtxMenu] = useState<{
     x: number;
     y: number;
     teacher: TeacherAccount;
   } | null>(null);
+  const ctxMenuRef = useRef<HTMLDivElement>(null);
+  const [ctxMenuPos, setCtxMenuPos] = useState<{
+    x: number;
+    y: number;
+  } | null>(null);
+  useLayoutEffect(() => {
+    if (!ctxMenu) {
+      setCtxMenuPos(null);
+      return;
+    }
+    if (!ctxMenuRef.current) return;
+    const rect = ctxMenuRef.current.getBoundingClientRect();
+    const margin = 8;
+    let x = ctxMenu.x;
+    let y = ctxMenu.y;
+    if (y + rect.height > window.innerHeight - margin) {
+      y = Math.max(margin, window.innerHeight - rect.height - margin);
+    }
+    if (x + rect.width > window.innerWidth - margin) {
+      x = Math.max(margin, window.innerWidth - rect.width - margin);
+    }
+    setCtxMenuPos({ x, y });
+  }, [ctxMenu]);
 
   const resetTeacherFilters = () => {
     setSearch("");
@@ -2044,28 +3473,44 @@ function TeachersPage({
 
   const openEdit = (t: TeacherAccount) => {
     setEditing(t);
-    setForm({ ...t });
+    setForm({ ...t, password: "" });
     setFormError("");
     setShowForm(true);
   };
 
   const handleSave = async () => {
-    if (!form.id || !form.name || !form.email || !form.password) {
+    if (!form.id || !form.name || !form.email) {
       setFormError("Vui lòng điền đầy đủ các trường bắt buộc (*).");
       return;
     }
+    if (!editing && !form.password?.trim()) {
+      setFormError("Vui lòng nhập mật khẩu cho giảng viên mới.");
+      return;
+    }
+
+    const payload = {
+      ...form,
+      name: String(form.name).trim(),
+      email: String(form.email).trim(),
+      password: String(form.password ?? "").trim(),
+    } as TeacherAccount;
+
+    if (payload.name) {
+      payload.email = generateTeacherEmail(payload.name);
+    }
+
     setSaving(true);
     setFormError("");
     try {
       if (editing) {
-        const res: any = await onUpdate(form as TeacherAccount);
+        const res: any = await onUpdate(payload);
         if (res && res.success === false) {
           setFormError(res.message || "Cập nhật giảng viên thất bại.");
           return;
         }
         showToast("Đã cập nhật thông tin giảng viên thành công!");
       } else {
-        const res: any = await onAdd(form as TeacherAccount);
+        const res: any = await onAdd(payload);
         if (res && res.success === false) {
           setFormError(res.message || "Thêm giảng viên mới thất bại.");
           return;
@@ -2103,7 +3548,21 @@ function TeachersPage({
     }
     const teacher = teachers.find((t) => t.id === aTeacher);
     const course = courses.find((c) => c.code === aCourse);
-    if (!teacher || !course) return;
+    if (!teacher) {
+      showToast("Vui lòng chọn một giảng viên hợp lệ.");
+      return;
+    }
+    if (!course) {
+      showToast("Vui lòng chọn môn học hợp lệ trong danh sách.");
+      return;
+    }
+    if (
+      normalizeFaculty(teacher.faculty) !== normalizeFaculty(course.faculty)
+    ) {
+      showToast("Chỉ có thể phân công môn học thuộc khoa của giảng viên.");
+      setACourse("");
+      return;
+    }
 
     if (onAddAssignment) {
       const res = await onAddAssignment({
@@ -2149,13 +3608,6 @@ function TeachersPage({
     courseName: string,
     teacherName: string,
   ) => {
-    if (
-      !window.confirm(
-        `Bạn có chắc chắn muốn hủy phân công môn "${courseName}" cho giảng viên ${teacherName}?`,
-      )
-    ) {
-      return;
-    }
     if (onDeleteAssignment) {
       const res = await onDeleteAssignment(maLhp, maGv);
       if (res && res.success === false) {
@@ -2214,10 +3666,11 @@ function TeachersPage({
     <div className="ad-page" onClick={() => setCtxMenu(null)}>
       {ctxMenu && (
         <div
+          ref={ctxMenuRef}
           style={{
             position: "fixed",
-            top: ctxMenu.y,
-            left: ctxMenu.x,
+            top: ctxMenuPos ? ctxMenuPos.y : -9999,
+            left: ctxMenuPos ? ctxMenuPos.x : ctxMenu.x,
             background: "#fff",
             border: "1px solid #e2e8f0",
             borderRadius: 10,
@@ -2503,6 +3956,7 @@ function TeachersPage({
                   onChange={(e) => {
                     const val = e.target.value;
                     setATeacher(val);
+                    setACourse("");
                     const found = teachers.find(
                       (t) => t.name === val || t.id === val,
                     );
@@ -2519,7 +3973,7 @@ function TeachersPage({
                       </option>
                     ))}
                 </datalist>
-                {aTeacher && teachers.find((t) => t.id === aTeacher) && (
+                {selectedTeacher && (
                   <span
                     style={{
                       fontSize: "0.75rem",
@@ -2528,7 +3982,7 @@ function TeachersPage({
                       display: "block",
                     }}
                   >
-                    ✓ {teachers.find((t) => t.id === aTeacher)?.name}
+                    ✓ {selectedTeacher.name} — {selectedTeacher.faculty}
                   </span>
                 )}
               </div>
@@ -2539,25 +3993,44 @@ function TeachersPage({
                   list="assign-course-list"
                   value={aCourse}
                   onChange={(e) => setACourse(e.target.value)}
-                  placeholder="Gõ mã hoặc tên môn học..."
+                  disabled={!selectedTeacher}
+                  placeholder={
+                    selectedTeacher
+                      ? "Gõ mã môn học thuộc khoa giảng viên..."
+                      : "Chọn giảng viên trước..."
+                  }
                 />
                 <datalist id="assign-course-list">
-                  {courses.map((c) => (
+                  {assignableCourses.map((c) => (
                     <option key={c.code} value={c.code}>
-                      {c.name} ({c.faculty})
+                      {c.name}
                     </option>
                   ))}
                 </datalist>
-                {aCourse && courses.find((c) => c.code === aCourse) && (
+                {aCourse &&
+                  assignableCourses.find((c) => c.code === aCourse) && (
+                    <span
+                      style={{
+                        fontSize: "0.75rem",
+                        color: "#4f46e5",
+                        marginTop: 4,
+                        display: "block",
+                      }}
+                    >
+                      ✓{" "}
+                      {assignableCourses.find((c) => c.code === aCourse)?.name}
+                    </span>
+                  )}
+                {selectedTeacher && assignableCourses.length === 0 && (
                   <span
                     style={{
                       fontSize: "0.75rem",
-                      color: "#4f46e5",
+                      color: "#b45309",
                       marginTop: 4,
                       display: "block",
                     }}
                   >
-                    ✓ {courses.find((c) => c.code === aCourse)?.name}
+                    Khoa này hiện chưa có môn học để phân công.
                   </span>
                 )}
               </div>
@@ -2570,69 +4043,224 @@ function TeachersPage({
           </div>
 
           <div className="ad-card">
-            <div className="ad-card-header">
-              <h3 className="ad-card-title">
+            <div
+              className="ad-card-header"
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 12,
+                flexWrap: "wrap",
+              }}
+            >
+              <h3 className="ad-card-title" style={{ margin: 0 }}>
                 Bộ môn phụ trách theo giảng viên
               </h3>
-            </div>
-            {teachers.map((t) => {
-              const dbAssigns = teachingAssignments.filter(
-                (a: any) => a.MaGV === t.id,
-              );
-              const localAssigns = teacherAssignments(t.name);
-              const hasAssignments =
-                dbAssigns.length > 0 ||
-                (teachingAssignments.length === 0 && localAssigns.length > 0);
-              if (!hasAssignments) return null;
-
-              return (
-                <div
-                  key={t.id}
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 10,
+                  flexWrap: "nowrap",
+                  width: "100%",
+                  maxWidth: 650,
+                  justifyContent: "flex-end",
+                }}
+              >
+                <input
+                  className="ad-search"
+                  placeholder="Tìm giáo viên theo tên, mã GV, email..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  style={{ width: "100%", maxWidth: 360, margin: 0 }}
+                />
+                <select
+                  className="ad-select-sm"
+                  value={facFilter}
+                  onChange={(e) => setFacFilter(e.target.value)}
+                  style={{ minWidth: 180 }}
+                >
+                  <option value="all">Tất cả khoa</option>
+                  {teacherFaculties.map((f) => (
+                    <option key={f} value={f}>
+                      {f}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  className="ad-btn-outline"
+                  onClick={resetTeacherFilters}
+                  title="Đặt lại bộ lọc"
                   style={{
-                    marginBottom: 16,
-                    paddingBottom: 16,
-                    borderBottom: "1px solid #f0f0ff",
+                    minHeight: 38,
+                    padding: "8px 12px",
+                    fontSize: "0.8rem",
+                    lineHeight: 1.2,
+                    whiteSpace: "nowrap",
                   }}
                 >
-                  <p
+                  ↺ Reset
+                </button>
+              </div>
+            </div>
+
+            {teachers
+              .filter(
+                (t) =>
+                  (facFilter === "all" || t.faculty === facFilter) &&
+                  (t.name.toLowerCase().includes(search.toLowerCase()) ||
+                    t.id.toLowerCase().includes(search.toLowerCase()) ||
+                    t.email.toLowerCase().includes(search.toLowerCase()) ||
+                    t.faculty.toLowerCase().includes(search.toLowerCase())),
+              )
+              .map((t) => {
+                const dbAssigns = teachingAssignments.filter(
+                  (a: any) => a.MaGV === t.id,
+                );
+                const localAssigns = teacherAssignments(t.name);
+                const hasAssignments =
+                  dbAssigns.length > 0 ||
+                  (teachingAssignments.length === 0 && localAssigns.length > 0);
+                if (!hasAssignments) return null;
+
+                return (
+                  <div
+                    key={t.id}
                     style={{
-                      fontWeight: 700,
-                      color: "#374151",
-                      fontSize: "0.88rem",
-                      marginBottom: 8,
+                      marginBottom: 16,
+                      paddingBottom: 16,
+                      borderBottom: "1px solid #f0f0ff",
                     }}
                   >
-                    {t.name}{" "}
-                    <span
+                    <button
+                      type="button"
+                      onClick={() => setATeacher(t.id)}
+                      title={`Chọn ${t.name} để tạo phân công`}
                       style={{
-                        color: "#94a3b8",
-                        fontWeight: 400,
-                        fontSize: "0.78rem",
+                        display: "block",
+                        padding: 0,
+                        border: 0,
+                        background: "transparent",
+                        fontWeight: 700,
+                        color: "#374151",
+                        fontSize: "0.88rem",
+                        marginBottom: 8,
+                        textAlign: "left",
+                        cursor: "pointer",
                       }}
                     >
-                      ({t.id} · {t.faculty})
-                    </span>
-                  </p>
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-                    {dbAssigns.length > 0
-                      ? dbAssigns.map((s: any) => (
-                          <div
-                            key={`${s.MaLHP}_${s.MaGV}`}
-                            style={{
-                              background: "#f0f0ff",
-                              borderRadius: 8,
-                              padding: "6px 12px",
-                              fontSize: "0.8rem",
-                              color: "#4f46e5",
-                              border: "1px solid #ede9fe",
-                              fontWeight: 600,
-                              display: "inline-flex",
-                              alignItems: "center",
-                              gap: 8,
-                            }}
-                          >
-                            <span>
-                              {s.TenMonHoc}{" "}
+                      {t.name}{" "}
+                      <span
+                        style={{
+                          color: "#94a3b8",
+                          fontWeight: 400,
+                          fontSize: "0.78rem",
+                        }}
+                      >
+                        ({t.id} · {t.faculty})
+                      </span>
+                    </button>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                      {dbAssigns.length > 0
+                        ? dbAssigns.map((s: any) => (
+                            <div
+                              key={`${s.MaLHP}_${s.MaGV}`}
+                              style={{
+                                background: "#f0f0ff",
+                                borderRadius: 8,
+                                padding: "6px 12px",
+                                fontSize: "0.8rem",
+                                color: "#4f46e5",
+                                border: "1px solid #ede9fe",
+                                fontWeight: 600,
+                                display: "inline-flex",
+                                alignItems: "center",
+                                gap: 8,
+                              }}
+                            >
+                              <span>
+                                {s.TenMonHoc}{" "}
+                                <span
+                                  style={{
+                                    color: "#a78bfa",
+                                    fontWeight: 400,
+                                    fontSize: "0.72rem",
+                                  }}
+                                >
+                                  ({s.MaMon})
+                                </span>
+                                {s.VaiTro && s.VaiTro !== "Chính" && (
+                                  <span
+                                    style={{
+                                      marginLeft: 6,
+                                      fontSize: "0.7rem",
+                                      background: "#e0e7ff",
+                                      color: "#4338ca",
+                                      padding: "1px 6px",
+                                      borderRadius: 4,
+                                    }}
+                                  >
+                                    {s.VaiTro}
+                                  </span>
+                                )}
+                              </span>
+                              {onDeleteAssignment && (
+                                <button
+                                  type="button"
+                                  title={`Hủy phân công môn ${s.TenMonHoc}`}
+                                  onClick={() =>
+                                    setConfirmUnassign({
+                                      maLhp: s.MaLHP,
+                                      maGv: s.MaGV,
+                                      courseName: s.TenMonHoc,
+                                      teacherName: t.name,
+                                    })
+                                  }
+                                  style={{
+                                    background: "transparent",
+                                    border: "none",
+                                    cursor: "pointer",
+                                    color: "#94a3b8",
+                                    fontWeight: "bold",
+                                    fontSize: "0.85rem",
+                                    lineHeight: 1,
+                                    padding: "0 2px",
+                                    display: "flex",
+                                    alignItems: "center",
+                                    justifyContent: "center",
+                                    borderRadius: 4,
+                                    transition: "all 0.15s ease",
+                                  }}
+                                  onMouseEnter={(e) => {
+                                    e.currentTarget.style.color = "#ef4444";
+                                    e.currentTarget.style.background =
+                                      "#fee2e2";
+                                  }}
+                                  onMouseLeave={(e) => {
+                                    e.currentTarget.style.color = "#94a3b8";
+                                    e.currentTarget.style.background =
+                                      "transparent";
+                                  }}
+                                >
+                                  ✕
+                                </button>
+                              )}
+                            </div>
+                          ))
+                        : localAssigns.map((s) => (
+                            <div
+                              key={s.id}
+                              style={{
+                                background: "#f0f0ff",
+                                borderRadius: 8,
+                                padding: "6px 14px",
+                                fontSize: "0.8rem",
+                                color: "#4f46e5",
+                                border: "1px solid #ede9fe",
+                                fontWeight: 600,
+                              }}
+                            >
+                              {s.courseName}{" "}
                               <span
                                 style={{
                                   color: "#a78bfa",
@@ -2640,100 +4268,23 @@ function TeachersPage({
                                   fontSize: "0.72rem",
                                 }}
                               >
-                                ({s.MaMon})
+                                ({s.courseCode})
                               </span>
-                              {s.VaiTro && s.VaiTro !== "Chính" && (
-                                <span
-                                  style={{
-                                    marginLeft: 6,
-                                    fontSize: "0.7rem",
-                                    background: "#e0e7ff",
-                                    color: "#4338ca",
-                                    padding: "1px 6px",
-                                    borderRadius: 4,
-                                  }}
-                                >
-                                  {s.VaiTro}
-                                </span>
-                              )}
-                            </span>
-                            {onDeleteAssignment && (
-                              <button
-                                type="button"
-                                title={`Hủy phân công môn ${s.TenMonHoc}`}
-                                onClick={() =>
-                                  handleUnassign(
-                                    s.MaLHP,
-                                    s.MaGV,
-                                    s.TenMonHoc,
-                                    t.name,
-                                  )
-                                }
-                                style={{
-                                  background: "transparent",
-                                  border: "none",
-                                  cursor: "pointer",
-                                  color: "#94a3b8",
-                                  fontWeight: "bold",
-                                  fontSize: "0.85rem",
-                                  lineHeight: 1,
-                                  padding: "0 2px",
-                                  display: "flex",
-                                  alignItems: "center",
-                                  justifyContent: "center",
-                                  borderRadius: 4,
-                                  transition: "all 0.15s ease",
-                                }}
-                                onMouseEnter={(e) => {
-                                  e.currentTarget.style.color = "#ef4444";
-                                  e.currentTarget.style.background = "#fee2e2";
-                                }}
-                                onMouseLeave={(e) => {
-                                  e.currentTarget.style.color = "#94a3b8";
-                                  e.currentTarget.style.background =
-                                    "transparent";
-                                }}
-                              >
-                                ✕
-                              </button>
-                            )}
-                          </div>
-                        ))
-                      : localAssigns.map((s) => (
-                          <div
-                            key={s.id}
-                            style={{
-                              background: "#f0f0ff",
-                              borderRadius: 8,
-                              padding: "6px 14px",
-                              fontSize: "0.8rem",
-                              color: "#4f46e5",
-                              border: "1px solid #ede9fe",
-                              fontWeight: 600,
-                            }}
-                          >
-                            {s.courseName}{" "}
-                            <span
-                              style={{
-                                color: "#a78bfa",
-                                fontWeight: 400,
-                                fontSize: "0.72rem",
-                              }}
-                            >
-                              ({s.courseCode})
-                            </span>
-                          </div>
-                        ))}
+                            </div>
+                          ))}
+                    </div>
                   </div>
-                </div>
-              );
-            })}
-            {teachers.every((t) => {
-              const dbCount = teachingAssignments.filter(
-                (a: any) => a.MaGV === t.id,
-              ).length;
-              return dbCount === 0 && teacherAssignments(t.name).length === 0;
-            }) && (
+                );
+              })}
+
+            {teachers.filter(
+              (t) =>
+                (facFilter === "all" || t.faculty === facFilter) &&
+                (t.name.toLowerCase().includes(search.toLowerCase()) ||
+                  t.id.toLowerCase().includes(search.toLowerCase()) ||
+                  t.email.toLowerCase().includes(search.toLowerCase()) ||
+                  t.faculty.toLowerCase().includes(search.toLowerCase())),
+            ).length === 0 && (
               <p
                 style={{
                   color: "#94a3b8",
@@ -2742,7 +4293,7 @@ function TeachersPage({
                   padding: 20,
                 }}
               >
-                Chưa có phân công bộ môn nào
+                Không có giáo viên nào phù hợp
               </p>
             )}
           </div>
@@ -2806,12 +4357,12 @@ function TeachersPage({
                       setForm((f) => ({
                         ...f,
                         name,
-                        ...(editing
-                          ? {}
-                          : { email: generateTeacherEmail(name) }),
+                        email: name.trim()
+                          ? generateTeacherEmail(name)
+                          : f.email,
                       }));
                     }}
-                    placeholder="Nguyễn Ngọc Anh"
+                    placeholder="Tên giảng viên"
                   />
                 </div>
                 <div className="ad-form-field">
@@ -2827,13 +4378,19 @@ function TeachersPage({
                     onChange={(e) =>
                       setForm((f) => ({ ...f, email: e.target.value }))
                     }
-                    placeholder="anhnn@university.edu.vn"
+                    placeholder="giangvien@example.invalid"
                   />
                 </div>
                 <div className="ad-form-field">
-                  <label>Mật khẩu *</label>
+                  <label>
+                    {editing
+                      ? "Mật khẩu mới (để trống nếu không đổi)"
+                      : "Mật khẩu *"}
+                  </label>
                   <input
                     className="ad-form-input"
+                    type="password"
+                    required={!editing}
                     value={form.password || ""}
                     onChange={(e) =>
                       setForm((f) => ({ ...f, password: e.target.value }))
@@ -2854,7 +4411,7 @@ function TeachersPage({
                         phone: e.target.value.replace(/\D/g, "").slice(0, 15),
                       }))
                     }
-                    placeholder="0905123456"
+                    placeholder="09xx xxx xxx"
                   />
                 </div>
                 <div className="ad-form-field">
@@ -2965,6 +4522,22 @@ function TeachersPage({
           onCancel={() => setConfirmDel(null)}
         />
       )}
+      {confirmUnassign && (
+        <ConfirmDialog
+          message={`Bạn có chắc muốn hủy phân công môn "${confirmUnassign.courseName}" cho giảng viên ${confirmUnassign.teacherName}?`}
+          onConfirm={() => {
+            const assignment = confirmUnassign;
+            setConfirmUnassign(null);
+            void handleUnassign(
+              assignment.maLhp,
+              assignment.maGv,
+              assignment.courseName,
+              assignment.teacherName,
+            );
+          }}
+          onCancel={() => setConfirmUnassign(null)}
+        />
+      )}
       {toast && <Toast message={toast} onClose={() => setToast("")} />}
     </div>
   );
@@ -2977,6 +4550,7 @@ function CoursesPage({
   faculties,
   courseSections,
   onAdd,
+  onUpdate,
   onDelete,
   onAddSection,
   onUpdateSection,
@@ -2986,20 +4560,56 @@ function CoursesPage({
   teachers: TeacherAccount[];
   faculties: Faculty[];
   courseSections: CourseSection[];
-  onAdd: (c: Course) => void;
-  onDelete: (code: string) => void;
-  onAddSection: (s: CourseSection) => void;
-  onUpdateSection: (s: CourseSection) => void;
-  onDeleteSection: (id: string) => void;
+  onAdd: (c: Course) => void | Promise<{ success: boolean; message?: string }>;
+  onUpdate: (
+    c: Course,
+  ) => void | Promise<{ success: boolean; message?: string }>;
+  onDelete: (
+    code: string,
+  ) => void | Promise<{ success: boolean; message?: string }>;
+  onAddSection: (
+    s: CourseSection,
+  ) => void | Promise<{ success: boolean; message?: string }>;
+  onUpdateSection: (
+    s: CourseSection,
+  ) => void | Promise<{ success: boolean; message?: string }>;
+  onDeleteSection: (
+    id: string,
+  ) => void | Promise<{ success: boolean; message?: string }>;
 }) {
   const [sub, setSub] = useState<"list" | "sections">("list");
   const [showAddCourse, setShowAddCourse] = useState(false);
   const [form, setForm] = useState<Partial<Course>>({ credits: 3 });
+  const [editCourse, setEditCourse] = useState<Course | null>(null);
+  const [courseContextMenu, setCourseContextMenu] = useState<{
+    x: number;
+    y: number;
+    course: Course;
+  } | null>(null);
+  const courseContextMenuRef = useRef<HTMLDivElement>(null);
+  const [courseContextMenuPos, setCourseContextMenuPos] = useState<{
+    x: number;
+    y: number;
+  } | null>(null);
+  const [courseDetail, setCourseDetail] = useState<Course | null>(null);
   const [search, setSearch] = useState("");
   const [courseFacFilter, setCourseFacFilter] = useState("all");
   const [confirmDelCourse, setConfirmDelCourse] = useState<Course | null>(null);
   const [confirmDelSection, setConfirmDelSection] =
     useState<CourseSection | null>(null);
+  const [sectionContextMenu, setSectionContextMenu] = useState<{
+    x: number;
+    y: number;
+    section: CourseSection;
+  } | null>(null);
+  const sectionContextMenuRef = useRef<HTMLDivElement>(null);
+  const [sectionContextMenuPos, setSectionContextMenuPos] = useState<{
+    x: number;
+    y: number;
+  } | null>(null);
+  const [sectionDetail, setSectionDetail] = useState<CourseSection | null>(
+    null,
+  );
   const [toast, setToast] = useState("");
 
   // Section form
@@ -3009,18 +4619,59 @@ function CoursesPage({
     maxStudents: number;
     semester: string;
     room: string;
+    note: string;
     status: CourseSection["status"];
   }>({
     courseCode: "",
     teacherIds: [],
     maxStudents: 60,
-    semester: "HK1 2024-2025",
+    semester: "HK2025_1",
     room: "",
+    note: "",
     status: "open",
   });
   const [editSection, setEditSection] = useState<CourseSection | null>(null);
+  const sectionFormRef = useRef<HTMLDivElement>(null);
   const [sectionSearch, setSectionSearch] = useState("");
   const [sectionSemFilter, setSectionSemFilter] = useState("all");
+
+  useLayoutEffect(() => {
+    if (!courseContextMenu) {
+      setCourseContextMenuPos(null);
+      return;
+    }
+    if (!courseContextMenuRef.current) return;
+    const rect = courseContextMenuRef.current.getBoundingClientRect();
+    const margin = 8;
+    let x = courseContextMenu.x;
+    let y = courseContextMenu.y;
+    if (y + rect.height > window.innerHeight - margin) {
+      y = Math.max(margin, window.innerHeight - rect.height - margin);
+    }
+    if (x + rect.width > window.innerWidth - margin) {
+      x = Math.max(margin, window.innerWidth - rect.width - margin);
+    }
+    setCourseContextMenuPos({ x, y });
+  }, [courseContextMenu]);
+
+  useLayoutEffect(() => {
+    if (!sectionContextMenu) {
+      setSectionContextMenuPos(null);
+      return;
+    }
+    if (!sectionContextMenuRef.current) return;
+    const rect = sectionContextMenuRef.current.getBoundingClientRect();
+    const margin = 8;
+    let x = sectionContextMenu.x;
+    let y = sectionContextMenu.y;
+    if (y + rect.height > window.innerHeight - margin) {
+      y = Math.max(margin, window.innerHeight - rect.height - margin);
+    }
+    if (x + rect.width > window.innerWidth - margin) {
+      x = Math.max(margin, window.innerWidth - rect.width - margin);
+    }
+    setSectionContextMenuPos({ x, y });
+  }, [sectionContextMenu]);
 
   const courseFaculties = Array.from(
     new Set(courses.map((c) => c.faculty).filter(Boolean)),
@@ -3039,28 +4690,73 @@ function CoursesPage({
     setTimeout(() => setToast(""), 3500);
   };
 
-  const handleSave = () => {
-    if (!form.code || !form.name) return;
-    onAdd({
-      code: form.code,
-      name: form.name,
-      credits: form.credits ?? 3,
-      faculty: form.faculty ?? "",
-      teacher: "",
-      teacherId: "",
-      students: 0,
-      semester: "",
-      status: "planned",
-    });
-    showToast("Đã thêm môn học mới thành công!");
+  const openNewCourseForm = () => {
+    setEditCourse(null);
     setForm({ credits: 3 });
-    setShowAddCourse(false);
+    setShowAddCourse(true);
   };
 
-  const doDeleteCourse = (c: Course) => {
-    onDelete(c.code);
+  const openEditCourse = (course: Course) => {
+    setEditCourse(course);
+    setForm({
+      code: course.code,
+      name: course.name,
+      credits: course.credits,
+      faculty: course.faculty,
+    });
+    setShowAddCourse(true);
+  };
+
+  const closeCourseForm = () => {
+    setShowAddCourse(false);
+    setEditCourse(null);
+    setForm({ credits: 3 });
+  };
+
+  const handleSave = async () => {
+    const code = String(form.code ?? "")
+      .trim()
+      .toUpperCase();
+    const name = String(form.name ?? "").trim();
+    if (!code || !name) return;
+    const payload: Course = {
+      code,
+      name,
+      credits: Number(form.credits ?? 3),
+      faculty: String(form.faculty ?? ""),
+      teacher: editCourse?.teacher ?? "",
+      teacherId: editCourse?.teacherId ?? "",
+      students: editCourse?.students ?? 0,
+      semester: editCourse?.semester ?? "",
+      status: editCourse?.status ?? "planned",
+    };
+    try {
+      const result = editCourse
+        ? await onUpdate(payload)
+        : await onAdd(payload);
+      if (result?.success === false) {
+        showToast(result.message || "Lưu môn học thất bại.");
+        return;
+      }
+      showToast(
+        editCourse
+          ? result?.message || "Đã cập nhật môn học thành công!"
+          : result?.message || "Đã thêm môn học mới thành công!",
+      );
+      closeCourseForm();
+    } catch (error: any) {
+      showToast(error?.message || "Không thể lưu môn học.");
+    }
+  };
+
+  const doDeleteCourse = async (c: Course) => {
+    const result = await onDelete(c.code);
+    if (result?.success === false) {
+      showToast(result.message || "Xóa môn học thất bại.");
+      return;
+    }
     setConfirmDelCourse(null);
-    showToast(`Đã xóa môn học "${c.name}" thành công!`);
+    showToast(result?.message || `Đã xóa môn học "${c.name}" thành công!`);
   };
 
   const setTeacherAtIndex = (idx: number, id: string) => {
@@ -3083,7 +4779,7 @@ function CoursesPage({
       teacherIds: f.teacherIds.filter((_, i) => i !== idx),
     }));
 
-  const handleSaveSection = () => {
+  const handleSaveSection = async () => {
     const validTeacherIds = sForm.teacherIds.filter(Boolean);
     if (!sForm.courseCode || validTeacherIds.length === 0) return;
     const course = courses.find((c) => c.code === sForm.courseCode);
@@ -3092,19 +4788,25 @@ function CoursesPage({
       (id) => teachers.find((t) => t.id === id)?.name ?? id,
     );
     const now = new Date();
+    let result: { success: boolean; message?: string } | void;
     if (editSection) {
-      onUpdateSection({
+      result = await onUpdateSection({
         ...editSection,
         teacherIds: validTeacherIds,
         teacherNames,
         maxStudents: sForm.maxStudents,
         semester: sForm.semester,
         room: sForm.room,
+        note: sForm.note.trim(),
         status: sForm.status,
       });
-      showToast("Đã cập nhật lớp học phần thành công!");
+      if (result?.success === false) {
+        showToast(result.message || "Cập nhật lớp học phần thất bại!");
+        return;
+      }
+      showToast(result?.message || "Đã cập nhật lớp học phần thành công!");
     } else {
-      onAddSection({
+      result = await onAddSection({
         id: "CS" + Date.now(),
         courseCode: sForm.courseCode,
         courseName: course.name,
@@ -3114,17 +4816,23 @@ function CoursesPage({
         enrolled: 0,
         semester: sForm.semester,
         room: sForm.room,
+        note: sForm.note.trim(),
         status: "open",
         createdAt: `${String(now.getDate()).padStart(2, "0")}/${String(now.getMonth() + 1).padStart(2, "0")}/${now.getFullYear()}`,
       });
-      showToast("Đã mở lớp học phần mới thành công!");
+      if (result?.success === false) {
+        showToast(result.message || "Mở lớp học phần thất bại!");
+        return;
+      }
+      showToast(result?.message || "Đã mở lớp học phần mới thành công!");
     }
     setSForm({
       courseCode: "",
       teacherIds: [],
       maxStudents: 60,
-      semester: "HK1 2024-2025",
+      semester: "HK2025_1",
       room: "",
+      note: "",
       status: "open",
     });
     setEditSection(null);
@@ -3138,14 +4846,19 @@ function CoursesPage({
       maxStudents: s.maxStudents,
       semester: s.semester,
       room: s.room ?? "",
+      note: s.note ?? "",
       status: s.status,
     });
   };
 
-  const doDeleteSection = (s: CourseSection) => {
-    onDeleteSection(s.id);
+  const doDeleteSection = async (s: CourseSection) => {
+    const result = await onDeleteSection(s.id);
+    if (result?.success === false) {
+      showToast(result.message || "Xóa lớp học phần thất bại!");
+      return;
+    }
     setConfirmDelSection(null);
-    showToast("Đã xóa lớp học phần thành công!");
+    showToast(result?.message || "Đã xóa lớp học phần thành công!");
   };
 
   const filteredSections = courseSections.filter(
@@ -3204,10 +4917,7 @@ function CoursesPage({
                     </option>
                   ))}
                 </select>
-                <button
-                  className="ad-btn-primary"
-                  onClick={() => setShowAddCourse(true)}
-                >
+                <button className="ad-btn-primary" onClick={openNewCourseForm}>
                   + Thêm môn học
                 </button>
               </div>
@@ -3244,7 +4954,17 @@ function CoursesPage({
                       (s) => s.courseCode === c.code,
                     ).length;
                     return (
-                      <tr key={i}>
+                      <tr
+                        key={c.code}
+                        onContextMenu={(event) => {
+                          event.preventDefault();
+                          setCourseContextMenu({
+                            x: event.clientX,
+                            y: event.clientY,
+                            course: c,
+                          });
+                        }}
+                      >
                         <td>
                           <span className="ad-code">{c.code}</span>
                         </td>
@@ -3311,23 +5031,13 @@ function CoursesPage({
           </div>
 
           {showAddCourse && (
-            <div
-              className="ad-modal-bg"
-              onClick={() => {
-                setShowAddCourse(false);
-                setForm({ credits: 3 });
-              }}
-            >
+            <div className="ad-modal-bg" onClick={closeCourseForm}>
               <div className="ad-modal" onClick={(e) => e.stopPropagation()}>
                 <div className="ad-modal-header">
-                  <h3>Thêm môn học mới</h3>
-                  <button
-                    className="ad-modal-close"
-                    onClick={() => {
-                      setShowAddCourse(false);
-                      setForm({ credits: 3 });
-                    }}
-                  >
+                  <h3>
+                    {editCourse ? "Chỉnh sửa môn học" : "Thêm môn học mới"}
+                  </h3>
+                  <button className="ad-modal-close" onClick={closeCourseForm}>
                     ✕
                   </button>
                 </div>
@@ -3338,6 +5048,7 @@ function CoursesPage({
                       <input
                         className="ad-form-input"
                         value={form.code || ""}
+                        disabled={!!editCourse}
                         onChange={(e) =>
                           setForm((f) => ({ ...f, code: e.target.value }))
                         }
@@ -3412,13 +5123,7 @@ function CoursesPage({
                   )}
                 </div>
                 <div className="ad-modal-footer">
-                  <button
-                    className="ad-btn-outline"
-                    onClick={() => {
-                      setShowAddCourse(false);
-                      setForm({ credits: 3 });
-                    }}
-                  >
+                  <button className="ad-btn-outline" onClick={closeCourseForm}>
                     Hủy
                   </button>
                   <button
@@ -3426,7 +5131,7 @@ function CoursesPage({
                     onClick={handleSave}
                     disabled={!form.code || !form.name}
                   >
-                    Thêm môn học
+                    {editCourse ? "Lưu thay đổi" : "Thêm môn học"}
                   </button>
                 </div>
               </div>
@@ -3438,7 +5143,7 @@ function CoursesPage({
       {sub === "sections" && (
         <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
           {/* Open/Edit section form */}
-          <div className="ad-card">
+          <div className="ad-card" ref={sectionFormRef}>
             <div className="ad-card-header">
               <h3 className="ad-card-title">
                 {editSection ? "Chỉnh sửa lớp học phần" : "Mở lớp học phần mới"}
@@ -3452,8 +5157,9 @@ function CoursesPage({
                       courseCode: "",
                       teacherIds: [],
                       maxStudents: 60,
-                      semester: "HK1 2024-2025",
+                      semester: "HK2025_1",
                       room: "",
+                      note: "",
                       status: "open",
                     });
                   }}
@@ -3506,10 +5212,8 @@ function CoursesPage({
                     setSForm((f) => ({ ...f, semester: e.target.value }))
                   }
                 >
-                  <option>HK1 2024-2025</option>
-                  <option>HK2 2024-2025</option>
-                  <option>HK1 2025-2026</option>
-                  <option>HK2 2025-2026</option>
+                  <option value="HK2025_1">Học kỳ 1 (2025-2026)</option>
+                  <option value="HK2025_2">Học kỳ 2 (2025-2026)</option>
                 </select>
               </div>
               <div className="ad-form-field">
@@ -3521,6 +5225,20 @@ function CoursesPage({
                     setSForm((f) => ({ ...f, room: e.target.value }))
                   }
                   placeholder="B1-301"
+                />
+              </div>
+              <div className="ad-form-field" style={{ gridColumn: "1/-1" }}>
+                <label>Ghi chú</label>
+                <textarea
+                  className="ad-form-input"
+                  value={sForm.note}
+                  onChange={(e) =>
+                    setSForm((f) => ({ ...f, note: e.target.value }))
+                  }
+                  placeholder="Nhập ghi chú cho lớp học phần..."
+                  maxLength={500}
+                  rows={3}
+                  style={{ resize: "vertical" }}
                 />
               </div>
               {editSection && (
@@ -3737,6 +5455,7 @@ function CoursesPage({
                     <th>SV đăng ký / Tối đa</th>
                     <th>Học kỳ</th>
                     <th>Phòng</th>
+                    <th>Ghi chú</th>
                     <th>Trạng thái</th>
                     <th></th>
                   </tr>
@@ -3745,7 +5464,7 @@ function CoursesPage({
                   {filteredSections.length === 0 && (
                     <tr>
                       <td
-                        colSpan={8}
+                        colSpan={9}
                         style={{
                           textAlign: "center",
                           padding: 28,
@@ -3757,7 +5476,17 @@ function CoursesPage({
                     </tr>
                   )}
                   {filteredSections.map((s) => (
-                    <tr key={s.id}>
+                    <tr
+                      key={s.id}
+                      onContextMenu={(event) => {
+                        event.preventDefault();
+                        setSectionContextMenu({
+                          x: event.clientX,
+                          y: event.clientY,
+                          section: s,
+                        });
+                      }}
+                    >
                       <td>
                         <span
                           className="ad-code"
@@ -3861,6 +5590,16 @@ function CoursesPage({
                           {s.room || "—"}
                         </span>
                       </td>
+                      <td
+                        style={{
+                          maxWidth: 220,
+                          fontSize: "0.78rem",
+                          color: "#64748b",
+                          whiteSpace: "normal",
+                        }}
+                      >
+                        {s.note || "—"}
+                      </td>
                       <td>
                         <span
                           className={`ad-pill ${s.status === "open" ? "active" : s.status === "completed" ? "done" : "warning"}`}
@@ -3897,17 +5636,465 @@ function CoursesPage({
         </div>
       )}
 
+      {sectionContextMenu && (
+        <div
+          style={{ position: "fixed", inset: 0, zIndex: 200 }}
+          onClick={() => setSectionContextMenu(null)}
+          onContextMenu={(event) => {
+            event.preventDefault();
+            setSectionContextMenu(null);
+          }}
+        >
+          <div
+            ref={sectionContextMenuRef}
+            style={{
+              position: "fixed",
+              left: sectionContextMenuPos
+                ? sectionContextMenuPos.x
+                : sectionContextMenu.x,
+              top: sectionContextMenuPos ? sectionContextMenuPos.y : -9999,
+              minWidth: 210,
+              background: "#fff",
+              borderRadius: 10,
+              boxShadow: "0 8px 32px rgba(0,0,0,0.18)",
+              border: "1px solid #e2e6f3",
+              overflow: "hidden",
+            }}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div
+              style={{
+                padding: "10px 14px 8px",
+                color: "#94a3b8",
+                fontSize: "0.76rem",
+                fontWeight: 700,
+                borderBottom: "1px solid #f1f5f9",
+              }}
+            >
+              {sectionContextMenu.section.courseName} ·{" "}
+              {sectionContextMenu.section.id}
+            </div>
+            {[
+              {
+                label: "Xem chi tiết",
+                icon: "🏫",
+                action: () => setSectionDetail(sectionContextMenu.section),
+              },
+              {
+                label: "Chỉnh sửa",
+                icon: "✏️",
+                action: () => {
+                  openEditSection(sectionContextMenu.section);
+                  sectionFormRef.current?.scrollIntoView({
+                    behavior: "smooth",
+                    block: "start",
+                  });
+                },
+              },
+              {
+                label: "Xóa",
+                icon: "🗑",
+                color: "#ef4444",
+                action: () => setConfirmDelSection(sectionContextMenu.section),
+              },
+            ].map((item, index) => (
+              <div key={item.label}>
+                {index > 0 && (
+                  <div style={{ height: 1, background: "#f1f5f9" }} />
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    item.action();
+                    setSectionContextMenu(null);
+                  }}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 10,
+                    width: "100%",
+                    padding: "11px 16px",
+                    background: "none",
+                    border: "none",
+                    cursor: "pointer",
+                    fontSize: "0.86rem",
+                    color: item.color || "#374151",
+                    textAlign: "left",
+                  }}
+                  onMouseEnter={(event) =>
+                    (event.currentTarget.style.background = item.color
+                      ? "#fff5f5"
+                      : "#f8fafc")
+                  }
+                  onMouseLeave={(event) =>
+                    (event.currentTarget.style.background = "none")
+                  }
+                >
+                  <span>{item.icon}</span> {item.label}
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {sectionDetail && (
+        <div className="ad-modal-bg" onClick={() => setSectionDetail(null)}>
+          <div
+            className="ad-modal"
+            style={{ maxWidth: 560 }}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="ad-modal-header">
+              <h3>Chi tiết lớp học phần</h3>
+              <button
+                className="ad-modal-close"
+                onClick={() => setSectionDetail(null)}
+                aria-label="Đóng chi tiết lớp học phần"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="ad-modal-body">
+              <div style={{ marginBottom: 18 }}>
+                <p
+                  style={{
+                    fontWeight: 700,
+                    fontSize: "1rem",
+                    color: "#0f172a",
+                    margin: 0,
+                  }}
+                >
+                  {sectionDetail.courseName}
+                </p>
+                <p style={{ color: "#64748b", fontSize: "0.82rem", margin: 0 }}>
+                  Mã môn: {sectionDetail.courseCode} · Mã lớp học phần:{" "}
+                  {sectionDetail.id}
+                </p>
+              </div>
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "1fr 1fr",
+                  gap: "10px 20px",
+                  fontSize: "0.85rem",
+                }}
+              >
+                {[
+                  ["Giảng viên", sectionDetail.teacherNames.join(", ") || "—"],
+                  ["Học kỳ", sectionDetail.semester || "—"],
+                  [
+                    "Sĩ số",
+                    `${sectionDetail.enrolled}/${sectionDetail.maxStudents}`,
+                  ],
+                  ["Phòng học", sectionDetail.room || "—"],
+                  [
+                    "Trạng thái",
+                    sectionDetail.status === "open"
+                      ? "Đang mở"
+                      : sectionDetail.status === "completed"
+                        ? "Hoàn thành"
+                        : "Đã đóng",
+                  ],
+                ].map(([label, value]) => (
+                  <div key={label}>
+                    <span
+                      style={{
+                        color: "#94a3b8",
+                        display: "block",
+                        fontSize: "0.75rem",
+                        marginBottom: 2,
+                      }}
+                    >
+                      {label}
+                    </span>
+                    <span style={{ fontWeight: 600, color: "#374151" }}>
+                      {value}
+                    </span>
+                  </div>
+                ))}
+              </div>
+              <div style={{ marginTop: 16, fontSize: "0.85rem" }}>
+                <span
+                  style={{
+                    color: "#94a3b8",
+                    display: "block",
+                    fontSize: "0.75rem",
+                    marginBottom: 3,
+                  }}
+                >
+                  Ghi chú
+                </span>
+                <span style={{ color: "#374151", lineHeight: 1.5 }}>
+                  {sectionDetail.note || "Chưa có ghi chú."}
+                </span>
+              </div>
+            </div>
+            <div className="ad-modal-footer">
+              <button
+                className="ad-btn-outline"
+                onClick={() => setSectionDetail(null)}
+              >
+                Đóng
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {courseContextMenu && (
+        <div
+          style={{ position: "fixed", inset: 0, zIndex: 200 }}
+          onClick={() => setCourseContextMenu(null)}
+          onContextMenu={(event) => {
+            event.preventDefault();
+            setCourseContextMenu(null);
+          }}
+        >
+          <div
+            ref={courseContextMenuRef}
+            style={{
+              position: "fixed",
+              left: courseContextMenuPos
+                ? courseContextMenuPos.x
+                : courseContextMenu.x,
+              top: courseContextMenuPos ? courseContextMenuPos.y : -9999,
+              minWidth: 210,
+              background: "#fff",
+              borderRadius: 10,
+              boxShadow: "0 8px 32px rgba(0,0,0,0.18)",
+              border: "1px solid #e2e6f3",
+              overflow: "hidden",
+            }}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div
+              style={{
+                padding: "10px 14px 8px",
+                color: "#94a3b8",
+                fontSize: "0.76rem",
+                fontWeight: 700,
+                borderBottom: "1px solid #f1f5f9",
+              }}
+            >
+              {courseContextMenu.course.name} · {courseContextMenu.course.code}
+            </div>
+            {[
+              {
+                label: "Xem chi tiết",
+                icon: "📘",
+                color: "#374151",
+                action: () => setCourseDetail(courseContextMenu.course),
+              },
+              {
+                label: "Chỉnh sửa",
+                icon: "✏️",
+                color: "#374151",
+                action: () => openEditCourse(courseContextMenu.course),
+              },
+              {
+                label: "Xóa môn học",
+                icon: "🗑",
+                color: "#ef4444",
+                action: () => setConfirmDelCourse(courseContextMenu.course),
+              },
+            ].map((item, index) => (
+              <div key={item.label}>
+                {index === 1 ? (
+                  <div style={{ height: 1, background: "#f1f5f9" }} />
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => {
+                    item.action();
+                    setCourseContextMenu(null);
+                  }}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 10,
+                    width: "100%",
+                    padding: "11px 16px",
+                    background: "none",
+                    border: "none",
+                    cursor: "pointer",
+                    fontSize: "0.86rem",
+                    color: item.color,
+                    textAlign: "left",
+                  }}
+                  onMouseEnter={(event) =>
+                    (event.currentTarget.style.background =
+                      item.color === "#ef4444" ? "#fff5f5" : "#f8fafc")
+                  }
+                  onMouseLeave={(event) =>
+                    (event.currentTarget.style.background = "none")
+                  }
+                >
+                  <span>{item.icon}</span> {item.label}
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {courseDetail && (
+        <div className="ad-modal-bg" onClick={() => setCourseDetail(null)}>
+          <div
+            className="ad-modal"
+            style={{ maxWidth: 560 }}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="ad-modal-header">
+              <h3>Chi tiết môn học</h3>
+              <button
+                className="ad-modal-close"
+                onClick={() => setCourseDetail(null)}
+                aria-label="Đóng chi tiết môn học"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="ad-modal-body">
+              <div style={{ marginBottom: 18 }}>
+                <p
+                  style={{
+                    fontWeight: 700,
+                    fontSize: "1rem",
+                    color: "#0f172a",
+                    margin: 0,
+                  }}
+                >
+                  {courseDetail.name}
+                </p>
+                <p style={{ color: "#64748b", fontSize: "0.82rem", margin: 0 }}>
+                  Mã môn: {courseDetail.code}
+                </p>
+              </div>
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "1fr 1fr",
+                  gap: "10px 20px",
+                  fontSize: "0.85rem",
+                }}
+              >
+                {[
+                  ["Khoa", courseDetail.faculty || "—"],
+                  ["Số tín chỉ", `${courseDetail.credits} TC`],
+                  [
+                    "Số lớp học phần",
+                    `${courseSections.filter((section) => section.courseCode === courseDetail.code).length} lớp`,
+                  ],
+                ].map(([label, value]) => (
+                  <div key={label}>
+                    <span
+                      style={{
+                        color: "#94a3b8",
+                        display: "block",
+                        fontSize: "0.75rem",
+                        marginBottom: 2,
+                      }}
+                    >
+                      {label}
+                    </span>
+                    <span style={{ fontWeight: 600, color: "#374151" }}>
+                      {value}
+                    </span>
+                  </div>
+                ))}
+              </div>
+              <details
+                style={{ marginTop: 18, borderTop: "1px solid #f1f5f9" }}
+              >
+                <summary
+                  style={{
+                    padding: "12px 0",
+                    cursor: "pointer",
+                    color: "#0f172a",
+                    fontSize: "0.88rem",
+                    fontWeight: 700,
+                  }}
+                >
+                  Lớp học phần
+                </summary>
+                {courseSections.filter(
+                  (section) => section.courseCode === courseDetail.code,
+                ).length ? (
+                  <ul
+                    style={{
+                      margin: "0 0 12px",
+                      paddingLeft: 22,
+                      listStyleType: "disc",
+                      listStylePosition: "outside",
+                      color: "#475569",
+                      fontSize: "0.85rem",
+                      lineHeight: 1.8,
+                    }}
+                  >
+                    {courseSections
+                      .filter(
+                        (section) => section.courseCode === courseDetail.code,
+                      )
+                      .map((section) => (
+                        <li key={section.id}>
+                          <div>
+                            <div>
+                              {section.semester} · {section.enrolled}/
+                              {section.maxStudents} sinh viên
+                            </div>
+                            {section.note && (
+                              <div
+                                style={{
+                                  color: "#64748b",
+                                  fontSize: "0.78rem",
+                                }}
+                              >
+                                Ghi chú: {section.note}
+                              </div>
+                            )}
+                          </div>
+                        </li>
+                      ))}
+                  </ul>
+                ) : (
+                  <p
+                    style={{
+                      margin: "0 0 12px",
+                      color: "#94a3b8",
+                      fontSize: "0.85rem",
+                    }}
+                  >
+                    Chưa có lớp học phần.
+                  </p>
+                )}
+              </details>
+            </div>
+            <div className="ad-modal-footer">
+              <button
+                className="ad-btn-outline"
+                onClick={() => setCourseDetail(null)}
+              >
+                Đóng
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {confirmDelCourse && (
         <ConfirmDialog
           message={`Bạn có chắc muốn xóa môn học "${confirmDelCourse.name}" (${confirmDelCourse.code})?`}
-          onConfirm={() => doDeleteCourse(confirmDelCourse)}
+          onConfirm={async () => {
+            await doDeleteCourse(confirmDelCourse);
+          }}
           onCancel={() => setConfirmDelCourse(null)}
         />
       )}
       {confirmDelSection && (
         <ConfirmDialog
           message={`Bạn có chắc muốn xóa lớp học phần "${confirmDelSection.courseName}" — ${confirmDelSection.semester}?`}
-          onConfirm={() => doDeleteSection(confirmDelSection)}
+          onConfirm={() => void doDeleteSection(confirmDelSection)}
           onCancel={() => setConfirmDelSection(null)}
         />
       )}
@@ -3919,37 +6106,74 @@ function CoursesPage({
 /* ── SCHEDULE PAGE ── */
 function SchedulePage({
   schedule,
+  classrooms,
   exams,
   courses,
+  courseSections,
   teachers,
   onAdd,
   onDelete,
+  onAddClassroom,
   onAddExam,
   onUpdateExam,
   onDeleteExam,
 }: {
   schedule: ScheduleEntry[];
+  classrooms: Classroom[];
   exams: ExamEntry[];
   courses: Course[];
+  courseSections: CourseSection[];
   teachers: TeacherAccount[];
-  onAdd: (e: ScheduleEntry) => void;
-  onDelete: (id: string) => void;
-  onAddExam: (e: ExamEntry) => void;
-  onUpdateExam: (e: ExamEntry) => void;
-  onDeleteExam: (id: string) => void;
+  onAdd: (e: ScheduleEntry) => Promise<{ success: boolean; message?: string }>;
+  onDelete: (id: string) => Promise<{ success: boolean; message?: string }>;
+  onAddClassroom: (
+    classroom: Classroom,
+  ) => Promise<{ success: boolean; message?: string }>;
+  onAddExam: (e: ExamEntry) => Promise<{ success: boolean; message?: string }>;
+  onUpdateExam: (
+    e: ExamEntry,
+  ) => Promise<{ success: boolean; message?: string }>;
+  onDeleteExam: (id: string) => Promise<{ success: boolean; message?: string }>;
 }) {
-  const [sub, setSub] = useState<"create" | "view" | "exam">("create");
+  const [sub, setSub] = useState<"create" | "view" | "exam" | "addRoom">(
+    "create",
+  );
+  const [roomForm, setRoomForm] = useState<Classroom>({
+    code: "",
+    name: "",
+    building: "",
+    capacity: 40,
+    type: "Lý thuyết",
+    status: "Hoạt động",
+  });
+  const [roomSaving, setRoomSaving] = useState(false);
+  const [roomBuildingFilter, setRoomBuildingFilter] = useState("all");
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState<Partial<ScheduleEntry>>({
     type: "LT",
     semester: "HK1 2024-2025",
   });
+  const [registeredClasses, setRegisteredClasses] = useState<
+    Array<{
+      maLhp: number;
+      courseCode: string;
+      courseName: string;
+      maLop: string;
+      className: string;
+      semester: string;
+    }>
+  >([]);
+  const [registeredClassesLoading, setRegisteredClassesLoading] =
+    useState(false);
+  const [registeredClassesError, setRegisteredClassesError] = useState("");
+  const [scheduleSaving, setScheduleSaving] = useState(false);
   const [search, setSearch] = useState("");
   const [dayFilter, setDayFilter] = useState("all");
   const [viewMode, setViewMode] = useState<"class" | "teacher" | "room">(
     "class",
   );
   const [viewFilter, setViewFilter] = useState("");
+  const [viewWeekOffset, setViewWeekOffset] = useState(0);
   const [confirmDel, setConfirmDel] = useState<ScheduleEntry | null>(null);
   const [toast, setToast] = useState("");
 
@@ -3974,30 +6198,156 @@ function SchedulePage({
     setTimeout(() => setToast(""), 3500);
   };
 
+  useEffect(() => {
+    const courseCode = form.courseCode;
+    if (!courseCode) {
+      setRegisteredClasses([]);
+      setRegisteredClassesError("");
+      return;
+    }
+
+    const controller = new AbortController();
+    const loadRegisteredClasses = async () => {
+      setRegisteredClassesLoading(true);
+      setRegisteredClassesError("");
+      try {
+        const query = new URLSearchParams({ maMon: courseCode });
+        const response = await fetch(
+          `http://${window.location.hostname}:5000/api/lichhoc/lop-da-dang-ky?${query}`,
+          { cache: "no-store", signal: controller.signal },
+        );
+        const data = await response.json().catch(() => []);
+        if (!response.ok || !Array.isArray(data)) {
+          throw new Error(data?.message || `API lỗi ${response.status}`);
+        }
+        setRegisteredClasses(data);
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        setRegisteredClasses([]);
+        setRegisteredClassesError(
+          error instanceof Error
+            ? error.message
+            : "Không thể tải danh sách lớp đã đăng ký môn học.",
+        );
+      } finally {
+        if (!controller.signal.aborted) setRegisteredClassesLoading(false);
+      }
+    };
+
+    void loadRegisteredClasses();
+    return () => controller.abort();
+  }, [form.courseCode]);
+
+  const handleAddRoom = async () => {
+    const classroom = {
+      ...roomForm,
+      code: roomForm.code.trim().toUpperCase(),
+      name: roomForm.name.trim(),
+      building: roomForm.building.trim(),
+      capacity: Number(roomForm.capacity),
+    };
+    if (
+      !classroom.code ||
+      !classroom.name ||
+      !Number.isInteger(classroom.capacity) ||
+      classroom.capacity < 1
+    ) {
+      showToast("Vui lòng nhập mã, tên phòng và sức chứa hợp lệ.");
+      return;
+    }
+    setRoomSaving(true);
+    try {
+      const result = await onAddClassroom(classroom);
+      if (!result.success) {
+        showToast(result.message || "Thêm phòng học thất bại.");
+        return;
+      }
+      showToast(result.message || "Đã thêm phòng học thành công.");
+      setRoomForm({
+        code: "",
+        name: "",
+        building: "",
+        capacity: 40,
+        type: "Lý thuyết",
+        status: "Hoạt động",
+      });
+    } catch (error) {
+      showToast(
+        error instanceof Error ? error.message : "Thêm phòng học thất bại.",
+      );
+    } finally {
+      setRoomSaving(false);
+    }
+  };
+
   const blankSchForm = (): Partial<ScheduleEntry> => ({
     type: "LT",
     semester: "HK1 2024-2025",
   });
 
-  const handleSave = () => {
-    if (!form.courseCode || !(form as any).date) return;
-    const day = deriveDayFromDate((form as any).date);
-    onAdd({
-      ...form,
-      id: "sch_" + Date.now(),
-      day,
-      type: form.type ?? "LT",
-      semester: form.semester ?? "HK1 2024-2025",
-      teacher: form.teacher ?? "",
-      class: form.class ?? "",
-      room: form.room ?? "",
-      startTime: form.startTime ?? "",
-      endTime: form.endTime ?? "",
-      courseName: form.courseName ?? "",
-    } as ScheduleEntry);
-    showToast("Đã tạo lịch học thành công!");
-    setForm(blankSchForm());
-    setShowForm(false);
+  const handleSave = async () => {
+    if (
+      !form.courseCode ||
+      !form.maLhp ||
+      !form.maLop ||
+      !form.date ||
+      !form.room ||
+      !form.startTime ||
+      !form.endTime
+    ) {
+      showToast("Vui lòng chọn lớp, phòng học và nhập đủ thời gian.");
+      return;
+    }
+    const day = deriveDayFromDate(form.date);
+    setScheduleSaving(true);
+    try {
+      const result = await onAdd({
+        ...form,
+        id: "sch_" + Date.now(),
+        day,
+        type: form.type ?? "LT",
+        semester: form.semester ?? "HK1 2024-2025",
+        teacher: form.teacher ?? "",
+        class: form.class ?? "",
+        room: form.room ?? "",
+        startTime: form.startTime ?? "",
+        endTime: form.endTime ?? "",
+        courseName: form.courseName ?? "",
+      } as ScheduleEntry);
+      if (!result.success) {
+        showToast(result.message || "Tạo lịch học thất bại.");
+        return;
+      }
+      showToast(result.message || "Đã tạo lịch học thành công!");
+      const dates = [...schedule.map((entry) => entry.date), form.date]
+        .filter((date): date is string =>
+          Boolean(date && /^\d{4}-\d{2}-\d{2}$/.test(date)),
+        )
+        .sort();
+      const latestDate = dates[dates.length - 1];
+      if (latestDate && form.date) {
+        const mondayUtc = (date: string) => {
+          const value = new Date(`${date}T00:00:00Z`);
+          value.setUTCDate(value.getUTCDate() - ((value.getUTCDay() + 6) % 7));
+          return value.getTime();
+        };
+        setViewWeekOffset(
+          Math.round(
+            (mondayUtc(form.date) - mondayUtc(latestDate)) / 604800000,
+          ),
+        );
+      }
+      setViewFilter("");
+      setSub("view");
+      setForm(blankSchForm());
+      setShowForm(false);
+    } catch (error) {
+      showToast(
+        error instanceof Error ? error.message : "Tạo lịch học thất bại.",
+      );
+    } finally {
+      setScheduleSaving(false);
+    }
   };
 
   const closeSchForm = () => {
@@ -4005,10 +6355,20 @@ function SchedulePage({
     setForm(blankSchForm());
   };
 
-  const doDelete = (s: ScheduleEntry) => {
-    onDelete(s.id);
-    setConfirmDel(null);
-    showToast("Đã xóa lịch học thành công!");
+  const doDelete = async (s: ScheduleEntry) => {
+    try {
+      const result = await onDelete(s.id);
+      if (!result.success) {
+        showToast(result.message || "Xóa lịch học thất bại.");
+        return;
+      }
+      setConfirmDel(null);
+      showToast(result.message || "Đã xóa lịch học thành công!");
+    } catch (error) {
+      showToast(
+        error instanceof Error ? error.message : "Xóa lịch học thất bại.",
+      );
+    }
   };
 
   const filtered = schedule.filter(
@@ -4038,17 +6398,228 @@ function SchedulePage({
     return s.room === viewFilter;
   });
 
+  const datedSchedule = schedule
+    .filter((entry) =>
+      Boolean(entry.date && /^\d{4}-\d{2}-\d{2}$/.test(entry.date)),
+    )
+    .sort((left, right) => left.date!.localeCompare(right.date!));
+  const baseWeekDate =
+    datedSchedule[0]?.date ?? new Date().toISOString().slice(0, 10);
+  const viewWeekStart = new Date(`${baseWeekDate}T00:00:00`);
+  viewWeekStart.setDate(
+    viewWeekStart.getDate() -
+      ((viewWeekStart.getDay() + 6) % 7) +
+      viewWeekOffset * 7,
+  );
+  const viewWeekEnd = new Date(viewWeekStart);
+  viewWeekEnd.setDate(viewWeekStart.getDate() + 6);
+  const formatWeekDate = (date: Date) =>
+    `${String(date.getDate()).padStart(2, "0")}/${String(date.getMonth() + 1).padStart(2, "0")}/${date.getFullYear()}`;
+  const weekStartKey = `${viewWeekStart.getFullYear()}-${String(viewWeekStart.getMonth() + 1).padStart(2, "0")}-${String(viewWeekStart.getDate()).padStart(2, "0")}`;
+  const weekEndKey = `${viewWeekEnd.getFullYear()}-${String(viewWeekEnd.getMonth() + 1).padStart(2, "0")}-${String(viewWeekEnd.getDate()).padStart(2, "0")}`;
+  const weekSchedule =
+    datedSchedule.length === 0
+      ? viewSchedule
+      : viewSchedule.filter((entry) =>
+          Boolean(
+            entry.date &&
+            entry.date >= weekStartKey &&
+            entry.date <= weekEndKey,
+          ),
+        );
+
+  const roomBuildings = Array.from(
+    new Set(
+      classrooms.map((classroom) => classroom.building.trim()).filter(Boolean),
+    ),
+  ).sort();
+  const filteredClassrooms = classrooms.filter(
+    (classroom) =>
+      roomBuildingFilter === "all" ||
+      classroom.building.trim() === roomBuildingFilter,
+  );
+
   return (
     <div className="ad-page">
       <SubTabs
         tabs={[
           { id: "create", label: "Tạo lịch học" },
+          { id: "addRoom", label: "Thêm phòng học" },
           { id: "view", label: "Xem thời khóa biểu" },
           { id: "exam", label: "Lịch thi" },
         ]}
         active={sub}
-        onChange={(id) => setSub(id as "create" | "view" | "exam")}
+        onChange={(id) => setSub(id as "create" | "view" | "exam" | "addRoom")}
       />
+
+      {sub === "addRoom" && (
+        <>
+          <div className="ad-card">
+            <div className="ad-card-header">
+              <h3 className="ad-card-title">Thêm phòng học mới</h3>
+            </div>
+            <div className="ad-card-body" style={{ padding: 20 }}>
+              <div className="ad-form-grid">
+                <div className="ad-form-field">
+                  <label>Mã phòng *</label>
+                  <input
+                    className="ad-form-input"
+                    value={roomForm.code}
+                    onChange={(event) =>
+                      setRoomForm((current) => ({
+                        ...current,
+                        code: event.target.value,
+                      }))
+                    }
+                    placeholder="A12.101"
+                  />
+                </div>
+                <div className="ad-form-field">
+                  <label>Tên phòng *</label>
+                  <input
+                    className="ad-form-input"
+                    value={roomForm.name}
+                    onChange={(event) =>
+                      setRoomForm((current) => ({
+                        ...current,
+                        name: event.target.value,
+                      }))
+                    }
+                    placeholder="Phòng A12.101"
+                  />
+                </div>
+                <div className="ad-form-field">
+                  <label>Tòa nhà</label>
+                  <input
+                    className="ad-form-input"
+                    value={roomForm.building}
+                    onChange={(event) =>
+                      setRoomForm((current) => ({
+                        ...current,
+                        building: event.target.value,
+                      }))
+                    }
+                    placeholder="A12"
+                  />
+                </div>
+                <div className="ad-form-field">
+                  <label>Sức chứa *</label>
+                  <input
+                    className="ad-form-input"
+                    type="number"
+                    min={1}
+                    step={1}
+                    value={roomForm.capacity}
+                    onChange={(event) =>
+                      setRoomForm((current) => ({
+                        ...current,
+                        capacity: Number(event.target.value),
+                      }))
+                    }
+                  />
+                </div>
+                <div className="ad-form-field">
+                  <label>Loại phòng</label>
+                  <select
+                    className="ad-form-input"
+                    value={roomForm.type}
+                    onChange={(event) =>
+                      setRoomForm((current) => ({
+                        ...current,
+                        type: event.target.value as Classroom["type"],
+                      }))
+                    }
+                  >
+                    <option value="Lý thuyết">Lý thuyết</option>
+                    <option value="Thực hành">Thực hành</option>
+                  </select>
+                </div>
+              </div>
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "flex-end",
+                  marginTop: 18,
+                }}
+              >
+                <button
+                  className="ad-btn-primary"
+                  onClick={() => void handleAddRoom()}
+                  disabled={roomSaving}
+                >
+                  {roomSaving ? "Đang lưu..." : "Thêm phòng học"}
+                </button>
+              </div>
+            </div>
+          </div>
+          <div className="ad-card" style={{ marginTop: 16 }}>
+            <div className="ad-card-header">
+              <h3 className="ad-card-title">
+                Danh sách phòng học ({filteredClassrooms.length}/
+                {classrooms.length})
+              </h3>
+              <select
+                className="ad-select-sm"
+                value={roomBuildingFilter}
+                onChange={(event) => setRoomBuildingFilter(event.target.value)}
+                aria-label="Lọc phòng theo tòa nhà"
+              >
+                <option value="all">Tất cả tòa</option>
+                {roomBuildings.map((building) => (
+                  <option key={building} value={building}>
+                    {building}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="ad-table-wrap">
+              <table className="ad-table">
+                <thead>
+                  <tr>
+                    <th>Mã phòng</th>
+                    <th>Tên phòng</th>
+                    <th>Tòa nhà</th>
+                    <th>Sức chứa</th>
+                    <th>Loại phòng</th>
+                    <th>Trạng thái</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredClassrooms.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={6}
+                        style={{
+                          textAlign: "center",
+                          padding: 24,
+                          color: "#94a3b8",
+                        }}
+                      >
+                        {classrooms.length === 0
+                          ? "Chưa có phòng học nào."
+                          : "Tòa nhà này chưa có phòng học."}
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredClassrooms.map((classroom) => (
+                      <tr key={classroom.code}>
+                        <td>
+                          <span className="ad-code">{classroom.code}</span>
+                        </td>
+                        <td>{classroom.name}</td>
+                        <td>{classroom.building || "—"}</td>
+                        <td>{classroom.capacity}</td>
+                        <td>{classroom.type}</td>
+                        <td>{classroom.status}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </>
+      )}
 
       {sub === "create" && (
         <div className="ad-card">
@@ -4151,6 +6722,11 @@ function SchedulePage({
                       )}
                     </td>
                     <td style={{ fontSize: "0.8rem", color: "#374151" }}>
+                      {s.shift && (
+                        <span style={{ display: "block", fontWeight: 600 }}>
+                          {s.shift}
+                        </span>
+                      )}
                       {s.startTime} – {s.endTime}
                     </td>
                     <td>
@@ -4211,6 +6787,9 @@ function SchedulePage({
                         courseCode: e.target.value,
                         courseName: c?.name ?? "",
                         teacher: c?.teacher ?? "",
+                        maLhp: undefined,
+                        maLop: undefined,
+                        class: "",
                       }));
                     }}
                   >
@@ -4225,15 +6804,71 @@ function SchedulePage({
                   </select>
                 </div>
                 <div className="ad-form-field">
-                  <label>Lớp</label>
-                  <input
+                  <label>Lớp đã đăng ký môn học *</label>
+                  <select
                     className="ad-form-input"
-                    value={form.class || ""}
-                    onChange={(e) =>
-                      setForm((f) => ({ ...f, class: e.target.value }))
+                    value={
+                      form.maLhp && form.maLop
+                        ? `${form.maLhp}|${form.maLop}`
+                        : ""
                     }
-                    placeholder="CNTT2022A"
-                  />
+                    disabled={!form.courseCode || registeredClassesLoading}
+                    onChange={(e) => {
+                      const selectedClass = registeredClasses.find(
+                        (item) =>
+                          `${item.maLhp}|${item.maLop}` === e.target.value,
+                      );
+                      setForm((f) => ({
+                        ...f,
+                        maLhp: selectedClass?.maLhp,
+                        maLop: selectedClass?.maLop,
+                        class: selectedClass?.className ?? "",
+                        courseName: selectedClass?.courseName ?? f.courseName,
+                        semester: selectedClass?.semester ?? f.semester,
+                      }));
+                    }}
+                  >
+                    <option value="">
+                      {!form.courseCode
+                        ? "-- Chọn môn học trước --"
+                        : registeredClassesLoading
+                          ? "-- Đang tải lớp --"
+                          : "-- Chọn lớp --"}
+                    </option>
+                    {registeredClasses.map((item) => (
+                      <option
+                        key={`${item.maLhp}|${item.maLop}`}
+                        value={`${item.maLhp}|${item.maLop}`}
+                      >
+                        {item.className} — LHP {item.maLhp} — {item.semester}
+                      </option>
+                    ))}
+                  </select>
+                  {registeredClassesError && (
+                    <p
+                      style={{
+                        fontSize: "0.72rem",
+                        color: "#ef4444",
+                        marginTop: 4,
+                      }}
+                    >
+                      {registeredClassesError}
+                    </p>
+                  )}
+                  {!registeredClassesLoading &&
+                    !registeredClassesError &&
+                    form.courseCode &&
+                    registeredClasses.length === 0 && (
+                      <p
+                        style={{
+                          fontSize: "0.72rem",
+                          color: "#64748b",
+                          marginTop: 4,
+                        }}
+                      >
+                        Chưa có lớp nào đăng ký môn học này.
+                      </p>
+                    )}
                 </div>
                 <div className="ad-form-field">
                   <label>Ngày học cụ thể *</label>
@@ -4282,14 +6917,38 @@ function SchedulePage({
                 </div>
                 <div className="ad-form-field">
                   <label>Phòng học</label>
-                  <input
+                  <select
                     className="ad-form-input"
                     value={form.room || ""}
                     onChange={(e) =>
                       setForm((f) => ({ ...f, room: e.target.value }))
                     }
-                    placeholder="B1-301"
-                  />
+                    disabled={
+                      classrooms.filter((room) => room.status === "Hoạt động")
+                        .length === 0
+                    }
+                  >
+                    <option value="">-- Chọn phòng học --</option>
+                    {classrooms
+                      .filter((room) => room.status === "Hoạt động")
+                      .map((room) => (
+                        <option key={room.code} value={room.code}>
+                          {room.code} — {room.name}
+                        </option>
+                      ))}
+                  </select>
+                  {classrooms.filter((room) => room.status === "Hoạt động")
+                    .length === 0 && (
+                    <p
+                      style={{
+                        fontSize: "0.72rem",
+                        color: "#64748b",
+                        marginTop: 4,
+                      }}
+                    >
+                      Không có phòng học đang hoạt động trong cơ sở dữ liệu.
+                    </p>
+                  )}
                 </div>
                 <div className="ad-form-field">
                   <label>Loại tiết</label>
@@ -4341,10 +7000,19 @@ function SchedulePage({
               </button>
               <button
                 className="ad-btn-primary"
-                disabled={!form.courseCode || !(form as any).date}
+                disabled={
+                  scheduleSaving ||
+                  !form.courseCode ||
+                  !form.maLhp ||
+                  !form.maLop ||
+                  !form.date ||
+                  !form.room ||
+                  !form.startTime ||
+                  !form.endTime
+                }
                 onClick={handleSave}
               >
-                Tạo lịch học
+                {scheduleSaving ? "Đang lưu..." : "Tạo lịch học"}
               </button>
             </div>
           </div>
@@ -4419,7 +7087,45 @@ function SchedulePage({
             </div>
           </div>
 
-          {viewSchedule.length === 0 ? (
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 12,
+              padding: "12px 20px",
+              borderBottom: "1px solid #f1f5f9",
+            }}
+          >
+            <button
+              className="ad-btn-outline"
+              onClick={() => setViewWeekOffset((offset) => offset - 1)}
+              type="button"
+              aria-label="Tuần trước"
+            >
+              ‹
+            </button>
+            <strong
+              style={{
+                color: "#374151",
+                fontSize: "0.82rem",
+                textAlign: "center",
+              }}
+            >
+              Tuần {formatWeekDate(viewWeekStart)} –{" "}
+              {formatWeekDate(viewWeekEnd)}
+            </strong>
+            <button
+              className="ad-btn-outline"
+              onClick={() => setViewWeekOffset((offset) => offset + 1)}
+              type="button"
+              aria-label="Tuần sau"
+            >
+              ›
+            </button>
+          </div>
+
+          {weekSchedule.length === 0 ? (
             <div
               style={{
                 textAlign: "center",
@@ -4429,13 +7135,7 @@ function SchedulePage({
             >
               <div style={{ fontSize: "2.5rem", marginBottom: 10 }}>📅</div>
               <p style={{ fontSize: "0.88rem" }}>
-                Chọn{" "}
-                {viewMode === "class"
-                  ? "lớp"
-                  : viewMode === "teacher"
-                    ? "giảng viên"
-                    : "phòng học"}{" "}
-                để xem thời khóa biểu.
+                Không có lịch học trong tuần này.
               </p>
             </div>
           ) : (
@@ -4447,7 +7147,7 @@ function SchedulePage({
                   margin: "0 0 12px",
                 }}
               >
-                {viewSchedule.length} tiết học
+                {weekSchedule.length} tiết học trong tuần
               </p>
               <div
                 style={{
@@ -4459,7 +7159,7 @@ function SchedulePage({
                 {DAY_NAMES.slice(1)
                   .concat(DAY_NAMES[0])
                   .map((day: string) => {
-                    const slots = viewSchedule.filter((s) => s.day === day);
+                    const slots = weekSchedule.filter((s) => s.day === day);
                     if (!slots.length) return null;
                     return (
                       <div
@@ -4520,6 +7220,7 @@ function SchedulePage({
                                     gap: 2,
                                   }}
                                 >
+                                  {s.shift && <span>📚 {s.shift}</span>}
                                   <span>
                                     🕐 {s.startTime}–{s.endTime}
                                   </span>
@@ -4548,7 +7249,7 @@ function SchedulePage({
       {sub === "exam" && (
         <ExamTab
           exams={exams}
-          courses={courses}
+          courseSections={courseSections}
           onAdd={onAddExam}
           onUpdate={onUpdateExam}
           onDelete={onDeleteExam}
@@ -4581,16 +7282,16 @@ const EXAM_FORMAT_PILL: Record<ExamEntry["format"], string> = {
 
 function ExamTab({
   exams,
-  courses,
+  courseSections,
   onAdd,
   onUpdate,
   onDelete,
 }: {
   exams: ExamEntry[];
-  courses: Course[];
-  onAdd: (e: ExamEntry) => void;
-  onUpdate: (e: ExamEntry) => void;
-  onDelete: (id: string) => void;
+  courseSections: CourseSection[];
+  onAdd: (e: ExamEntry) => Promise<{ success: boolean; message?: string }>;
+  onUpdate: (e: ExamEntry) => Promise<{ success: boolean; message?: string }>;
+  onDelete: (id: string) => Promise<{ success: boolean; message?: string }>;
 }) {
   const DAY_NAMES = [
     "CN",
@@ -4644,9 +7345,9 @@ function ExamTab({
     setForm(blankForm());
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (
-      !form.courseCode ||
+      !form.maLhp ||
       !form.date ||
       !form.room ||
       !form.startTime ||
@@ -4654,17 +7355,23 @@ function ExamTab({
     )
       return;
     const day = deriveDayFromDate(form.date);
+    const payload = {
+      ...form,
+      day,
+      class: form.class || `LHP ${form.maLhp}`,
+      note: form.note ?? "",
+    } as ExamEntry;
+    const result = editExam
+      ? await onUpdate({ ...editExam, ...payload })
+      : await onAdd({ ...payload, id: "" });
+    if (!result.success) {
+      showToast(result.message || "Lưu lịch thi thất bại.");
+      return;
+    }
     if (editExam) {
-      onUpdate({ ...editExam, ...form, day } as ExamEntry);
-      showToast("Đã cập nhật lịch thi thành công!");
+      showToast(result.message || "Đã cập nhật lịch thi thành công!");
     } else {
-      onAdd({
-        ...form,
-        id: "exam_" + Date.now(),
-        day,
-        note: form.note ?? "",
-      } as ExamEntry);
-      showToast("Đã thêm lịch thi thành công!");
+      showToast(result.message || "Đã thêm lịch thi thành công!");
     }
     closeForm();
   };
@@ -4686,7 +7393,7 @@ function ExamTab({
   });
 
   const canSave =
-    !!form.courseCode &&
+    !!form.maLhp &&
     !!form.date &&
     !!form.room &&
     !!form.startTime &&
@@ -4876,36 +7583,41 @@ function ExamTab({
             <div className="ad-modal-body">
               <div className="ad-form-grid">
                 <div className="ad-form-field" style={{ gridColumn: "1/-1" }}>
-                  <label>Môn học *</label>
+                  <label>Lớp học phần *</label>
                   <select
                     className="ad-form-input"
-                    value={form.courseCode || ""}
+                    value={form.maLhp ? String(form.maLhp) : ""}
                     onChange={(e) => {
-                      const c = courses.find((c) => c.code === e.target.value);
+                      const section = courseSections.find(
+                        (item) => item.id === e.target.value,
+                      );
                       setForm((f) => ({
                         ...f,
-                        courseCode: e.target.value,
-                        courseName: c?.name ?? "",
+                        maLhp: section ? Number(section.id) : undefined,
+                        courseCode: section?.courseCode ?? "",
+                        courseName: section?.courseName ?? "",
+                        class: section ? `LHP ${section.id}` : "",
+                        semester: section?.semester ?? "",
                       }));
                     }}
                   >
-                    <option value="">-- Chọn môn học --</option>
-                    {courses.map((c) => (
-                      <option key={c.code} value={c.code}>
-                        {c.code} — {c.name}
-                      </option>
-                    ))}
+                    <option value="">-- Chọn lớp học phần --</option>
+                    {courseSections
+                      .filter((section) => section.status !== "completed")
+                      .map((section) => (
+                        <option key={section.id} value={section.id}>
+                          {section.courseCode} — {section.courseName} · LHP{" "}
+                          {section.id}
+                        </option>
+                      ))}
                   </select>
                 </div>
                 <div className="ad-form-field">
-                  <label>Lớp</label>
+                  <label>Mã lớp học phần</label>
                   <input
                     className="ad-form-input"
                     value={form.class || ""}
-                    onChange={(e) =>
-                      setForm((f) => ({ ...f, class: e.target.value }))
-                    }
-                    placeholder="CNTT2022A"
+                    readOnly
                   />
                 </div>
                 <div className="ad-form-field">
@@ -4983,18 +7695,12 @@ function ExamTab({
                 </div>
                 <div className="ad-form-field">
                   <label>Học kỳ</label>
-                  <select
+                  <input
                     className="ad-form-input"
-                    value={form.semester || "HK1 2024-2025"}
-                    onChange={(e) =>
-                      setForm((f) => ({ ...f, semester: e.target.value }))
-                    }
-                  >
-                    <option>HK1 2024-2025</option>
-                    <option>HK2 2024-2025</option>
-                    <option>HK1 2025-2026</option>
-                    <option>HK2 2025-2026</option>
-                  </select>
+                    value={form.semester || ""}
+                    readOnly
+                    placeholder="Tự động theo lớp học phần"
+                  />
                 </div>
                 <div className="ad-form-field" style={{ gridColumn: "1/-1" }}>
                   <label>Ghi chú</label>
@@ -5016,7 +7722,7 @@ function ExamTab({
                     marginTop: 10,
                   }}
                 >
-                  * Vui lòng điền đầy đủ: môn học, ngày thi, giờ và phòng thi.
+                  * Vui lòng chọn lớp học phần và điền ngày thi, giờ, phòng thi.
                 </p>
               )}
             </div>
@@ -5040,9 +7746,15 @@ function ExamTab({
         <ConfirmDialog
           message={`Bạn có chắc muốn xóa lịch thi môn "${confirmDel.courseName}" không?`}
           onConfirm={() => {
-            onDelete(confirmDel.id);
-            setConfirmDel(null);
-            showToast("Đã xóa lịch thi thành công!");
+            void (async () => {
+              const result = await onDelete(confirmDel.id);
+              if (!result.success) {
+                showToast(result.message || "Xóa lịch thi thất bại.");
+                return;
+              }
+              setConfirmDel(null);
+              showToast(result.message || "Đã xóa lịch thi thành công!");
+            })();
           }}
           onCancel={() => setConfirmDel(null)}
         />
@@ -5059,19 +7771,27 @@ function AdminsPage({
   onAdd,
   onUpdate,
   onDelete,
+  onChangePassword,
 }: {
   admins: AdminAccount[];
   currentAdminId: string;
-  onAdd: (a: AdminAccount) => void;
-  onUpdate: (a: AdminAccount) => void;
-  onDelete: (id: string) => void;
+  onAdd: (a: AdminAccount) => Promise<{ success: boolean; message?: string }>;
+  onUpdate: (
+    a: AdminAccount,
+  ) => Promise<{ success: boolean; message?: string }>;
+  onDelete: (id: string) => Promise<{ success: boolean; message?: string }>;
+  onChangePassword: (
+    currentPassword: string,
+    newPassword: string,
+  ) => Promise<{ success: boolean; message?: string }>;
 }) {
   const [sub, setSub] = useState<"list" | "password">("list");
   const [showForm, setShowForm] = useState(false);
+  const [editAdmin, setEditAdmin] = useState<AdminAccount | null>(null);
   const [form, setForm] = useState({ name: "", username: "", password: "" });
+  const [showFormPassword, setShowFormPassword] = useState(false);
   const [search, setSearch] = useState("");
   const [confirmDel, setConfirmDel] = useState<AdminAccount | null>(null);
-  const [revealedIds, setRevealedIds] = useState<Set<string>>(new Set());
   const [pwForm, setPwForm] = useState({ current: "", next: "", confirm: "" });
   const [pwError, setPwError] = useState("");
   const [toast, setToast] = useState("");
@@ -5090,38 +7810,64 @@ function AdminsPage({
     setTimeout(() => setToast(""), 3500);
   };
 
-  const handleSave = () => {
-    if (!form.name.trim() || !form.username.trim() || !form.password.trim())
+  const closeAdminForm = () => {
+    setShowForm(false);
+    setEditAdmin(null);
+    setForm({ name: "", username: "", password: "" });
+    setShowFormPassword(false);
+  };
+
+  const handleSave = async () => {
+    if (
+      !form.name.trim() ||
+      !form.username.trim() ||
+      (!editAdmin && form.password.length < 6) ||
+      (form.password.length > 0 &&
+        (form.password.length < 6 || form.password.length > 255))
+    ) {
+      showToast("Vui lòng kiểm tra thông tin và mật khẩu (6–255 ký tự).");
       return;
+    }
     const now = new Date();
     const date = `${String(now.getDate()).padStart(2, "0")}/${String(now.getMonth() + 1).padStart(2, "0")}/${now.getFullYear()}`;
-    onAdd({
-      id: "adm_" + Date.now(),
+    const admin = {
+      id: editAdmin?.id ?? "",
       name: form.name.trim(),
       username: form.username.trim(),
-      password: form.password.trim(),
-      createdAt: date,
+      password: form.password,
+      createdAt: editAdmin?.createdAt ?? date,
       role: "staff",
-    });
-    showToast("Đã thêm quản trị viên mới thành công!");
-    setShowForm(false);
-    setForm({ name: "", username: "", password: "" });
+    } as AdminAccount;
+    const result = editAdmin
+      ? await onUpdate(admin)
+      : await onAdd({ ...admin, password: form.password });
+    if (!result.success) {
+      showToast(result.message || "Lưu quản trị viên thất bại.");
+      return;
+    }
+    showToast(
+      result.message ||
+        (editAdmin
+          ? "Đã cập nhật quản trị viên."
+          : "Đã thêm quản trị viên mới."),
+    );
+    closeAdminForm();
   };
 
-  const doDelete = (a: AdminAccount) => {
-    onDelete(a.id);
+  const doDelete = async (a: AdminAccount) => {
+    const result = await onDelete(a.id);
+    if (!result.success) {
+      showToast(result.message || "Xóa quản trị viên thất bại.");
+      return;
+    }
     setConfirmDel(null);
-    showToast(`Đã xóa quản trị viên ${a.name} thành công!`);
+    showToast(result.message || `Đã xóa quản trị viên ${a.name}.`);
   };
 
-  const handleChangePass = () => {
+  const handleChangePass = async () => {
     setPwError("");
     if (!pwForm.current.trim()) {
       setPwError("Vui lòng nhập mật khẩu hiện tại.");
-      return;
-    }
-    if (currentAdmin?.password !== pwForm.current) {
-      setPwError("Mật khẩu hiện tại không đúng.");
       return;
     }
     if (!pwForm.next.trim() || pwForm.next.length < 6) {
@@ -5132,19 +7878,17 @@ function AdminsPage({
       setPwError("Xác nhận mật khẩu không khớp.");
       return;
     }
-    if (currentAdmin)
-      onUpdate({ ...currentAdmin, password: pwForm.next.trim() });
+    if (!currentAdmin) {
+      setPwError("Không xác định được tài khoản quản trị viên.");
+      return;
+    }
+    const result = await onChangePassword(pwForm.current, pwForm.next.trim());
+    if (!result.success) {
+      setPwError(result.message || "Đổi mật khẩu thất bại.");
+      return;
+    }
     setPwForm({ current: "", next: "", confirm: "" });
-    showToast("Đã đổi mật khẩu thành công!");
-  };
-
-  const toggleReveal = (id: string) => {
-    setRevealedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+    showToast(result.message || "Đã đổi mật khẩu thành công!");
   };
 
   return (
@@ -5152,7 +7896,7 @@ function AdminsPage({
       <SubTabs
         tabs={[
           { id: "list", label: "Danh sách quản trị viên" },
-          { id: "password", label: "Đổi mật khẩu" },
+          ...(isMaster ? [{ id: "password", label: "Đổi mật khẩu" }] : []),
         ]}
         active={sub}
         onChange={(id) => setSub(id as "list" | "password")}
@@ -5175,7 +7919,12 @@ function AdminsPage({
                 {isMaster && (
                   <button
                     className="ad-btn-primary"
-                    onClick={() => setShowForm(true)}
+                    onClick={() => {
+                      setEditAdmin(null);
+                      setForm({ name: "", username: "", password: "" });
+                      setShowFormPassword(false);
+                      setShowForm(true);
+                    }}
                   >
                     + Thêm quản trị viên
                   </button>
@@ -5211,8 +7960,6 @@ function AdminsPage({
                     </tr>
                   )}
                   {filtered.map((a, i) => {
-                    const canSeePass = isMaster && a.role === "staff";
-                    const revealed = revealedIds.has(a.id);
                     return (
                       <tr key={a.id}>
                         <td style={{ color: "#94a3b8", fontSize: "0.78rem" }}>
@@ -5282,53 +8029,10 @@ function AdminsPage({
                               : "🛠 Admin Staff"}
                           </span>
                         </td>
-                        <td>
-                          {canSeePass ? (
-                            <div
-                              style={{
-                                display: "flex",
-                                alignItems: "center",
-                                gap: 6,
-                              }}
-                            >
-                              <span
-                                style={{
-                                  fontSize: "0.8rem",
-                                  fontFamily: "monospace",
-                                  color: "#374151",
-                                  minWidth: 80,
-                                }}
-                              >
-                                {revealed
-                                  ? a.password
-                                  : "•".repeat(Math.min(a.password.length, 8))}
-                              </span>
-                              <button
-                                onClick={() => toggleReveal(a.id)}
-                                style={{
-                                  fontSize: "0.72rem",
-                                  padding: "2px 6px",
-                                  borderRadius: 5,
-                                  border: "1px solid #e2e8f0",
-                                  background: "#f8fafc",
-                                  color: "#64748b",
-                                  cursor: "pointer",
-                                }}
-                              >
-                                {revealed ? "Ẩn" : "Hiện"}
-                              </button>
-                            </div>
-                          ) : (
-                            <span
-                              style={{
-                                fontSize: "0.8rem",
-                                color: "#cbd5e1",
-                                letterSpacing: 2,
-                              }}
-                            >
-                              {"•".repeat(8)}
-                            </span>
-                          )}
+                        <td style={{ fontSize: "0.78rem", color: "#64748b" }}>
+                          {a.role === "master" && a.id === currentAdminId
+                            ? a.password || "Không có dữ liệu"
+                            : "Không hiển thị"}
                         </td>
                         <td style={{ fontSize: "0.78rem", color: "#64748b" }}>
                           {a.createdAt}
@@ -5345,12 +8049,29 @@ function AdminsPage({
                               Mặc định
                             </span>
                           ) : isMaster ? (
-                            <button
-                              className="ad-act-btn del"
-                              onClick={() => setConfirmDel(a)}
-                            >
-                              Xóa
-                            </button>
+                            <div style={{ display: "flex", gap: 5 }}>
+                              <button
+                                className="ad-act-btn edit"
+                                onClick={() => {
+                                  setEditAdmin(a);
+                                  setForm({
+                                    name: a.name,
+                                    username: a.username,
+                                    password: "",
+                                  });
+                                  setShowFormPassword(false);
+                                  setShowForm(true);
+                                }}
+                              >
+                                Sửa
+                              </button>
+                              <button
+                                className="ad-act-btn del"
+                                onClick={() => setConfirmDel(a)}
+                              >
+                                Xóa
+                              </button>
+                            </div>
                           ) : null}
                         </td>
                       </tr>
@@ -5440,14 +8161,11 @@ function AdminsPage({
       )}
 
       {showForm && (
-        <div className="ad-modal-bg" onClick={() => setShowForm(false)}>
+        <div className="ad-modal-bg" onClick={closeAdminForm}>
           <div className="ad-modal" onClick={(e) => e.stopPropagation()}>
             <div className="ad-modal-header">
-              <h3>Thêm Admin Staff</h3>
-              <button
-                className="ad-modal-close"
-                onClick={() => setShowForm(false)}
-              >
+              <h3>{editAdmin ? "Sửa Admin Staff" : "Thêm Admin Staff"}</h3>
+              <button className="ad-modal-close" onClick={closeAdminForm}>
                 ✕
               </button>
             </div>
@@ -5459,7 +8177,14 @@ function AdminsPage({
                   marginBottom: 14,
                 }}
               >
-                Quản trị viên mới sẽ có vai trò <strong>Admin Staff</strong>.
+                {editAdmin ? (
+                  "Cập nhật thông tin tài khoản Admin Staff."
+                ) : (
+                  <>
+                    Quản trị viên mới sẽ có vai trò <strong>Admin Staff</strong>
+                    .
+                  </>
+                )}
               </p>
               <div className="ad-form-grid">
                 <div className="ad-form-field" style={{ gridColumn: "1/-1" }}>
@@ -5485,34 +8210,52 @@ function AdminsPage({
                   />
                 </div>
                 <div className="ad-form-field">
-                  <label>Mật khẩu</label>
-                  <input
-                    className="ad-form-input"
-                    type="password"
-                    value={form.password}
-                    onChange={(e) =>
-                      setForm((f) => ({ ...f, password: e.target.value }))
-                    }
-                    placeholder="••••••••"
-                  />
+                  <label>
+                    {editAdmin
+                      ? "Mật khẩu mới (để trống nếu không đổi)"
+                      : "Mật khẩu (tối thiểu 6 ký tự)"}
+                  </label>
+                  <div style={{ display: "flex", gap: 8 }}>
+                    <input
+                      className="ad-form-input"
+                      type={showFormPassword ? "text" : "password"}
+                      value={form.password}
+                      onChange={(e) =>
+                        setForm((f) => ({ ...f, password: e.target.value }))
+                      }
+                      autoComplete="new-password"
+                      placeholder={
+                        editAdmin ? "Nhập để đổi mật khẩu" : "Nhập mật khẩu"
+                      }
+                    />
+                    <button
+                      className="ad-btn-outline"
+                      type="button"
+                      onClick={() => setShowFormPassword((visible) => !visible)}
+                      aria-label={
+                        showFormPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"
+                      }
+                    >
+                      {showFormPassword ? "Ẩn" : "Hiện"}
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
             <div className="ad-modal-footer">
-              <button
-                className="ad-btn-outline"
-                onClick={() => setShowForm(false)}
-              >
+              <button className="ad-btn-outline" onClick={closeAdminForm}>
                 Hủy
               </button>
-              <button className="ad-btn-primary" onClick={handleSave}>
-                Thêm quản trị viên
+              <button
+                className="ad-btn-primary"
+                onClick={() => void handleSave()}
+              >
+                {editAdmin ? "Lưu thay đổi" : "Thêm quản trị viên"}
               </button>
             </div>
           </div>
         </div>
       )}
-
       {confirmDel && (
         <ConfirmDialog
           message={`Bạn có chắc muốn xóa quản trị viên "${confirmDel.name}"?`}
@@ -5521,6 +8264,196 @@ function AdminsPage({
         />
       )}
       {toast && <Toast message={toast} onClose={() => setToast("")} />}
+    </div>
+  );
+}
+
+function AdminProfilePage({
+  admin,
+  onChangePassword,
+}: {
+  admin: AdminAccount;
+  onChangePassword: (
+    currentPassword: string,
+    newPassword: string,
+  ) => Promise<{ success: boolean; message?: string }>;
+}) {
+  const [showPasswordModal, setShowPasswordModal] = useState(false);
+  const [pwForm, setPwForm] = useState({ current: "", next: "", confirm: "" });
+  const [pwError, setPwError] = useState("");
+  const [message, setMessage] = useState("");
+
+  const closePasswordModal = () => {
+    setShowPasswordModal(false);
+    setPwForm({ current: "", next: "", confirm: "" });
+    setPwError("");
+  };
+
+  const handleChangePassword = async () => {
+    setPwError("");
+    setMessage("");
+    if (!pwForm.current) {
+      setPwError("Vui lòng nhập mật khẩu hiện tại.");
+      return;
+    }
+    if (pwForm.next.length < 6 || pwForm.next.length > 255) {
+      setPwError("Mật khẩu mới phải có từ 6 đến 255 ký tự.");
+      return;
+    }
+    if (pwForm.next !== pwForm.confirm) {
+      setPwError("Xác nhận mật khẩu không khớp.");
+      return;
+    }
+
+    const result = await onChangePassword(pwForm.current, pwForm.next);
+    if (!result.success) {
+      setPwError(result.message || "Đổi mật khẩu thất bại.");
+      return;
+    }
+    setPwForm({ current: "", next: "", confirm: "" });
+    setShowPasswordModal(false);
+    setMessage(result.message || "Đổi mật khẩu thành công.");
+  };
+
+  return (
+    <div className="db-page">
+      <div className="db-two-col">
+        <div className="db-card">
+          <div className="db-card-header">
+            <h3 className="db-card-title">Thông tin cá nhân</h3>
+          </div>
+          <div className="db-profile-avatar-wrap">
+            <div className="db-profile-avatar">
+              {admin.name.split(" ").slice(-1)[0]?.charAt(0) ?? "A"}
+            </div>
+            <div>
+              <p className="db-profile-name">{admin.name}</p>
+              <p className="db-profile-id">
+                Quản trị viên ·{" "}
+                {admin.role === "master" ? "System Master" : "Admin Staff"}
+              </p>
+            </div>
+          </div>
+          <div className="db-profile-fields">
+            {[
+              ["Họ và tên", admin.name],
+              ["Tên tài khoản", admin.username],
+              ["Vai trò", "Admin Staff"],
+              ["Ngày tạo", admin.createdAt || "Chưa có thông tin"],
+            ].map(([label, value]) => (
+              <div key={label} className="db-profile-row">
+                <span className="db-profile-label">{label}</span>
+                <span className="db-profile-value">{value}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="db-card">
+          <div className="db-card-header">
+            <h3 className="db-card-title">Bảo mật tài khoản</h3>
+          </div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            <button
+              className="db-btn-outline"
+              onClick={() => {
+                setPwForm({ current: "", next: "", confirm: "" });
+                setPwError("");
+                setMessage("");
+                setShowPasswordModal(true);
+              }}
+            >
+              🔒 Đổi mật khẩu
+            </button>
+            {message && (
+              <p
+                style={{
+                  margin: 0,
+                  fontSize: "0.78rem",
+                  color: "#059669",
+                  fontWeight: 600,
+                }}
+              >
+                {message}
+              </p>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {showPasswordModal && (
+        <div className="ad-modal-bg" onClick={closePasswordModal}>
+          <div
+            className="ad-modal ad-modal-sm"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="ad-modal-header">
+              <h3>Đổi mật khẩu</h3>
+              <button className="ad-modal-close" onClick={closePasswordModal}>
+                ✕
+              </button>
+            </div>
+            <div className="ad-modal-body">
+              <div
+                className="ad-form-grid"
+                style={{ gridTemplateColumns: "1fr" }}
+              >
+                {(
+                  [
+                    ["current", "Mật khẩu hiện tại"],
+                    ["next", "Mật khẩu mới"],
+                    ["confirm", "Xác nhận mật khẩu mới"],
+                  ] as const
+                ).map(([key, label]) => (
+                  <div key={key} className="ad-form-field">
+                    <label>
+                      {label} <span style={{ color: "#ef4444" }}>*</span>
+                    </label>
+                    <input
+                      type="password"
+                      className="ad-form-input"
+                      autoComplete={
+                        key === "current" ? "current-password" : "new-password"
+                      }
+                      value={pwForm[key]}
+                      onChange={(e) => {
+                        setPwError("");
+                        setPwForm((form) => ({
+                          ...form,
+                          [key]: e.target.value,
+                        }));
+                      }}
+                    />
+                  </div>
+                ))}
+                {pwError && (
+                  <p
+                    style={{
+                      margin: 0,
+                      fontSize: "0.78rem",
+                      color: "#ef4444",
+                      fontWeight: 600,
+                    }}
+                  >
+                    {pwError}
+                  </p>
+                )}
+              </div>
+            </div>
+            <div className="ad-modal-footer">
+              <button className="ad-btn-outline" onClick={closePasswordModal}>
+                Hủy
+              </button>
+              <button
+                className="ad-btn-primary"
+                onClick={() => void handleChangePassword()}
+              >
+                Xác nhận
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -5548,18 +8481,24 @@ function AcademiaPage({
   onAddFaculty: (f: Faculty) => void;
   onUpdateFaculty: (f: Faculty) => void;
   onDeleteFaculty: (id: string) => void;
-  onAddMajor: (m: Major) => void;
-  onUpdateMajor: (m: Major) => void;
-  onDeleteMajor: (id: string) => void;
+  onAddMajor: (
+    m: Major,
+  ) => void | Promise<{ success: boolean; message?: string }>;
+  onUpdateMajor: (
+    m: Major,
+  ) => void | Promise<{ success: boolean; message?: string }>;
+  onDeleteMajor: (
+    id: string,
+  ) => void | Promise<{ success: boolean; message?: string }>;
   onAddClassGroup: (
     c: ClassGroup,
-  ) => Promise<{ success: boolean; message?: string }>;
+  ) => void | Promise<{ success: boolean; message?: string }>;
   onDeleteClassGroup: (
     id: string,
-  ) => Promise<{ success: boolean; message?: string }>;
+  ) => void | Promise<{ success: boolean; message?: string }>;
   onUpdateClassGroup: (
     c: ClassGroup,
-  ) => Promise<{ success: boolean; message?: string }>;
+  ) => void | Promise<{ success: boolean; message?: string }>;
 }) {
   const [sub, setSub] = useState<"faculties" | "majors" | "classes">(
     "faculties",
@@ -5576,6 +8515,17 @@ function AcademiaPage({
   const [fForm, setFForm] = useState<Partial<Faculty>>({});
   const [editFaculty, setEditFaculty] = useState<Faculty | null>(null);
   const [confirmDelFac, setConfirmDelFac] = useState<Faculty | null>(null);
+  const [facultyDetail, setFacultyDetail] = useState<Faculty | null>(null);
+  const [facultyContextMenu, setFacultyContextMenu] = useState<{
+    x: number;
+    y: number;
+    faculty: Faculty;
+  } | null>(null);
+  const facultyContextMenuRef = useRef<HTMLDivElement>(null);
+  const [facultyContextMenuPos, setFacultyContextMenuPos] = useState<{
+    x: number;
+    y: number;
+  } | null>(null);
   const [roleModal, setRoleModal] = useState<Faculty | null>(null);
   const [roleForm, setRoleForm] = useState<{
     dean: string;
@@ -5583,9 +8533,40 @@ function AcademiaPage({
     viceDean2: string;
   }>({ dean: "", viceDean1: "", viceDean2: "" });
 
+  useLayoutEffect(() => {
+    if (!facultyContextMenu) {
+      setFacultyContextMenuPos(null);
+      return;
+    }
+    if (!facultyContextMenuRef.current) return;
+    const rect = facultyContextMenuRef.current.getBoundingClientRect();
+    const margin = 8;
+    let x = facultyContextMenu.x;
+    let y = facultyContextMenu.y;
+    if (y + rect.height > window.innerHeight - margin) {
+      y = Math.max(margin, window.innerHeight - rect.height - margin);
+    }
+    if (x + rect.width > window.innerWidth - margin) {
+      x = Math.max(margin, window.innerWidth - rect.width - margin);
+    }
+    setFacultyContextMenuPos({ x, y });
+  }, [facultyContextMenu]);
+
+  const formatFacultyDateForInput = (value?: string) => {
+    if (!value) return "";
+    if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+    const match = value.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+    return match ? `${match[3]}-${match[2]}-${match[1]}` : "";
+  };
+
   const openFacEdit = (f: Faculty) => {
     setEditFaculty(f);
-    setFForm({ name: f.name, code: f.code, description: f.description });
+    setFForm({
+      name: f.name,
+      code: f.code,
+      description: f.description,
+      createdAt: formatFacultyDateForInput(f.createdAt),
+    });
     setShowFacForm(true);
   };
   const closeFacForm = () => {
@@ -5602,9 +8583,9 @@ function AcademiaPage({
     } else {
       onAddFaculty({
         id: "F" + Date.now(),
-        createdAt: new Date().toLocaleDateString("vi-VN"),
         roles: [],
         ...fForm,
+        createdAt: fForm.createdAt || new Date().toISOString().slice(0, 10),
       } as Faculty);
       showToast("Đã thêm khoa mới thành công!");
     }
@@ -5613,8 +8594,15 @@ function AcademiaPage({
 
   const openRoleModal = (f: Faculty) => {
     const roles = f.roles ?? [];
-    const dean = roles.find((r) => r.position === "dean");
-    const vices = roles.filter((r) => r.position === "vice_dean");
+    const facultyTeacherIds = new Set(
+      teachersInFaculty(f).map((teacher) => teacher.id),
+    );
+    const dean = roles.find(
+      (r) => r.position === "dean" && facultyTeacherIds.has(r.teacherId),
+    );
+    const vices = roles.filter(
+      (r) => r.position === "vice_dean" && facultyTeacherIds.has(r.teacherId),
+    );
     setRoleForm({
       dean: dean?.teacherId ?? "",
       viceDean1: vices[0]?.teacherId ?? "",
@@ -5625,6 +8613,19 @@ function AcademiaPage({
 
   const saveRoles = () => {
     if (!roleModal) return;
+    const facultyTeacherIds = new Set(
+      teachersInFaculty(roleModal).map((teacher) => teacher.id),
+    );
+    const selectedTeacherIds = [
+      roleForm.dean,
+      roleForm.viceDean1,
+      roleForm.viceDean2,
+    ].filter(Boolean);
+    if (selectedTeacherIds.some((id) => !facultyTeacherIds.has(id))) {
+      showToast("Chỉ có thể phân công giảng viên thuộc khoa này.");
+      return;
+    }
+
     const roles: FacultyRole[] = [];
     const addRole = (id: string, pos: FacultyRole["position"]) => {
       const t = teachers.find((t) => t.id === id);
@@ -5655,6 +8656,36 @@ function AcademiaPage({
   const [editMajor, setEditMajor] = useState<Major | null>(null);
   const [confirmDelMajor, setConfirmDelMajor] = useState<Major | null>(null);
   const [majorFacFilter, setMajorFacFilter] = useState("all");
+  const [majorContextMenu, setMajorContextMenu] = useState<{
+    x: number;
+    y: number;
+    major: Major;
+  } | null>(null);
+  const majorContextMenuRef = useRef<HTMLDivElement>(null);
+  const [majorContextMenuPos, setMajorContextMenuPos] = useState<{
+    x: number;
+    y: number;
+  } | null>(null);
+  const [majorDetail, setMajorDetail] = useState<Major | null>(null);
+
+  useLayoutEffect(() => {
+    if (!majorContextMenu) {
+      setMajorContextMenuPos(null);
+      return;
+    }
+    if (!majorContextMenuRef.current) return;
+    const rect = majorContextMenuRef.current.getBoundingClientRect();
+    const margin = 8;
+    let x = majorContextMenu.x;
+    let y = majorContextMenu.y;
+    if (y + rect.height > window.innerHeight - margin) {
+      y = Math.max(margin, window.innerHeight - rect.height - margin);
+    }
+    if (x + rect.width > window.innerWidth - margin) {
+      x = Math.max(margin, window.innerWidth - rect.width - margin);
+    }
+    setMajorContextMenuPos({ x, y });
+  }, [majorContextMenu]);
 
   const resetMajorFilters = () => {
     setMajorSearch("");
@@ -5669,6 +8700,7 @@ function AcademiaPage({
       facultyId: m.facultyId,
       credits: m.credits,
       duration: m.duration,
+      note: m.note ?? "",
     });
     setShowMajorForm(true);
   };
@@ -5678,16 +8710,32 @@ function AcademiaPage({
     setMForm({ credits: 140, duration: 4 });
   };
 
-  const saveMajor = () => {
+  const saveMajor = async () => {
     if (!mForm.name || !mForm.code || !mForm.facultyId) return;
-    if (editMajor) {
-      onUpdateMajor({ ...editMajor, ...mForm } as Major);
-      showToast("Đã cập nhật ngành thành công!");
-    } else {
-      onAddMajor({ id: "M" + Date.now(), ...mForm } as Major);
-      showToast("Đã thêm ngành mới thành công!");
+    const payload = {
+      ...(editMajor ?? { id: "M" + Date.now() }),
+      ...mForm,
+      name: mForm.name.trim(),
+      code: mForm.code.trim().toUpperCase(),
+      note: mForm.note?.trim() ?? "",
+    } as Major;
+    try {
+      const result = editMajor
+        ? await onUpdateMajor(payload)
+        : await onAddMajor(payload);
+      if (result?.success === false) {
+        showToast(result.message || "Lưu ngành thất bại.");
+        return;
+      }
+      showToast(
+        editMajor
+          ? "Đã cập nhật ngành thành công!"
+          : "Đã thêm ngành mới thành công!",
+      );
+      closeMajorForm();
+    } catch (error: any) {
+      showToast(error?.message || "Không thể lưu ngành.");
     }
-    closeMajorForm();
   };
 
   const filteredMajors = majors.filter((m) => {
@@ -5700,6 +8748,10 @@ function AcademiaPage({
       (majorFacFilter === "all" || m.facultyId === majorFacFilter)
     );
   });
+  const classesInMajor = (major: Major) =>
+    classGroups.filter(
+      (group) => group.majorId === major.id || group.majorId === major.code,
+    );
 
   // ── Class state ──
   const [classSearch, setClassSearch] = useState("");
@@ -5709,10 +8761,47 @@ function AcademiaPage({
   const [confirmDelClass, setConfirmDelClass] = useState<ClassGroup | null>(
     null,
   );
+  const [classContextMenu, setClassContextMenu] = useState<{
+    x: number;
+    y: number;
+    classGroup: ClassGroup;
+  } | null>(null);
+  const classContextMenuRef = useRef<HTMLDivElement>(null);
+  const [classContextMenuPos, setClassContextMenuPos] = useState<{
+    x: number;
+    y: number;
+  } | null>(null);
+  const [classDetail, setClassDetail] = useState<ClassGroup | null>(null);
   const [classFacFilter, setClassFacFilter] = useState("all");
+
+  useLayoutEffect(() => {
+    if (!classContextMenu) {
+      setClassContextMenuPos(null);
+      return;
+    }
+    if (!classContextMenuRef.current) return;
+    const rect = classContextMenuRef.current.getBoundingClientRect();
+    const margin = 8;
+    let x = classContextMenu.x;
+    let y = classContextMenu.y;
+    if (y + rect.height > window.innerHeight - margin) {
+      y = Math.max(margin, window.innerHeight - rect.height - margin);
+    }
+    if (x + rect.width > window.innerWidth - margin) {
+      x = Math.max(margin, window.innerWidth - rect.width - margin);
+    }
+    setClassContextMenuPos({ x, y });
+  }, [classContextMenu]);
+
   const resetClassFilters = () => {
     setClassSearch("");
     setClassFacFilter("all");
+  };
+
+  const openNewClassForm = () => {
+    setEditClass(null);
+    setCForm({});
+    setShowClassForm(true);
   };
 
   const openEditClass = (c: ClassGroup) => {
@@ -5756,7 +8845,7 @@ function AcademiaPage({
       } as ClassGroup);
 
       if (result?.success === false) {
-        showToast(result.message || "Cập nhật lớp thất bại!");
+        showToast(result?.message || "Cập nhật lớp thất bại!");
         return;
       }
 
@@ -5773,7 +8862,7 @@ function AcademiaPage({
       } as ClassGroup);
 
       if (result?.success === false) {
-        showToast(result.message || "Thêm lớp thất bại!");
+        showToast(result?.message || "Thêm lớp thất bại!");
         return;
       }
 
@@ -5816,8 +8905,36 @@ function AcademiaPage({
 
   const majorsInFaculty = (facId: string) =>
     majors.filter((m) => majorBelongsToFaculty(m, facId));
-  const classesInFaculty = (facId: string) =>
-    classGroups.filter((c) => c.facultyId === facId);
+  const classesInFaculty = (facId: string) => {
+    const faculty = faculties.find((f) => f.id === facId || f.code === facId);
+    return classGroups.filter(
+      (c) =>
+        c.facultyId === facId ||
+        c.facultyId === faculty?.id ||
+        c.facultyId === faculty?.code,
+    );
+  };
+  const teachersInFaculty = (faculty: Faculty) => {
+    const normalize = (value: string) =>
+      value
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[đĐ]/g, "d")
+        .replace(/[^a-z0-9]/gi, "")
+        .toLowerCase();
+    const teacherAliases = [faculty.name, faculty.code, faculty.id].map(
+      normalize,
+    );
+    return teachers.filter((teacher) => {
+      const label = normalize(teacher.faculty || "");
+      return (
+        label.length > 0 &&
+        teacherAliases.some(
+          (alias) => label.includes(alias) || alias.includes(label),
+        )
+      );
+    });
+  };
 
   return (
     <div className="ad-page">
@@ -5846,7 +8963,12 @@ function AcademiaPage({
               />
               <button
                 className="ad-btn-primary"
-                onClick={() => setShowFacForm(true)}
+                onClick={() => {
+                  setFForm({
+                    createdAt: new Date().toISOString().slice(0, 10),
+                  });
+                  setShowFacForm(true);
+                }}
               >
                 + Thêm khoa
               </button>
@@ -5873,11 +8995,21 @@ function AcademiaPage({
                 return (
                   <div
                     key={f.id}
+                    onContextMenu={(event) => {
+                      event.preventDefault();
+                      setFacultyContextMenu({
+                        x: event.clientX,
+                        y: event.clientY,
+                        faculty: f,
+                      });
+                    }}
+                    title="Nhấp chuột phải để mở menu khoa"
                     style={{
                       background: "#f8f9ff",
                       borderRadius: 12,
                       padding: "16px 20px",
                       border: "1px solid #e8eaff",
+                      cursor: "context-menu",
                     }}
                   >
                     <div
@@ -6026,6 +9158,132 @@ function AcademiaPage({
         </div>
       )}
 
+      {facultyContextMenu && (
+        <div
+          style={{ position: "fixed", inset: 0, zIndex: 200 }}
+          onClick={() => setFacultyContextMenu(null)}
+          onContextMenu={(event) => {
+            event.preventDefault();
+            setFacultyContextMenu(null);
+          }}
+        >
+          <div
+            ref={facultyContextMenuRef}
+            style={{
+              position: "fixed",
+              left: facultyContextMenuPos
+                ? facultyContextMenuPos.x
+                : facultyContextMenu.x,
+              top: facultyContextMenuPos ? facultyContextMenuPos.y : -9999,
+              minWidth: 210,
+              background: "#fff",
+              borderRadius: 10,
+              boxShadow: "0 8px 32px rgba(0,0,0,0.18)",
+              border: "1px solid #e2e6f3",
+              overflow: "hidden",
+            }}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div
+              style={{
+                padding: "10px 14px 8px",
+                color: "#94a3b8",
+                fontSize: "0.76rem",
+                fontWeight: 700,
+                borderBottom: "1px solid #f1f5f9",
+              }}
+            >
+              {facultyContextMenu.faculty.name}
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setFacultyDetail(facultyContextMenu.faculty);
+                setFacultyContextMenu(null);
+              }}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 10,
+                width: "100%",
+                padding: "11px 16px",
+                background: "none",
+                border: "none",
+                cursor: "pointer",
+                fontSize: "0.86rem",
+                color: "#374151",
+                textAlign: "left",
+              }}
+              onMouseEnter={(event) =>
+                (event.currentTarget.style.background = "#f8fafc")
+              }
+              onMouseLeave={(event) =>
+                (event.currentTarget.style.background = "none")
+              }
+            >
+              <span>🏛️</span> Xem chi tiết
+            </button>
+            <div style={{ height: 1, background: "#f1f5f9" }} />
+            <button
+              type="button"
+              onClick={() => {
+                openFacEdit(facultyContextMenu.faculty);
+                setFacultyContextMenu(null);
+              }}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 10,
+                width: "100%",
+                padding: "11px 16px",
+                background: "none",
+                border: "none",
+                cursor: "pointer",
+                fontSize: "0.86rem",
+                color: "#374151",
+                textAlign: "left",
+              }}
+              onMouseEnter={(event) =>
+                (event.currentTarget.style.background = "#f8fafc")
+              }
+              onMouseLeave={(event) =>
+                (event.currentTarget.style.background = "none")
+              }
+            >
+              <span>✏️</span> Chỉnh sửa
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setConfirmDelFac(facultyContextMenu.faculty);
+                setFacultyContextMenu(null);
+              }}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 10,
+                width: "100%",
+                padding: "11px 16px",
+                background: "none",
+                border: "none",
+                cursor: "pointer",
+                fontSize: "0.86rem",
+                color: "#ef4444",
+                textAlign: "left",
+              }}
+              onMouseEnter={(event) =>
+                (event.currentTarget.style.background = "#fff5f5")
+              }
+              onMouseLeave={(event) =>
+                (event.currentTarget.style.background = "none")
+              }
+            >
+              <span>🗑</span> Xóa khoa
+            </button>
+          </div>
+        </div>
+      )}
+
       {sub === "majors" && (
         <div className="ad-card">
           <div className="ad-card-header">
@@ -6107,11 +9365,19 @@ function AcademiaPage({
                 )}
                 {filteredMajors.map((m) => {
                   const fac = faculties.find((f) => f.id === m.facultyId);
-                  const clsCount = classGroups.filter(
-                    (c) => c.majorId === m.id,
-                  ).length;
+                  const clsCount = classesInMajor(m).length;
                   return (
-                    <tr key={m.id}>
+                    <tr
+                      key={m.id}
+                      onContextMenu={(event) => {
+                        event.preventDefault();
+                        setMajorContextMenu({
+                          x: event.clientX,
+                          y: event.clientY,
+                          major: m,
+                        });
+                      }}
+                    >
                       <td>
                         <span className="ad-code">{m.code}</span>
                       </td>
@@ -6184,10 +9450,7 @@ function AcademiaPage({
                   </option>
                 ))}
               </select>
-              <button
-                className="ad-btn-primary"
-                onClick={() => setShowClassForm(true)}
-              >
+              <button className="ad-btn-primary" onClick={openNewClassForm}>
                 + Thêm lớp
               </button>
             </div>
@@ -6243,7 +9506,17 @@ function AcademiaPage({
                     ).trim() ||
                     String(c.majorId ?? "").trim();
                   return (
-                    <tr key={c.id}>
+                    <tr
+                      key={c.id}
+                      onContextMenu={(event) => {
+                        event.preventDefault();
+                        setClassContextMenu({
+                          x: event.clientX,
+                          y: event.clientY,
+                          classGroup: c,
+                        });
+                      }}
+                    >
                       <td
                         style={{
                           fontWeight: 700,
@@ -6343,6 +9616,17 @@ function AcademiaPage({
                     placeholder="CNTT"
                   />
                 </div>
+                <div className="ad-form-field">
+                  <label>Ngày thành lập</label>
+                  <input
+                    className="ad-form-input"
+                    type="date"
+                    value={fForm.createdAt || ""}
+                    onChange={(e) =>
+                      setFForm((f) => ({ ...f, createdAt: e.target.value }))
+                    }
+                  />
+                </div>
                 <div className="ad-form-field" style={{ gridColumn: "1/-1" }}>
                   <label>Mô tả</label>
                   <input
@@ -6407,7 +9691,7 @@ function AcademiaPage({
                     }
                   >
                     <option value="">-- Chưa phân công --</option>
-                    {teachers.map((t) => (
+                    {teachersInFaculty(roleModal).map((t) => (
                       <option key={t.id} value={t.id}>
                         {t.name} — {t.title || t.faculty}
                       </option>
@@ -6424,7 +9708,7 @@ function AcademiaPage({
                     }
                   >
                     <option value="">-- Chưa phân công --</option>
-                    {teachers.map((t) => (
+                    {teachersInFaculty(roleModal).map((t) => (
                       <option key={t.id} value={t.id}>
                         {t.name} — {t.title || t.faculty}
                       </option>
@@ -6441,7 +9725,7 @@ function AcademiaPage({
                     }
                   >
                     <option value="">-- Chưa phân công --</option>
-                    {teachers.map((t) => (
+                    {teachersInFaculty(roleModal).map((t) => (
                       <option key={t.id} value={t.id}>
                         {t.name} — {t.title || t.faculty}
                       </option>
@@ -6539,27 +9823,32 @@ function AcademiaPage({
                   <label>Thời gian đào tạo (năm)</label>
                   <input
                     className="ad-form-input"
-                    list="duration-list"
-                    value={mForm.duration ?? ""}
+                    type="number"
+                    min={1}
+                    max={10}
+                    step={1}
+                    value={mForm.duration ?? 4}
                     onChange={(e) =>
                       setMForm((m) => ({
                         ...m,
-                        duration:
-                          Number(e.target.value) ||
-                          (e.target.value as unknown as number),
+                        duration: Number(e.target.value),
                       }))
                     }
-                    placeholder="4, 4.5, 5..."
                   />
-                  <datalist id="duration-list">
-                    <option value="3" />
-                    <option value="3.5" />
-                    <option value="4" />
-                    <option value="4.5" />
-                    <option value="5" />
-                    <option value="5.5" />
-                    <option value="6" />
-                  </datalist>
+                </div>
+                <div className="ad-form-field" style={{ gridColumn: "1/-1" }}>
+                  <label>Ghi chú</label>
+                  <textarea
+                    className="ad-form-input"
+                    value={mForm.note || ""}
+                    onChange={(e) =>
+                      setMForm((m) => ({ ...m, note: e.target.value }))
+                    }
+                    placeholder="Nhập ghi chú cho ngành..."
+                    maxLength={500}
+                    rows={3}
+                    style={{ resize: "vertical" }}
+                  />
                 </div>
               </div>
             </div>
@@ -6756,6 +10045,781 @@ function AcademiaPage({
         </div>
       )}
 
+      {facultyDetail && (
+        <div className="ad-modal-bg" onClick={() => setFacultyDetail(null)}>
+          <div
+            className="ad-modal"
+            style={{ maxWidth: 560 }}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="ad-modal-header">
+              <h3>Chi tiết khoa</h3>
+              <button
+                className="ad-modal-close"
+                onClick={() => setFacultyDetail(null)}
+                aria-label="Đóng chi tiết khoa"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="ad-modal-body">
+              <div
+                style={{
+                  display: "flex",
+                  gap: 14,
+                  alignItems: "center",
+                  marginBottom: 18,
+                }}
+              >
+                <div
+                  style={{
+                    width: 52,
+                    height: 52,
+                    flexShrink: 0,
+                    borderRadius: 13,
+                    background: "#4f46e520",
+                    color: "#4f46e5",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    fontWeight: 700,
+                    fontSize: "1.1rem",
+                  }}
+                >
+                  {facultyDetail.code.slice(0, 2)}
+                </div>
+                <div>
+                  <p
+                    style={{
+                      fontWeight: 700,
+                      fontSize: "1rem",
+                      color: "#0f172a",
+                      margin: 0,
+                    }}
+                  >
+                    {facultyDetail.name}
+                  </p>
+                  <p
+                    style={{ color: "#64748b", fontSize: "0.82rem", margin: 0 }}
+                  >
+                    Mã khoa: {facultyDetail.code}
+                  </p>
+                </div>
+              </div>
+              <div style={{ marginBottom: 16, fontSize: "0.85rem" }}>
+                <span
+                  style={{
+                    color: "#94a3b8",
+                    display: "block",
+                    fontSize: "0.75rem",
+                    marginBottom: 3,
+                  }}
+                >
+                  Ghi chú
+                </span>
+                <span style={{ color: "#374151", lineHeight: 1.5 }}>
+                  {facultyDetail.description || "Chưa có ghi chú."}
+                </span>
+              </div>
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
+                  gap: 8,
+                  marginBottom: 16,
+                }}
+              >
+                {[
+                  {
+                    label: "Sinh viên",
+                    value: classesInFaculty(facultyDetail.id).reduce(
+                      (total, group) =>
+                        total + (Number(group.studentCount) || 0),
+                      0,
+                    ),
+                  },
+                  {
+                    label: "Ngành",
+                    value: majorsInFaculty(facultyDetail.id).length,
+                  },
+                  {
+                    label: "Lớp",
+                    value: classesInFaculty(facultyDetail.id).length,
+                  },
+                  {
+                    label: "Giảng viên",
+                    value: teachersInFaculty(facultyDetail).length,
+                  },
+                ].map((item) => (
+                  <div
+                    key={item.label}
+                    style={{
+                      aspectRatio: "1 / 1",
+                      minWidth: 0,
+                      padding: 6,
+                      borderRadius: 10,
+                      background: "#f8f9ff",
+                      border: "1px solid #e8eaff",
+                      display: "flex",
+                      flexDirection: "column",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      textAlign: "center",
+                    }}
+                  >
+                    <span
+                      style={{
+                        color: "#64748b",
+                        fontSize: "0.7rem",
+                        lineHeight: 1.2,
+                        overflowWrap: "anywhere",
+                      }}
+                    >
+                      {item.label}
+                    </span>
+                    <strong
+                      style={{
+                        color: "#0f172a",
+                        fontSize: "1.15rem",
+                        lineHeight: 1.2,
+                        marginTop: 5,
+                      }}
+                    >
+                      {item.value}
+                    </strong>
+                  </div>
+                ))}
+              </div>
+
+              <div style={{ marginBottom: 4, fontSize: "0.85rem" }}>
+                <span
+                  style={{
+                    color: "#94a3b8",
+                    display: "block",
+                    fontSize: "0.75rem",
+                    marginBottom: 2,
+                  }}
+                >
+                  Ngày thành lập
+                </span>
+                <span style={{ fontWeight: 600, color: "#374151" }}>
+                  {facultyDetail.createdAt || "Chưa cập nhật"}
+                </span>
+              </div>
+
+              <details
+                style={{ marginTop: 18, borderTop: "1px solid #f1f5f9" }}
+              >
+                <summary
+                  style={{
+                    padding: "12px 0",
+                    cursor: "pointer",
+                    color: "#0f172a",
+                    fontSize: "0.88rem",
+                    fontWeight: 700,
+                  }}
+                >
+                  Ngành ({majorsInFaculty(facultyDetail.id).length})
+                </summary>
+                {majorsInFaculty(facultyDetail.id).length ? (
+                  <ul
+                    style={{
+                      margin: "0 0 12px",
+                      paddingLeft: 22,
+                      color: "#475569",
+                      fontSize: "0.85rem",
+                      lineHeight: 1.8,
+                    }}
+                  >
+                    {majorsInFaculty(facultyDetail.id).map((major) => (
+                      <li key={major.id}>
+                        {major.name}{" "}
+                        <span style={{ color: "#94a3b8" }}>({major.code})</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p
+                    style={{
+                      margin: "0 0 12px",
+                      color: "#94a3b8",
+                      fontSize: "0.85rem",
+                    }}
+                  >
+                    Chưa có ngành.
+                  </p>
+                )}
+              </details>
+
+              <details style={{ borderTop: "1px solid #f1f5f9" }}>
+                <summary
+                  style={{
+                    padding: "12px 0",
+                    cursor: "pointer",
+                    color: "#0f172a",
+                    fontSize: "0.88rem",
+                    fontWeight: 700,
+                  }}
+                >
+                  Giảng viên ({teachersInFaculty(facultyDetail).length})
+                </summary>
+                {teachersInFaculty(facultyDetail).length ? (
+                  <ul
+                    style={{
+                      margin: "0 0 12px",
+                      paddingLeft: 22,
+                      color: "#475569",
+                      fontSize: "0.85rem",
+                      lineHeight: 1.8,
+                    }}
+                  >
+                    {teachersInFaculty(facultyDetail).map((teacher) => (
+                      <li key={teacher.id}>
+                        {teacher.name}{" "}
+                        <span style={{ color: "#94a3b8" }}>({teacher.id})</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p
+                    style={{
+                      margin: "0 0 12px",
+                      color: "#94a3b8",
+                      fontSize: "0.85rem",
+                    }}
+                  >
+                    Chưa có giảng viên.
+                  </p>
+                )}
+              </details>
+
+              <details style={{ borderTop: "1px solid #f1f5f9" }}>
+                <summary
+                  style={{
+                    padding: "12px 0",
+                    cursor: "pointer",
+                    color: "#0f172a",
+                    fontSize: "0.88rem",
+                    fontWeight: 700,
+                  }}
+                >
+                  Lớp ({classesInFaculty(facultyDetail.id).length})
+                </summary>
+                {classesInFaculty(facultyDetail.id).length ? (
+                  <ul
+                    style={{
+                      margin: "0 0 12px",
+                      paddingLeft: 22,
+                      color: "#475569",
+                      fontSize: "0.85rem",
+                      lineHeight: 1.8,
+                    }}
+                  >
+                    {classesInFaculty(facultyDetail.id).map((group) => {
+                      const major = majors.find(
+                        (item) => item.id === group.majorId,
+                      );
+                      return (
+                        <li key={group.id}>
+                          {group.name} · {group.cohort}
+                          {major ? ` · ${major.name}` : ""}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : (
+                  <p
+                    style={{
+                      margin: "0 0 12px",
+                      color: "#94a3b8",
+                      fontSize: "0.85rem",
+                    }}
+                  >
+                    Chưa có lớp.
+                  </p>
+                )}
+              </details>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {majorContextMenu && (
+        <div
+          style={{ position: "fixed", inset: 0, zIndex: 200 }}
+          onClick={() => setMajorContextMenu(null)}
+          onContextMenu={(event) => {
+            event.preventDefault();
+            setMajorContextMenu(null);
+          }}
+        >
+          <div
+            ref={majorContextMenuRef}
+            style={{
+              position: "fixed",
+              left: majorContextMenuPos
+                ? majorContextMenuPos.x
+                : majorContextMenu.x,
+              top: majorContextMenuPos ? majorContextMenuPos.y : -9999,
+              minWidth: 210,
+              background: "#fff",
+              borderRadius: 10,
+              boxShadow: "0 8px 32px rgba(0,0,0,0.18)",
+              border: "1px solid #e2e6f3",
+              overflow: "hidden",
+            }}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div
+              style={{
+                padding: "10px 14px 8px",
+                color: "#94a3b8",
+                fontSize: "0.76rem",
+                fontWeight: 700,
+                borderBottom: "1px solid #f1f5f9",
+              }}
+            >
+              {majorContextMenu.major.name}
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setMajorDetail(majorContextMenu.major);
+                setMajorContextMenu(null);
+              }}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 10,
+                width: "100%",
+                padding: "11px 16px",
+                background: "none",
+                border: "none",
+                cursor: "pointer",
+                fontSize: "0.86rem",
+                color: "#374151",
+                textAlign: "left",
+              }}
+              onMouseEnter={(event) =>
+                (event.currentTarget.style.background = "#f8fafc")
+              }
+              onMouseLeave={(event) =>
+                (event.currentTarget.style.background = "none")
+              }
+            >
+              <span>📚</span> Xem chi tiết
+            </button>
+            <div style={{ height: 1, background: "#f1f5f9" }} />
+            <button
+              type="button"
+              onClick={() => {
+                openMajorEdit(majorContextMenu.major);
+                setMajorContextMenu(null);
+              }}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 10,
+                width: "100%",
+                padding: "11px 16px",
+                background: "none",
+                border: "none",
+                cursor: "pointer",
+                fontSize: "0.86rem",
+                color: "#374151",
+                textAlign: "left",
+              }}
+              onMouseEnter={(event) =>
+                (event.currentTarget.style.background = "#f8fafc")
+              }
+              onMouseLeave={(event) =>
+                (event.currentTarget.style.background = "none")
+              }
+            >
+              <span>✏️</span> Chỉnh sửa
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setConfirmDelMajor(majorContextMenu.major);
+                setMajorContextMenu(null);
+              }}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 10,
+                width: "100%",
+                padding: "11px 16px",
+                background: "none",
+                border: "none",
+                cursor: "pointer",
+                fontSize: "0.86rem",
+                color: "#ef4444",
+                textAlign: "left",
+              }}
+              onMouseEnter={(event) =>
+                (event.currentTarget.style.background = "#fff5f5")
+              }
+              onMouseLeave={(event) =>
+                (event.currentTarget.style.background = "none")
+              }
+            >
+              <span>🗑</span> Xóa ngành
+            </button>
+          </div>
+        </div>
+      )}
+
+      {majorDetail && (
+        <div className="ad-modal-bg" onClick={() => setMajorDetail(null)}>
+          <div
+            className="ad-modal"
+            style={{ maxWidth: 560 }}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="ad-modal-header">
+              <h3>Chi tiết ngành</h3>
+              <button
+                className="ad-modal-close"
+                onClick={() => setMajorDetail(null)}
+                aria-label="Đóng chi tiết ngành"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="ad-modal-body">
+              <div style={{ marginBottom: 18 }}>
+                <p
+                  style={{
+                    fontWeight: 700,
+                    fontSize: "1rem",
+                    color: "#0f172a",
+                    margin: 0,
+                  }}
+                >
+                  {majorDetail.name}
+                </p>
+                <p style={{ color: "#64748b", fontSize: "0.82rem", margin: 0 }}>
+                  Mã ngành: {majorDetail.code}
+                </p>
+              </div>
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "1fr 1fr",
+                  gap: "10px 20px",
+                  fontSize: "0.85rem",
+                }}
+              >
+                {[
+                  [
+                    "Khoa",
+                    faculties.find(
+                      (faculty) =>
+                        faculty.id === majorDetail.facultyId ||
+                        faculty.code === majorDetail.facultyId,
+                    )?.name ?? "—",
+                  ],
+                  ["Tín chỉ tốt nghiệp", `${majorDetail.credits} TC`],
+                  ["Thời gian đào tạo", `${majorDetail.duration} năm`],
+                  ["Số lớp", `${classesInMajor(majorDetail).length} lớp`],
+                ].map(([label, value]) => (
+                  <div key={label}>
+                    <span
+                      style={{
+                        color: "#94a3b8",
+                        display: "block",
+                        fontSize: "0.75rem",
+                        marginBottom: 2,
+                      }}
+                    >
+                      {label}
+                    </span>
+                    <span style={{ fontWeight: 600, color: "#374151" }}>
+                      {value}
+                    </span>
+                  </div>
+                ))}
+              </div>
+              <div style={{ marginTop: 16, fontSize: "0.85rem" }}>
+                <span
+                  style={{
+                    color: "#94a3b8",
+                    display: "block",
+                    fontSize: "0.75rem",
+                    marginBottom: 3,
+                  }}
+                >
+                  Ghi chú
+                </span>
+                <span style={{ color: "#374151", lineHeight: 1.5 }}>
+                  {majorDetail.note || "Chưa có ghi chú."}
+                </span>
+              </div>
+              <details
+                style={{ marginTop: 18, borderTop: "1px solid #f1f5f9" }}
+              >
+                <summary
+                  style={{
+                    padding: "12px 0",
+                    cursor: "pointer",
+                    color: "#0f172a",
+                    fontSize: "0.88rem",
+                    fontWeight: 700,
+                  }}
+                >
+                  Lớp trực thuộc ({classesInMajor(majorDetail).length})
+                </summary>
+                {classesInMajor(majorDetail).length ? (
+                  <ul
+                    style={{
+                      margin: "0 0 12px",
+                      paddingLeft: 22,
+                      color: "#475569",
+                      fontSize: "0.85rem",
+                      lineHeight: 1.8,
+                    }}
+                  >
+                    {classesInMajor(majorDetail).map((group) => (
+                      <li key={group.id}>
+                        <div
+                          style={{
+                            display: "flex",
+                            justifyContent: "space-between",
+                            alignItems: "baseline",
+                            gap: 16,
+                          }}
+                        >
+                          <span>{group.name}</span>
+                          <span
+                            style={{
+                              flexShrink: 0,
+                              color: "#64748b",
+                              whiteSpace: "nowrap",
+                            }}
+                          >
+                            {group.studentCount} sinh viên
+                          </span>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p
+                    style={{
+                      margin: "0 0 12px",
+                      color: "#94a3b8",
+                      fontSize: "0.85rem",
+                    }}
+                  >
+                    Chưa có lớp trực thuộc.
+                  </p>
+                )}
+              </details>
+            </div>
+            <div className="ad-modal-footer">
+              <button
+                className="ad-btn-outline"
+                onClick={() => setMajorDetail(null)}
+              >
+                Đóng
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {classContextMenu && (
+        <div
+          style={{ position: "fixed", inset: 0, zIndex: 200 }}
+          onClick={() => setClassContextMenu(null)}
+          onContextMenu={(event) => {
+            event.preventDefault();
+            setClassContextMenu(null);
+          }}
+        >
+          <div
+            ref={classContextMenuRef}
+            style={{
+              position: "fixed",
+              left: classContextMenuPos
+                ? classContextMenuPos.x
+                : classContextMenu.x,
+              top: classContextMenuPos ? classContextMenuPos.y : -9999,
+              minWidth: 210,
+              background: "#fff",
+              borderRadius: 10,
+              boxShadow: "0 8px 32px rgba(0,0,0,0.18)",
+              border: "1px solid #e2e6f3",
+              overflow: "hidden",
+            }}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div
+              style={{
+                padding: "10px 14px 8px",
+                color: "#94a3b8",
+                fontSize: "0.76rem",
+                fontWeight: 700,
+                borderBottom: "1px solid #f1f5f9",
+              }}
+            >
+              {classContextMenu.classGroup.name}
+            </div>
+            {[
+              {
+                label: "Xem chi tiết",
+                icon: "🏫",
+                color: "#374151",
+                action: () => setClassDetail(classContextMenu.classGroup),
+              },
+              {
+                label: "Chỉnh sửa",
+                icon: "✏️",
+                color: "#374151",
+                action: () => openEditClass(classContextMenu.classGroup),
+              },
+              {
+                label: "Xóa lớp",
+                icon: "🗑",
+                color: "#ef4444",
+                action: () => setConfirmDelClass(classContextMenu.classGroup),
+              },
+            ].map((item, index) => (
+              <div key={item.label}>
+                {index === 1 ? (
+                  <div style={{ height: 1, background: "#f1f5f9" }} />
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => {
+                    item.action();
+                    setClassContextMenu(null);
+                  }}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 10,
+                    width: "100%",
+                    padding: "11px 16px",
+                    background: "none",
+                    border: "none",
+                    cursor: "pointer",
+                    fontSize: "0.86rem",
+                    color: item.color,
+                    textAlign: "left",
+                  }}
+                  onMouseEnter={(event) =>
+                    (event.currentTarget.style.background =
+                      item.color === "#ef4444" ? "#fff5f5" : "#f8fafc")
+                  }
+                  onMouseLeave={(event) =>
+                    (event.currentTarget.style.background = "none")
+                  }
+                >
+                  <span>{item.icon}</span> {item.label}
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {classDetail && (
+        <div className="ad-modal-bg" onClick={() => setClassDetail(null)}>
+          <div
+            className="ad-modal"
+            style={{ maxWidth: 560 }}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="ad-modal-header">
+              <h3>Chi tiết lớp</h3>
+              <button
+                className="ad-modal-close"
+                onClick={() => setClassDetail(null)}
+                aria-label="Đóng chi tiết lớp"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="ad-modal-body">
+              <div style={{ marginBottom: 18 }}>
+                <p
+                  style={{
+                    fontWeight: 700,
+                    fontSize: "1rem",
+                    color: "#0f172a",
+                    margin: 0,
+                  }}
+                >
+                  {classDetail.name}
+                </p>
+                <p style={{ color: "#64748b", fontSize: "0.82rem", margin: 0 }}>
+                  Mã lớp: {classDetail.id}
+                </p>
+              </div>
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "1fr 1fr",
+                  gap: "10px 20px",
+                  fontSize: "0.85rem",
+                }}
+              >
+                {[
+                  ["Khóa", classDetail.cohort || "—"],
+                  [
+                    "Khoa",
+                    faculties.find(
+                      (faculty) =>
+                        faculty.id === classDetail.facultyId ||
+                        faculty.code === classDetail.facultyId,
+                    )?.name ?? "—",
+                  ],
+                  [
+                    "Ngành",
+                    majors.find(
+                      (major) =>
+                        major.id === classDetail.majorId ||
+                        major.code === classDetail.majorId,
+                    )?.name ??
+                      (classDetail as ClassGroup & { majorName?: string })
+                        .majorName ??
+                      "—",
+                  ],
+                  ["Giáo viên chủ nhiệm", classDetail.adviser || "—"],
+                  ["Sĩ số", `${classDetail.studentCount ?? 0} sinh viên`],
+                ].map(([label, value]) => (
+                  <div key={label}>
+                    <span
+                      style={{
+                        color: "#94a3b8",
+                        display: "block",
+                        fontSize: "0.75rem",
+                        marginBottom: 2,
+                      }}
+                    >
+                      {label}
+                    </span>
+                    <span style={{ fontWeight: 600, color: "#374151" }}>
+                      {value}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div className="ad-modal-footer">
+              <button
+                className="ad-btn-outline"
+                onClick={() => setClassDetail(null)}
+              >
+                Đóng
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {confirmDelFac && (
         <ConfirmDialog
           message={`Bạn có chắc muốn xóa khoa "${confirmDelFac.name}"? Tất cả ngành và lớp thuộc khoa này cũng cần được xóa thủ công.`}
@@ -6770,10 +10834,14 @@ function AcademiaPage({
       {confirmDelMajor && (
         <ConfirmDialog
           message={`Bạn có chắc muốn xóa ngành "${confirmDelMajor.name}"?`}
-          onConfirm={() => {
-            onDeleteMajor(confirmDelMajor.id);
+          onConfirm={async () => {
+            const result = await onDeleteMajor(confirmDelMajor.id);
+            if (result?.success === false) {
+              showToast(result.message || "Xóa ngành thất bại.");
+              return;
+            }
             setConfirmDelMajor(null);
-            showToast("Đã xóa ngành thành công!");
+            showToast(result?.message || "Đã xóa ngành thành công!");
           }}
           onCancel={() => setConfirmDelMajor(null)}
         />
@@ -6785,7 +10853,7 @@ function AcademiaPage({
             const result = await onDeleteClassGroup(confirmDelClass.id);
 
             if (result?.success === false) {
-              showToast(result.message || "Xóa lớp thất bại!");
+              showToast(result?.message || "Xóa lớp thất bại!");
               return;
             }
 
@@ -6802,16 +10870,26 @@ function AcademiaPage({
 /* ── GRADES PAGE ── */
 function GradesPage({
   students,
+  courses,
   grades,
+  gradeLoadError,
+  gradeLoading,
+  onReloadGrades,
   onUpdate,
 }: {
   students: StudentAccount[];
   courses: Course[];
   courseSections: CourseSection[];
   grades: StudentGrade[];
-  onUpdate: (g: StudentGrade) => void;
+  gradeLoadError: string;
+  gradeLoading: boolean;
+  onReloadGrades: () => Promise<void>;
+  onUpdate: (
+    g: StudentGrade,
+  ) => Promise<{ success: boolean; message?: string }>;
 }) {
   const [search, setSearch] = useState("");
+  const [facultyFilter, setFacultyFilter] = useState("all");
   const [modalStudent, setModalStudent] = useState<StudentAccount | null>(null);
   // editMap: gradeId → {midterm, final} — tracks all editable rows in the modal
   const [editMap, setEditMap] = useState<
@@ -6826,9 +10904,10 @@ function GradesPage({
 
   const filteredStudents = students.filter(
     (s) =>
-      s.name.toLowerCase().includes(search.toLowerCase()) ||
-      s.id.includes(search) ||
-      s.email.toLowerCase().includes(search.toLowerCase()),
+      (facultyFilter === "all" || s.faculty === facultyFilter) &&
+      (s.name.toLowerCase().includes(search.toLowerCase()) ||
+        s.id.includes(search) ||
+        s.email.toLowerCase().includes(search.toLowerCase())),
   );
 
   const scoreColor = (v: number) =>
@@ -6840,23 +10919,21 @@ function GradesPage({
           ? "#f59e0b"
           : "#ef4444";
   const gradeLabel = (v: number) =>
-    v >= 9.0
-      ? "A+"
-      : v >= 8.5
-        ? "A"
-        : v >= 8.0
-          ? "B+"
-          : v >= 7.0
-            ? "B"
-            : v >= 6.5
-              ? "C+"
-              : v >= 5.5
-                ? "C"
-                : v >= 5.0
-                  ? "D+"
-                  : v >= 4.0
-                    ? "D"
-                    : "F";
+    v >= 8.5
+      ? "A"
+      : v >= 8.0
+        ? "B+"
+        : v >= 7.0
+          ? "B"
+          : v >= 6.5
+            ? "C+"
+            : v >= 5.5
+              ? "C"
+              : v >= 5.0
+                ? "D+"
+                : v >= 4.0
+                  ? "D"
+                  : "F";
 
   const openModal = (s: StudentAccount) => {
     const sg = grades.filter((g) => g.studentId === s.id);
@@ -6873,22 +10950,83 @@ function GradesPage({
     setEditMap({});
   };
 
-  const saveAll = () => {
+  const saveAll = async () => {
     if (!modalStudent) return;
     const sg = grades.filter((g) => g.studentId === modalStudent.id);
-    sg.forEach((g) => {
-      const e = editMap[g.id];
-      if (!e) return;
-      const total = Math.round((e.midterm * 0.4 + e.final * 0.6) * 10) / 10;
-      onUpdate({ ...g, midterm: e.midterm, final: e.final, total });
+    const changedGrades = sg.filter((grade) => {
+      const edit = editMap[grade.id];
+      return (
+        edit && (edit.midterm !== grade.midterm || edit.final !== grade.final)
+      );
     });
-    showToast(`Đã lưu điểm cho ${modalStudent.name}!`);
+    if (!changedGrades.length) {
+      showToast("Không có thay đổi điểm để lưu.");
+      return;
+    }
+    for (const g of changedGrades) {
+      const e = editMap[g.id];
+      if (
+        e &&
+        (!Number.isFinite(e.midterm) ||
+          !Number.isFinite(e.final) ||
+          e.midterm < 0 ||
+          e.midterm > 10 ||
+          e.final < 0 ||
+          e.final > 10 ||
+          Math.abs(e.midterm * 10 - Math.round(e.midterm * 10)) >= 1e-8 ||
+          Math.abs(e.final * 10 - Math.round(e.final * 10)) >= 1e-8)
+      ) {
+        showToast(
+          `Điểm môn ${g.courseName} phải từ 0 đến 10, tối đa 1 chữ số thập phân.`,
+        );
+        return;
+      }
+    }
+    for (const g of changedGrades) {
+      const e = editMap[g.id];
+      if (!e) continue;
+      const total = Math.round((e.midterm * 0.4 + e.final * 0.6) * 10) / 10;
+      const result = await onUpdate({
+        ...g,
+        midterm: e.midterm,
+        final: e.final,
+        total,
+      });
+      if (!result.success) {
+        await onReloadGrades();
+        showToast(result.message || `Không thể lưu điểm môn ${g.courseName}.`);
+        return;
+      }
+    }
+    await onReloadGrades();
+    showToast(
+      `Đã lưu ${changedGrades.length} môn học cho ${modalStudent.name}!`,
+    );
     closeModal();
   };
 
   const modalGrades = modalStudent
     ? grades.filter((g) => g.studentId === modalStudent.id)
     : [];
+  const currentModalGpa = calculateStudentGpa(modalGrades);
+  const previewModalGpa = calculateStudentGpa(
+    modalGrades.map((grade) => {
+      const edit = editMap[grade.id];
+      if (
+        !edit ||
+        (edit.midterm === grade.midterm && edit.final === grade.final)
+      ) {
+        return grade;
+      }
+      return {
+        ...grade,
+        total: Math.round((edit.midterm * 0.4 + edit.final * 0.6) * 10) / 10,
+      };
+    }),
+  );
+  const gradeFaculties = Array.from(
+    new Set(students.map((student) => student.faculty.trim()).filter(Boolean)),
+  ).sort();
 
   return (
     <div className="ad-page">
@@ -6897,17 +11035,56 @@ function GradesPage({
         nại. Giảng viên bộ môn là người nhập điểm ban đầu.
       </p>
 
+      {gradeLoadError && (
+        <div
+          className="ad-card"
+          role="alert"
+          style={{
+            marginBottom: 16,
+            color: "#b91c1c",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 12,
+          }}
+        >
+          <span>{gradeLoadError}</span>
+          <button
+            className="ad-btn-outline"
+            disabled={gradeLoading}
+            onClick={onReloadGrades}
+          >
+            {gradeLoading ? "Đang tải..." : "Tải lại"}
+          </button>
+        </div>
+      )}
+
       <div className="ad-card">
         <div className="ad-card-header">
           <h3 className="ad-card-title">
             Danh sách sinh viên ({filteredStudents.length}/{students.length})
           </h3>
-          <input
-            className="ad-search"
-            placeholder="Tìm tên, MSSV, email..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <select
+              className="ad-select-sm"
+              value={facultyFilter}
+              onChange={(event) => setFacultyFilter(event.target.value)}
+              aria-label="Lọc sinh viên theo khoa"
+            >
+              <option value="all">Tất cả khoa</option>
+              {gradeFaculties.map((faculty) => (
+                <option key={faculty} value={faculty}>
+                  {faculty}
+                </option>
+              ))}
+            </select>
+            <input
+              className="ad-search"
+              placeholder="Tìm tên, MSSV, email..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
         </div>
         <div className="ad-table-wrap">
           <table className="ad-table">
@@ -6990,10 +11167,12 @@ function GradesPage({
                       <span
                         style={{
                           fontWeight: 700,
-                          color: scoreColor(s.gpa * 2.5),
+                          color: s.hasGradedCourses
+                            ? scoreColor(s.gpa * 2.5)
+                            : "#94a3b8",
                         }}
                       >
-                        {s.gpa}
+                        {s.hasGradedCourses ? s.gpa.toFixed(2) : "—"}
                       </span>
                     </td>
                     <td>
@@ -7039,6 +11218,58 @@ function GradesPage({
               </button>
             </div>
             <div className="ad-modal-body">
+              <div
+                className="ad-card"
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  gap: 16,
+                  marginBottom: 16,
+                  padding: 14,
+                }}
+              >
+                <div>
+                  <span style={{ color: "#64748b", fontSize: "0.78rem" }}>
+                    GPA hiện tại (các môn đã có điểm)
+                  </span>
+                  <strong
+                    style={{
+                      display: "block",
+                      color: "#4f46e5",
+                      fontSize: "1.2rem",
+                    }}
+                  >
+                    {currentModalGpa.gpa === null
+                      ? "—"
+                      : currentModalGpa.gpa.toFixed(2)}
+                  </strong>
+                </div>
+                <div>
+                  <span style={{ color: "#64748b", fontSize: "0.78rem" }}>
+                    GPA dự kiến sau chỉnh sửa
+                  </span>
+                  <strong
+                    style={{
+                      display: "block",
+                      color: "#059669",
+                      fontSize: "1.2rem",
+                    }}
+                  >
+                    {previewModalGpa.gpa === null
+                      ? "—"
+                      : previewModalGpa.gpa.toFixed(2)}
+                  </strong>
+                </div>
+                <span
+                  style={{
+                    color: "#94a3b8",
+                    fontSize: "0.75rem",
+                    alignSelf: "center",
+                  }}
+                >
+                  {previewModalGpa.credits} tín chỉ có điểm
+                </span>
+              </div>
               {modalGrades.length === 0 ? (
                 <p
                   style={{
@@ -7202,86 +11433,79 @@ function GradesPage({
 }
 
 /* ── STATS PAGE ── */
-function StatsPage({
-  students,
-  teachers,
-  courses,
-}: Pick<Props, "students" | "teachers" | "courses">) {
-  const n = students.length || 1;
-  const avgGpa = +(students.reduce((a, s) => a + s.gpa, 0) / n).toFixed(2);
-  const avgAttendance = Math.round(
-    students.reduce((a, s) => a + (s.attendance ?? 80), 0) / n,
-  );
-  const warnCount = students.filter(
-    (s) => s.status === "warning" || s.gpa < 2.5,
-  ).length;
-  const goodCount = students.filter((s) => s.gpa >= 3.2).length;
-  const warnPct = Math.round((warnCount / n) * 100);
-  const goodPct = Math.round((goodCount / n) * 100);
-
-  /* ── Donut: học lực ── */
-  const byGpa = [
-    {
-      name: "Xuất sắc ≥3.6",
-      value: students.filter((s) => s.gpa >= 3.6).length,
-      color: "#10b981",
-    },
-    {
-      name: "Giỏi 3.2–3.6",
-      value: students.filter((s) => s.gpa >= 3.2 && s.gpa < 3.6).length,
-      color: "#4f46e5",
-    },
-    {
-      name: "Khá 2.5–3.2",
-      value: students.filter((s) => s.gpa >= 2.5 && s.gpa < 3.2).length,
-      color: "#f59e0b",
-    },
-    {
-      name: "Yếu < 2.5",
-      value: students.filter((s) => s.gpa < 2.5).length,
-      color: "#ef4444",
-    },
-  ];
-
-  /* ── Donut: trạng thái ── */
-  const byStatus = [
-    {
-      name: "Đang học",
-      value: students.filter((s) => s.status === "active").length,
-      color: "#4f46e5",
-    },
-    {
-      name: "Cảnh báo",
-      value: students.filter((s) => s.status === "warning").length,
-      color: "#f59e0b",
-    },
-    {
-      name: "Đình chỉ",
-      value: students.filter((s) => s.status === "suspended").length,
-      color: "#ef4444",
-    },
-  ];
-
-  /* ── Bar: GPA by faculty ── */
-  const uniqueFacs = Array.from(
-    new Set(students.map((s) => s.faculty).filter(Boolean)),
-  );
-  const gpaByFac = uniqueFacs.map((f) => {
-    const fs = students.filter((s) => s.faculty === f);
-    return {
-      name: f.length > 11 ? f.slice(0, 11) + "…" : f,
-      GPA: +(fs.reduce((a, s) => a + s.gpa, 0) / (fs.length || 1)).toFixed(2),
+function StatsPage({ refreshKey }: { refreshKey: number }) {
+  const [apiStats, setApiStats] = useState<{
+    summary: {
+      averageGpa: number;
+      averageAttendance: number;
+      warningCount: number;
+      warningPercent: number;
+      goodCount: number;
+      goodPercent: number;
+      totalStudents: number;
     };
-  });
+    byGpa: { name: string; value: number; color: string }[];
+    byStatus: { name: string; value: number; color: string }[];
+    gpaByFaculty: { name: string; GPA: number }[];
+    gpaTrend: { sem: string; GPA: number; "Điểm danh": number }[];
+  } | null>(null);
+  const [statsError, setStatsError] = useState("");
+  const [statsLoading, setStatsLoading] = useState(true);
+  const [reloadKey, setReloadKey] = useState(0);
 
-  /* ── Line: GPA trend by semester (mock) ── */
-  const gpaTrend = [
-    { sem: "HK1/22", GPA: 3.1, "Điểm danh": 82 },
-    { sem: "HK2/22", GPA: 3.22, "Điểm danh": 85 },
-    { sem: "HK1/23", GPA: 3.3, "Điểm danh": 87 },
-    { sem: "HK2/23", GPA: 3.35, "Điểm danh": 88 },
-    { sem: "HK1/24", GPA: avgGpa, "Điểm danh": avgAttendance },
-  ];
+  useEffect(() => {
+    let active = true;
+    setStatsLoading(true);
+    setStatsError("");
+    fetch(`http://${window.location.hostname}:5000/api/thongke`,     {
+      cache: "no-store",
+      headers: adminAuthHeaders(),
+    })
+      .then(async (response) => {
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok)
+          throw new Error(data.message || "Không thể tải số liệu thống kê.");
+        if (
+          !data.summary ||
+          !Array.isArray(data.byGpa) ||
+          !Array.isArray(data.byStatus) ||
+          !Array.isArray(data.gpaByFaculty) ||
+          !Array.isArray(data.gpaTrend)
+        ) {
+          throw new Error("Dữ liệu thống kê từ máy chủ không hợp lệ.");
+        }
+        if (active) setApiStats(data);
+      })
+      .catch((error) => {
+        if (active) {
+          setApiStats(null);
+          setStatsError(
+            error instanceof Error
+              ? error.message
+              : "Không thể tải số liệu thống kê.",
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setStatsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [refreshKey, reloadKey]);
+
+  const summary = apiStats?.summary;
+  const avgGpa = Number(summary?.averageGpa ?? 0);
+  const avgAttendance = Number(summary?.averageAttendance ?? 0);
+  const warnCount = Number(summary?.warningCount ?? 0);
+  const goodCount = Number(summary?.goodCount ?? 0);
+  const totalStudents = Number(summary?.totalStudents ?? 0);
+  const warnPct = Number(summary?.warningPercent ?? 0);
+  const goodPct = Number(summary?.goodPercent ?? 0);
+  const byGpa = apiStats?.byGpa ?? [];
+  const byStatus = apiStats?.byStatus ?? [];
+  const gpaByFac = apiStats?.gpaByFaculty ?? [];
+  const gpaTrend = apiStats?.gpaTrend ?? [];
 
   const KPI_CARD = ({
     label,
@@ -7439,6 +11663,37 @@ function StatsPage({
     );
   };
 
+  if (!apiStats) {
+    return (
+      <div className="ad-page">
+        <div className="ad-card" role={statsError ? "alert" : "status"}>
+          {statsLoading ? (
+            <span>Đang tải số liệu thống kê từ cơ sở dữ liệu...</span>
+          ) : (
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 12,
+              }}
+            >
+              <span style={{ color: "#b91c1c" }}>
+                {statsError || "Không có dữ liệu thống kê."}
+              </span>
+              <button
+                className="ad-btn-outline"
+                onClick={() => setReloadKey((key) => key + 1)}
+              >
+                Thử lại
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="ad-page">
       {/* ── 4 KPI cards ── */}
@@ -7467,14 +11722,14 @@ function StatsPage({
         <KPI_CARD
           label="Tỷ lệ sinh viên cảnh báo"
           value={`${warnPct}%`}
-          sub={`${warnCount} / ${students.length} sinh viên`}
+          sub={`${warnCount} / ${totalStudents} sinh viên`}
           color="#ef4444"
           icon="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
         />
         <KPI_CARD
           label="Tỷ lệ sinh viên khá–giỏi"
           value={`${goodPct}%`}
-          sub={`${goodCount} / ${students.length} sinh viên`}
+          sub={`${goodCount} / ${totalStudents} sinh viên`}
           color="#059669"
           icon="M5 3l14 9-14 9V3z"
         />
@@ -7628,6 +11883,9 @@ function StatsPage({
 /* ── MAIN EXPORT ── */
 export default function AdminDashboard(props: Props) {
   const [nav, setNav] = useState<NavItem>("overview");
+  const [warningInitialTab, setWarningInitialTab] = useState<
+    "issued" | "attention"
+  >("issued");
   const [sideOpen, setSideOpen] = useState(false);
   const currentAdmin = props.admins.find((a) => a.id === props.currentAdminId);
   const isMaster = currentAdmin?.role === "master";
@@ -7642,6 +11900,8 @@ export default function AdminDashboard(props: Props) {
     schedule: "Quản lý lịch học",
     stats: "Thống kê & Báo cáo",
     admins: "Quản lý quản trị viên",
+    profile: "Hồ sơ cá nhân",
+    warnings: "Cảnh báo học vụ",
   };
 
   return (
@@ -7670,7 +11930,9 @@ export default function AdminDashboard(props: Props) {
         </div>
 
         <nav className="ad-nav">
-          {NAV.map((item) => (
+          {NAV.filter((item) =>
+            isMaster ? item.id !== "profile" : item.id !== "admins",
+          ).map((item) => (
             <button
               key={item.id}
               className={`ad-nav-item ${nav === item.id ? "active" : ""}`}
@@ -7783,6 +12045,14 @@ export default function AdminDashboard(props: Props) {
               teachers={props.teachers}
               courses={props.courses}
               faculties={props.faculties}
+              onOpenWarningStudent={(student) => {
+                setWarningInitialTab(
+                  Number(student.warningLevel ?? 0) === 1
+                    ? "issued"
+                    : "attention",
+                );
+                setNav("warnings");
+              }}
             />
           )}
           {nav === "students" && (
@@ -7790,9 +12060,19 @@ export default function AdminDashboard(props: Props) {
               students={props.students}
               faculties={props.faculties}
               majors={props.majors}
+              classGroups={props.classGroups}
               onAdd={props.onAddStudent}
               onUpdate={props.onUpdateStudent}
               onDelete={props.onDeleteStudent}
+            />
+          )}
+          {nav === "warnings" && (
+            <AcademicWarningsPage
+              students={props.students}
+              onUpdate={props.onUpdateStudent}
+              pendingWarningChanges={props.pendingWarningChanges}
+              onPendingWarningChange={props.onPendingWarningChange}
+              initialSubTab={warningInitialTab}
             />
           )}
           {nav === "teachers" && (
@@ -7835,6 +12115,7 @@ export default function AdminDashboard(props: Props) {
               faculties={props.faculties}
               courseSections={props.courseSections}
               onAdd={props.onAddCourse}
+              onUpdate={props.onUpdateCourse}
               onDelete={props.onDeleteCourse}
               onAddSection={props.onAddCourseSection}
               onUpdateSection={props.onUpdateCourseSection}
@@ -7847,36 +12128,43 @@ export default function AdminDashboard(props: Props) {
               courses={props.courses}
               courseSections={props.courseSections}
               grades={props.grades}
+              gradeLoadError={props.gradeLoadError}
+              gradeLoading={props.gradeLoading}
+              onReloadGrades={props.onReloadGrades}
               onUpdate={props.onUpdateGrade}
             />
           )}
           {nav === "schedule" && (
             <SchedulePage
               schedule={props.schedule}
+              classrooms={props.classrooms}
               exams={props.exams}
               courses={props.courses}
+              courseSections={props.courseSections}
               teachers={props.teachers}
               onAdd={props.onAddSchedule}
               onDelete={props.onDeleteSchedule}
+              onAddClassroom={props.onAddClassroom}
               onAddExam={props.onAddExam}
               onUpdateExam={props.onUpdateExam}
               onDeleteExam={props.onDeleteExam}
             />
           )}
-          {nav === "stats" && (
-            <StatsPage
-              students={props.students}
-              teachers={props.teachers}
-              courses={props.courses}
-            />
-          )}
-          {nav === "admins" && (
+          {nav === "stats" && <StatsPage refreshKey={props.statsRefreshKey} />}
+          {nav === "admins" && isMaster && (
             <AdminsPage
               admins={props.admins}
               currentAdminId={props.currentAdminId}
               onAdd={props.onAddAdmin}
               onUpdate={props.onUpdateAdmin}
               onDelete={props.onDeleteAdmin}
+              onChangePassword={props.onChangeAdminPassword}
+            />
+          )}
+          {nav === "profile" && !isMaster && currentAdmin && (
+            <AdminProfilePage
+              admin={currentAdmin}
+              onChangePassword={props.onChangeAdminPassword}
             />
           )}
         </main>

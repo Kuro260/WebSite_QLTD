@@ -9,16 +9,7 @@ export type AdminAccount = {
   role: "master" | "staff";
 };
 
-export const INITIAL_ADMINS: AdminAccount[] = [
-  {
-    id: "admin001",
-    name: "Quản trị viên hệ thống",
-    username: "admin",
-    password: "admin123",
-    createdAt: "01/01/2024",
-    role: "master",
-  },
-];
+export const INITIAL_ADMINS: AdminAccount[] = [];
 
 export type StudentAccount = {
   id: string;
@@ -26,16 +17,20 @@ export type StudentAccount = {
   email: string;
   password: string;
   dateOfBirth?: string;
+  gender?: "Nam" | "Nữ" | "Khác";
   major: string;
   faculty: string;
   year: number;
   gpa: number;
+  hasGradedCourses?: boolean;
   credits: number;
   attendance: number;
   class?: string;
   failedCourses?: number;
   debtCredits?: number;
   dGrades?: number;
+  /** Mức cảnh báo học vụ hiện tại, lấy từ CANHBAOHOCTV (0 = chưa cảnh báo). */
+  warningLevel?: number;
   status:
     | "active"
     | "warning"
@@ -74,11 +69,15 @@ export type Course = {
 
 export type ScheduleEntry = {
   id: string;
+  maLhp?: number;
+  maLop?: string;
   courseCode: string;
   courseName: string;
   class: string;
   teacher: string;
   day: string;
+  date?: string;
+  shift?: string;
   startTime: string;
   endTime: string;
   room: string;
@@ -86,8 +85,18 @@ export type ScheduleEntry = {
   semester: string;
 };
 
+export type Classroom = {
+  code: string;
+  name: string;
+  building: string;
+  capacity: number;
+  type: "Lý thuyết" | "Thực hành" | "Phòng máy" | "Phòng thí nghiệm";
+  status: "Hoạt động" | "Bảo trì" | "Ngừng sử dụng";
+};
+
 export type ExamEntry = {
   id: string;
+  maLhp?: number;
   courseCode: string;
   courseName: string;
   class: string;
@@ -103,195 +112,9 @@ export type ExamEntry = {
 
 export const INITIAL_EXAMS: ExamEntry[] = [];
 
-export const INITIAL_STUDENTS: StudentAccount[] = [
-  {
-    id: "22520012",
-    name: "Nguyễn Văn An",
-    email: "22520012@student.edu.vn",
-    password: "sv123",
-    major: "Công nghệ Thông tin",
-    faculty: "Khoa CNTT",
-    year: 3,
-    gpa: 3.42,
-    credits: 87,
-    attendance: 95,
-    status: "active",
-    createdAt: "01/09/2022",
-  },
-  {
-    id: "22520034",
-    name: "Trần Thị Bình",
-    email: "22520034@student.edu.vn",
-    password: "sv123",
-    major: "Công nghệ Thông tin",
-    faculty: "Khoa CNTT",
-    year: 3,
-    gpa: 2.85,
-    credits: 72,
-    attendance: 78,
-    status: "warning",
-    createdAt: "01/09/2022",
-  },
-  {
-    id: "22520056",
-    name: "Lê Hoàng Cường",
-    email: "22520056@student.edu.vn",
-    password: "sv123",
-    major: "Công nghệ Thông tin",
-    faculty: "Khoa CNTT",
-    year: 3,
-    gpa: 3.78,
-    credits: 92,
-    attendance: 100,
-    status: "active",
-    createdAt: "01/09/2022",
-  },
-  {
-    id: "22520078",
-    name: "Phạm Thị Dung",
-    email: "22520078@student.edu.vn",
-    password: "sv123",
-    major: "Công nghệ Thông tin",
-    faculty: "Khoa CNTT",
-    year: 3,
-    gpa: 2.1,
-    credits: 60,
-    attendance: 65,
-    status: "warning",
-    createdAt: "01/09/2022",
-  },
-  {
-    id: "21520100",
-    name: "Hoàng Văn Em",
-    email: "21520100@student.edu.vn",
-    password: "sv123",
-    major: "Hệ thống Thông tin",
-    faculty: "Khoa CNTT",
-    year: 4,
-    gpa: 3.2,
-    credits: 105,
-    attendance: 88,
-    status: "active",
-    createdAt: "01/09/2021",
-  },
-  {
-    id: "22521001",
-    name: "Vũ Thị Fương",
-    email: "22521001@student.edu.vn",
-    password: "sv123",
-    major: "Toán Ứng dụng",
-    faculty: "Khoa Toán-Tin",
-    year: 3,
-    gpa: 3.55,
-    credits: 90,
-    attendance: 92,
-    status: "active",
-    createdAt: "01/09/2022",
-  },
-  {
-    id: "22520125",
-    name: "Đặng Văn Giang",
-    email: "22520125@student.edu.vn",
-    password: "sv123",
-    major: "Công nghệ Thông tin",
-    faculty: "Khoa CNTT",
-    year: 3,
-    gpa: 1.9,
-    credits: 55,
-    attendance: 58,
-    status: "warning",
-    createdAt: "01/09/2022",
-  },
-  {
-    id: "23520001",
-    name: "Bùi Thị Hoa",
-    email: "23520001@student.edu.vn",
-    password: "sv123",
-    major: "Khoa học Máy tính",
-    faculty: "Khoa CNTT",
-    year: 2,
-    gpa: 3.1,
-    credits: 45,
-    attendance: 85,
-    status: "active",
-    createdAt: "01/09/2023",
-  },
-];
+export const INITIAL_STUDENTS: StudentAccount[] = [];
 
-export const INITIAL_TEACHERS: TeacherAccount[] = [
-  {
-    id: "GV001",
-    name: "PGS. Nguyễn Hữu Quỳnh",
-    email: "nguyenhuquynh@university.edu.vn",
-    password: "gv123",
-    faculty: "Khoa CNTT",
-    title: "Phó giáo sư",
-    activeCourses: 3,
-    status: "active",
-    createdAt: "01/01/2015",
-    dateOfBirth: "12/03/1972",
-  },
-  {
-    id: "GV002",
-    name: "TS. Lê Minh Phương",
-    email: "leminhhphuong@university.edu.vn",
-    password: "gv123",
-    faculty: "Khoa CNTT",
-    title: "Tiến sĩ",
-    activeCourses: 4,
-    status: "active",
-    createdAt: "01/01/2018",
-    dateOfBirth: "25/07/1985",
-  },
-  {
-    id: "GV003",
-    name: "ThS. Trần Thị Lan",
-    email: "tranthilan@university.edu.vn",
-    password: "gv123",
-    faculty: "Khoa CNTT",
-    title: "Thạc sĩ",
-    activeCourses: 3,
-    status: "active",
-    createdAt: "15/08/2019",
-    dateOfBirth: "08/11/1990",
-  },
-  {
-    id: "GV004",
-    name: "ThS. Phạm Đức Thành",
-    email: "phamducthanh@university.edu.vn",
-    password: "gv123",
-    faculty: "Khoa CNTT",
-    title: "Thạc sĩ",
-    activeCourses: 2,
-    status: "active",
-    createdAt: "01/01/2020",
-    dateOfBirth: "14/02/1993",
-  },
-  {
-    id: "GV005",
-    name: "TS. Hoàng Văn Minh",
-    email: "hoangvanminh@university.edu.vn",
-    password: "gv123",
-    faculty: "Khoa Toán-Tin",
-    title: "Tiến sĩ",
-    activeCourses: 3,
-    status: "active",
-    createdAt: "01/09/2017",
-    dateOfBirth: "30/06/1982",
-  },
-  {
-    id: "GV006",
-    name: "ThS. Nguyễn Thị Hoa",
-    email: "nguyenthihoa@university.edu.vn",
-    password: "gv123",
-    faculty: "Khoa Ngoại ngữ",
-    title: "Thạc sĩ",
-    activeCourses: 5,
-    status: "active",
-    createdAt: "01/09/2021",
-    dateOfBirth: "19/09/1995",
-  },
-];
+export const INITIAL_TEACHERS: TeacherAccount[] = [];
 
 export const INITIAL_COURSES: Course[] = [
   {
@@ -299,7 +122,7 @@ export const INITIAL_COURSES: Course[] = [
     name: "Trí tuệ nhân tạo",
     credits: 3,
     faculty: "Khoa CNTT",
-    teacher: "TS. Lê Minh Phương",
+    teacher: "Giảng viên mẫu",
     teacherId: "GV002",
     students: 73,
     semester: "HK1 2024-2025",
@@ -310,7 +133,7 @@ export const INITIAL_COURSES: Course[] = [
     name: "Mạng máy tính",
     credits: 3,
     faculty: "Khoa CNTT",
-    teacher: "ThS. Trần Thị Lan",
+    teacher: "Giảng viên mẫu",
     teacherId: "GV003",
     students: 65,
     semester: "HK1 2024-2025",
@@ -321,7 +144,7 @@ export const INITIAL_COURSES: Course[] = [
     name: "Cơ sở dữ liệu nâng cao",
     credits: 3,
     faculty: "Khoa CNTT",
-    teacher: "PGS. Nguyễn Hữu Quỳnh",
+    teacher: "Giảng viên mẫu",
     teacherId: "GV001",
     students: 80,
     semester: "HK1 2024-2025",
@@ -332,7 +155,7 @@ export const INITIAL_COURSES: Course[] = [
     name: "Phát triển ứng dụng Web",
     credits: 3,
     faculty: "Khoa CNTT",
-    teacher: "ThS. Phạm Đức Thành",
+    teacher: "Giảng viên mẫu",
     teacherId: "GV004",
     students: 58,
     semester: "HK1 2024-2025",
@@ -343,7 +166,7 @@ export const INITIAL_COURSES: Course[] = [
     name: "Xác suất thống kê",
     credits: 3,
     faculty: "Khoa Toán-Tin",
-    teacher: "TS. Hoàng Văn Minh",
+    teacher: "Giảng viên mẫu",
     teacherId: "GV005",
     students: 120,
     semester: "HK1 2024-2025",
@@ -354,7 +177,7 @@ export const INITIAL_COURSES: Course[] = [
     name: "Học máy",
     credits: 3,
     faculty: "Khoa CNTT",
-    teacher: "TS. Lê Minh Phương",
+    teacher: "Giảng viên mẫu",
     teacherId: "GV002",
     students: 40,
     semester: "HK1 2024-2025",
@@ -365,7 +188,7 @@ export const INITIAL_COURSES: Course[] = [
     name: "Tiếng Anh chuyên ngành",
     credits: 2,
     faculty: "Khoa Ngoại ngữ",
-    teacher: "ThS. Nguyễn Thị Hoa",
+    teacher: "Giảng viên mẫu",
     teacherId: "GV006",
     students: 95,
     semester: "HK1 2024-2025",
@@ -376,7 +199,7 @@ export const INITIAL_COURSES: Course[] = [
     name: "Xử lý ngôn ngữ tự nhiên",
     credits: 3,
     faculty: "Khoa CNTT",
-    teacher: "TS. Lê Minh Phương",
+    teacher: "Giảng viên mẫu",
     teacherId: "GV002",
     students: 29,
     semester: "HK2 2023-2024",
@@ -406,6 +229,7 @@ export type Major = {
   facultyId: string;
   credits: number;
   duration: number;
+  note?: string;
 };
 
 export type ClassGroup = {
@@ -428,6 +252,7 @@ export type CourseSection = {
   enrolled: number;
   semester: string;
   room?: string;
+  note?: string;
   status: "open" | "closed" | "completed";
   createdAt: string;
 };
@@ -441,10 +266,49 @@ export type StudentGrade = {
   sectionId: string;
   midterm: number;
   final: number;
-  total: number;
+  total: number | null;
   semester: string;
   credits: number;
 };
+
+export function calculateStudentGpa(grades: StudentGrade[]) {
+  const gradedCourses = grades.filter(
+    (grade) =>
+      grade.total != null &&
+      Number.isFinite(Number(grade.total)) &&
+      Number(grade.credits) > 0,
+  );
+  const credits = gradedCourses.reduce(
+    (total, grade) => total + Number(grade.credits),
+    0,
+  );
+  const weightedPoints = gradedCourses.reduce((total, grade) => {
+    const score = Number(grade.total);
+    const gradePoint =
+      score >= 8.5
+        ? 4
+        : score >= 8
+          ? 3.5
+          : score >= 7
+            ? 3
+            : score >= 6.5
+              ? 2.5
+              : score >= 5.5
+                ? 2
+                : score >= 5
+                  ? 1.5
+                  : score >= 4
+                    ? 1
+                    : 0;
+    return total + gradePoint * Number(grade.credits);
+  }, 0);
+
+  return {
+    gpa: credits ? weightedPoints / credits : null,
+    credits,
+    courseCount: gradedCourses.length,
+  };
+}
 
 export const INITIAL_FACULTIES: Faculty[] = [
   {
@@ -552,7 +416,7 @@ export const INITIAL_CLASS_GROUPS: ClassGroup[] = [
     facultyId: "F001",
     majorId: "M001",
     studentCount: 45,
-    adviser: "TS. Lê Minh Phương",
+    adviser: "Giảng viên mẫu",
   },
   {
     id: "CL002",
@@ -561,7 +425,7 @@ export const INITIAL_CLASS_GROUPS: ClassGroup[] = [
     facultyId: "F001",
     majorId: "M001",
     studentCount: 43,
-    adviser: "ThS. Trần Thị Lan",
+    adviser: "Giảng viên mẫu",
   },
   {
     id: "CL003",
@@ -570,7 +434,7 @@ export const INITIAL_CLASS_GROUPS: ClassGroup[] = [
     facultyId: "F001",
     majorId: "M002",
     studentCount: 38,
-    adviser: "PGS. Nguyễn Hữu Quỳnh",
+    adviser: "Giảng viên mẫu",
   },
   {
     id: "CL004",
@@ -579,7 +443,7 @@ export const INITIAL_CLASS_GROUPS: ClassGroup[] = [
     facultyId: "F001",
     majorId: "M001",
     studentCount: 48,
-    adviser: "TS. Lê Minh Phương",
+    adviser: "Giảng viên mẫu",
   },
   {
     id: "CL005",
@@ -605,7 +469,7 @@ export const INITIAL_COURSE_SECTIONS: CourseSection[] = [
     courseCode: "IT3040",
     courseName: "Trí tuệ nhân tạo",
     teacherIds: ["GV002"],
-    teacherNames: ["TS. Lê Minh Phương"],
+    teacherNames: ["Giảng viên mẫu"],
     maxStudents: 80,
     enrolled: 73,
     semester: "HK1 2024-2025",
@@ -618,7 +482,7 @@ export const INITIAL_COURSE_SECTIONS: CourseSection[] = [
     courseCode: "IT3055",
     courseName: "Mạng máy tính",
     teacherIds: ["GV003"],
-    teacherNames: ["ThS. Trần Thị Lan"],
+    teacherNames: ["Giảng viên mẫu"],
     maxStudents: 75,
     enrolled: 65,
     semester: "HK1 2024-2025",
@@ -631,7 +495,7 @@ export const INITIAL_COURSE_SECTIONS: CourseSection[] = [
     courseCode: "IT3062",
     courseName: "Cơ sở dữ liệu nâng cao",
     teacherIds: ["GV001", "GV003"],
-    teacherNames: ["PGS. Nguyễn Hữu Quỳnh", "ThS. Trần Thị Lan"],
+    teacherNames: ["Giảng viên mẫu"],
     maxStudents: 90,
     enrolled: 80,
     semester: "HK1 2024-2025",
@@ -644,7 +508,7 @@ export const INITIAL_COURSE_SECTIONS: CourseSection[] = [
     courseCode: "IT4080",
     courseName: "Học máy",
     teacherIds: ["GV002"],
-    teacherNames: ["TS. Lê Minh Phương"],
+    teacherNames: ["Giảng viên mẫu"],
     maxStudents: 50,
     enrolled: 40,
     semester: "HK1 2024-2025",
@@ -657,7 +521,7 @@ export const INITIAL_COURSE_SECTIONS: CourseSection[] = [
     courseCode: "IT4092",
     courseName: "Xử lý ngôn ngữ tự nhiên",
     teacherIds: ["GV002"],
-    teacherNames: ["TS. Lê Minh Phương"],
+    teacherNames: ["Giảng viên mẫu"],
     maxStudents: 40,
     enrolled: 29,
     semester: "HK2 2023-2024",
@@ -670,8 +534,8 @@ export const INITIAL_COURSE_SECTIONS: CourseSection[] = [
 export const INITIAL_GRADES: StudentGrade[] = [
   {
     id: "G001",
-    studentId: "22520012",
-    studentName: "Nguyễn Văn An",
+    studentId: "SV-MAU-001",
+    studentName: "Sinh viên mẫu 01",
     courseCode: "IT3040",
     courseName: "Trí tuệ nhân tạo",
     sectionId: "CS001",
@@ -683,8 +547,8 @@ export const INITIAL_GRADES: StudentGrade[] = [
   },
   {
     id: "G002",
-    studentId: "22520012",
-    studentName: "Nguyễn Văn An",
+    studentId: "SV-MAU-001",
+    studentName: "Sinh viên mẫu 01",
     courseCode: "IT3055",
     courseName: "Mạng máy tính",
     sectionId: "CS002",
@@ -696,8 +560,8 @@ export const INITIAL_GRADES: StudentGrade[] = [
   },
   {
     id: "G003",
-    studentId: "22520012",
-    studentName: "Nguyễn Văn An",
+    studentId: "SV-MAU-001",
+    studentName: "Sinh viên mẫu 01",
     courseCode: "IT3062",
     courseName: "Cơ sở dữ liệu nâng cao",
     sectionId: "CS003",
@@ -709,8 +573,8 @@ export const INITIAL_GRADES: StudentGrade[] = [
   },
   {
     id: "G004",
-    studentId: "22520034",
-    studentName: "Trần Thị Bình",
+    studentId: "SV-MAU-002",
+    studentName: "Sinh viên mẫu 02",
     courseCode: "IT3040",
     courseName: "Trí tuệ nhân tạo",
     sectionId: "CS001",
@@ -722,8 +586,8 @@ export const INITIAL_GRADES: StudentGrade[] = [
   },
   {
     id: "G005",
-    studentId: "22520034",
-    studentName: "Trần Thị Bình",
+    studentId: "SV-MAU-002",
+    studentName: "Sinh viên mẫu 02",
     courseCode: "IT3062",
     courseName: "Cơ sở dữ liệu nâng cao",
     sectionId: "CS003",
@@ -735,8 +599,8 @@ export const INITIAL_GRADES: StudentGrade[] = [
   },
   {
     id: "G006",
-    studentId: "22520078",
-    studentName: "Phạm Thị Dung",
+    studentId: "SV-MAU-004",
+    studentName: "Sinh viên mẫu 04",
     courseCode: "IT3040",
     courseName: "Trí tuệ nhân tạo",
     sectionId: "CS001",
@@ -748,8 +612,8 @@ export const INITIAL_GRADES: StudentGrade[] = [
   },
   {
     id: "G007",
-    studentId: "22520078",
-    studentName: "Phạm Thị Dung",
+    studentId: "SV-MAU-004",
+    studentName: "Sinh viên mẫu 04",
     courseCode: "IT3055",
     courseName: "Mạng máy tính",
     sectionId: "CS002",
@@ -761,8 +625,8 @@ export const INITIAL_GRADES: StudentGrade[] = [
   },
   {
     id: "G008",
-    studentId: "22520056",
-    studentName: "Lê Hoàng Cường",
+    studentId: "SV-MAU-003",
+    studentName: "Sinh viên mẫu 03",
     courseCode: "IT3040",
     courseName: "Trí tuệ nhân tạo",
     sectionId: "CS001",
@@ -774,8 +638,8 @@ export const INITIAL_GRADES: StudentGrade[] = [
   },
   {
     id: "G009",
-    studentId: "22520056",
-    studentName: "Lê Hoàng Cường",
+    studentId: "SV-MAU-003",
+    studentName: "Sinh viên mẫu 03",
     courseCode: "IT3062",
     courseName: "Cơ sở dữ liệu nâng cao",
     sectionId: "CS003",
@@ -787,8 +651,8 @@ export const INITIAL_GRADES: StudentGrade[] = [
   },
   {
     id: "G010",
-    studentId: "22520125",
-    studentName: "Đặng Văn Giang",
+    studentId: "SV-MAU-007",
+    studentName: "Sinh viên mẫu 07",
     courseCode: "IT3040",
     courseName: "Trí tuệ nhân tạo",
     sectionId: "CS001",
@@ -806,7 +670,7 @@ export const INITIAL_SCHEDULE: ScheduleEntry[] = [
     courseCode: "IT3040",
     courseName: "Trí tuệ nhân tạo",
     class: "CNTT2022A",
-    teacher: "TS. Lê Minh Phương",
+    teacher: "Giảng viên mẫu",
     day: "Thứ 2",
     startTime: "7:00",
     endTime: "9:30",
@@ -819,7 +683,7 @@ export const INITIAL_SCHEDULE: ScheduleEntry[] = [
     courseCode: "IT3040",
     courseName: "Trí tuệ nhân tạo",
     class: "CNTT2022A",
-    teacher: "TS. Lê Minh Phương",
+    teacher: "Giảng viên mẫu",
     day: "Thứ 5",
     startTime: "13:00",
     endTime: "15:30",
@@ -832,7 +696,7 @@ export const INITIAL_SCHEDULE: ScheduleEntry[] = [
     courseCode: "IT3055",
     courseName: "Mạng máy tính",
     class: "CNTT2022A",
-    teacher: "ThS. Trần Thị Lan",
+    teacher: "Giảng viên mẫu",
     day: "Thứ 2",
     startTime: "13:00",
     endTime: "15:30",
@@ -845,7 +709,7 @@ export const INITIAL_SCHEDULE: ScheduleEntry[] = [
     courseCode: "IT3062",
     courseName: "Cơ sở dữ liệu nâng cao",
     class: "CNTT2022A",
-    teacher: "PGS. Nguyễn Hữu Quỳnh",
+    teacher: "Giảng viên mẫu",
     day: "Thứ 3",
     startTime: "9:45",
     endTime: "12:15",
@@ -858,7 +722,7 @@ export const INITIAL_SCHEDULE: ScheduleEntry[] = [
     courseCode: "IT3071",
     courseName: "Phát triển ứng dụng Web",
     class: "CNTT2022A",
-    teacher: "ThS. Phạm Đức Thành",
+    teacher: "Giảng viên mẫu",
     day: "Thứ 4",
     startTime: "7:00",
     endTime: "9:30",
@@ -871,7 +735,7 @@ export const INITIAL_SCHEDULE: ScheduleEntry[] = [
     courseCode: "MA2021",
     courseName: "Xác suất thống kê",
     class: "CNTT2022A",
-    teacher: "TS. Hoàng Văn Minh",
+    teacher: "Giảng viên mẫu",
     day: "Thứ 4",
     startTime: "13:00",
     endTime: "15:30",
@@ -884,7 +748,7 @@ export const INITIAL_SCHEDULE: ScheduleEntry[] = [
     courseCode: "EN2010",
     courseName: "Tiếng Anh chuyên ngành",
     class: "CNTT2022A",
-    teacher: "ThS. Nguyễn Thị Hoa",
+    teacher: "Giảng viên mẫu",
     day: "Thứ 5",
     startTime: "9:45",
     endTime: "12:15",
@@ -897,7 +761,7 @@ export const INITIAL_SCHEDULE: ScheduleEntry[] = [
     courseCode: "IT3062",
     courseName: "Cơ sở dữ liệu nâng cao",
     class: "CNTT2022A",
-    teacher: "PGS. Nguyễn Hữu Quỳnh",
+    teacher: "Giảng viên mẫu",
     day: "Thứ 6",
     startTime: "7:00",
     endTime: "9:30",
@@ -910,7 +774,7 @@ export const INITIAL_SCHEDULE: ScheduleEntry[] = [
     courseCode: "IT3071",
     courseName: "Phát triển ứng dụng Web",
     class: "CNTT2022A",
-    teacher: "ThS. Phạm Đức Thành",
+    teacher: "Giảng viên mẫu",
     day: "Thứ 7",
     startTime: "7:00",
     endTime: "9:30",
@@ -923,7 +787,7 @@ export const INITIAL_SCHEDULE: ScheduleEntry[] = [
     courseCode: "IT4080",
     courseName: "Học máy",
     class: "CNTT2021A",
-    teacher: "TS. Lê Minh Phương",
+    teacher: "Giảng viên mẫu",
     day: "Thứ 7",
     startTime: "9:45",
     endTime: "12:15",
@@ -936,7 +800,7 @@ export const INITIAL_SCHEDULE: ScheduleEntry[] = [
     courseCode: "MA2021",
     courseName: "Xác suất thống kê",
     class: "CNTT2022A",
-    teacher: "TS. Hoàng Văn Minh",
+    teacher: "Giảng viên mẫu",
     day: "CN",
     startTime: "7:00",
     endTime: "9:30",
