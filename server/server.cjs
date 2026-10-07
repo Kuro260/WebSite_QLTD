@@ -3492,6 +3492,97 @@ app.delete("/api/lichthi/:id", requireAdminSession(), async (req, res) => {
   }
 });
 
+app.get("/api/giangvien/:magv/monhoc-khoa", async (req, res) => {
+  const maGV = String(req.params.magv ?? "").trim();
+  if (!maGV || maGV.length > 10) {
+    return res.status(400).json({
+      success: false,
+      message: "Mã giảng viên không hợp lệ.",
+    });
+  }
+
+  try {
+    const pool = await poolPromise;
+    const result = await pool
+      .request()
+      .input("MaGV", sql.Char(10), maGV)
+      .query(`
+        SELECT
+          RTRIM(mh.MaMon) AS MaMon,
+          LTRIM(RTRIM(mh.TenMonHoc)) AS TenMonHoc,
+          mh.SoTinChi,
+          RTRIM(mh.MaKhoa) AS MaKhoa,
+          LTRIM(RTRIM(k.TenKhoa)) AS TenKhoa,
+          sections.SoLop,
+          sections.SoLopDangHoc,
+          teachers.GiangVienPhuTrach
+        FROM GIANGVIEN currentTeacher
+        INNER JOIN MONHOC facultyCourse
+          ON RTRIM(facultyCourse.MaKhoa) = RTRIM(currentTeacher.MaKhoa)
+        INNER JOIN MONHOC mh
+          ON RTRIM(mh.MaMon) = RTRIM(facultyCourse.MaMon)
+        LEFT JOIN KHOA k ON RTRIM(k.MaKhoa) = RTRIM(mh.MaKhoa)
+        OUTER APPLY (
+          SELECT
+            COUNT(DISTINCT lhp.MaLHP) AS SoLop,
+            COUNT(DISTINCT CASE
+              WHEN lhp.TrangThai IS NULL
+                OR LTRIM(RTRIM(lhp.TrangThai)) IN (N'Đang mở', N'Mở')
+              THEN lhp.MaLHP
+            END) AS SoLopDangHoc
+          FROM LOPHOCPHAN lhp
+          WHERE RTRIM(lhp.MaMon) = RTRIM(mh.MaMon)
+        ) sections
+        OUTER APPLY (
+          SELECT STRING_AGG(CAST(assignedTeachers.HoTen AS NVARCHAR(MAX)), N', ')
+            AS GiangVienPhuTrach
+          FROM (
+            SELECT DISTINCT LTRIM(RTRIM(gv.HoTen)) AS HoTen
+            FROM LOPHOCPHAN lhp
+            INNER JOIN LOPHOCPHAN_GIANGVIEN lg ON lg.MaLHP = lhp.MaLHP
+            INNER JOIN GIANGVIEN gv ON RTRIM(gv.MaGV) = RTRIM(lg.MaGV)
+            WHERE RTRIM(lhp.MaMon) = RTRIM(mh.MaMon)
+          ) assignedTeachers
+        ) teachers
+        WHERE RTRIM(currentTeacher.MaGV) = @MaGV
+        ORDER BY mh.MaMon;
+      `);
+
+    if (!result.recordset.length) {
+      const teacherResult = await pool
+        .request()
+        .input("MaGV", sql.Char(10), maGV)
+        .query("SELECT 1 AS ExistsTeacher FROM GIANGVIEN WHERE RTRIM(MaGV) = @MaGV");
+      if (!teacherResult.recordset.length) {
+        return res.status(404).json({
+          success: false,
+          message: "Không tìm thấy giảng viên.",
+        });
+      }
+    }
+
+    res.set("Cache-Control", "no-store");
+    return res.json({
+      courses: result.recordset.map((row) => ({
+        MaMon: String(row.MaMon ?? "").trim(),
+        TenMonHoc: String(row.TenMonHoc ?? "").trim(),
+        SoTinChi: Number(row.SoTinChi ?? 0),
+        MaKhoa: String(row.MaKhoa ?? "").trim(),
+        TenKhoa: String(row.TenKhoa ?? "").trim(),
+        SoLop: Number(row.SoLop ?? 0),
+        SoLopDangHoc: Number(row.SoLopDangHoc ?? 0),
+        GiangVienPhuTrach: String(row.GiangVienPhuTrach ?? "").trim(),
+      })),
+    });
+  } catch (error) {
+    console.error("Lỗi GET /api/giangvien/:magv/monhoc-khoa:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Không thể tải danh sách môn học của khoa.",
+    });
+  }
+});
+
 // 1) Lấy danh sách môn học kèm tên khoa
 app.get("/api/monhoc", async (req, res) => {
   try {
@@ -5479,6 +5570,7 @@ app.get("/api/giangvien/:magv/canhbao", async (req, res) => {
       .request()
       .input("MaGV", sql.Char(10), maGV)
       .query(`
+        WITH ReminderRows AS (
         SELECT
           nk.MaNhatKy AS ReminderId,
           RTRIM(sv.MSSV) AS MSSV,
@@ -5494,7 +5586,14 @@ app.get("/api/giangvien/:magv/canhbao", async (req, res) => {
           lhp.MaLHP,
           RTRIM(mh.MaMon) AS MaMon,
           LTRIM(RTRIM(mh.TenMonHoc)) AS TenMonHoc,
-          LTRIM(RTRIM(hk.TenHocKy)) AS TenHocKy
+          LTRIM(RTRIM(hk.TenHocKy)) AS TenHocKy,
+          COUNT(*) OVER (
+            PARTITION BY RTRIM(sv.MSSV), nk.TieuDe, lhp.MaLHP
+          ) AS ReminderCount,
+          ROW_NUMBER() OVER (
+            PARTITION BY RTRIM(sv.MSSV), nk.TieuDe, lhp.MaLHP
+            ORDER BY nk.NgayTao DESC, nk.MaNhatKy DESC
+          ) AS ReminderRank
         FROM LOPHOCPHAN_GIANGVIEN lg
         INNER JOIN LOPHOCPHAN lhp ON lhp.MaLHP = lg.MaLHP
         INNER JOIN DANGKYHOC dk ON dk.MaLHP = lhp.MaLHP
@@ -5510,7 +5609,11 @@ app.get("/api/giangvien/:magv/canhbao", async (req, res) => {
             CONCAT(N'(LHP ', CONVERT(NVARCHAR(20), lhp.MaLHP), N').'),
             nk.NoiDung
           ) > 0
-        ORDER BY nk.NgayTao DESC, sv.MSSV, lhp.MaLHP;
+        )
+        SELECT *
+        FROM ReminderRows
+        WHERE ReminderRank = 1
+        ORDER BY NgayTao DESC, MSSV, MaLHP;
       `);
 
     res.set("Cache-Control", "no-store");
@@ -5561,6 +5664,7 @@ app.get("/api/giangvien/:magv/canhbao", async (req, res) => {
       ngayCanhBao: row.NgayTao,
       semester: String(row.TenHocKy ?? "").trim(),
       reminderId: Number(row.ReminderId),
+      reminderCount: Number(row.ReminderCount ?? 1),
     }));
 
     return res.json(
@@ -5776,6 +5880,115 @@ app.post("/api/giangvien/:magv/nhacnho", async (req, res) => {
     });
   }
 });
+
+app.post(
+  "/api/giangvien/:magv/sinhvien-khoa/:mssv/nhacnho",
+  async (req, res) => {
+    const maGV = String(req.params.magv ?? "").trim();
+    const mssv = String(req.params.mssv ?? "").trim();
+    const reminderType = String(req.body?.LoaiNhacNho ?? "").trim();
+
+    if (
+      !maGV ||
+      maGV.length > 10 ||
+      !mssv ||
+      mssv.length > 10 ||
+      !["Diem", "DiemDanh"].includes(reminderType)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Thông tin nhắc nhở không hợp lệ.",
+      });
+    }
+
+    const title =
+      reminderType === "Diem" ? "Nhắc nhở điểm" : "Nhắc nhở điểm danh";
+
+    try {
+      const pool = await poolPromise;
+      const roleResult = await pool
+        .request()
+        .input("MaGV", sql.Char(10), maGV)
+        .query(`
+        SELECT TOP 1 RTRIM(cvk.MaKhoa) AS MaKhoa, cvk.ChucVu
+        FROM CHUCVUKHOA cvk
+        WHERE RTRIM(cvk.MaGV) = @MaGV
+          AND cvk.ChucVu IN (N'Trưởng khoa', N'Phó khoa')
+          AND (cvk.NgayBatDau IS NULL OR cvk.NgayBatDau <= CAST(GETDATE() AS DATE))
+          AND (cvk.NgayKetThuc IS NULL OR cvk.NgayKetThuc >= CAST(GETDATE() AS DATE))
+        ORDER BY cvk.NgayBatDau DESC, cvk.MaChucVu DESC;
+      `);
+
+      if (!roleResult.recordset.length) {
+        return res.status(403).json({
+          success: false,
+          message:
+            "Chỉ trưởng khoa hoặc phó khoa đang đương nhiệm mới được gửi nhắc nhở.",
+        });
+      }
+
+      const facultyCode = String(roleResult.recordset[0].MaKhoa ?? "").trim();
+      const result = await pool
+        .request()
+        .input("MaGV", sql.Char(10), maGV)
+        .input("MSSV", sql.Char(10), mssv)
+        .input("MaKhoa", sql.Char(10), facultyCode)
+        .input(
+          "ChucVu",
+          sql.NVarChar(30),
+          String(roleResult.recordset[0].ChucVu).trim(),
+        )
+        .input("TieuDe", sql.NVarChar(200), title)
+        .query(`
+        INSERT INTO NHATKYHOATDONG
+          (MaAdmin, MSSV, LoaiHoatDong, TieuDe, NoiDung)
+        OUTPUT
+          INSERTED.MaNhatKy AS id,
+          INSERTED.TieuDe AS title,
+          INSERTED.NoiDung AS text,
+          INSERTED.NgayTao AS happenedAt
+        SELECT
+          NULL,
+          RTRIM(sv.MSSV),
+          'CanhBao',
+          @TieuDe,
+          CONCAT(
+            @ChucVu, N' ', LTRIM(RTRIM(gv.HoTen)),
+            N' gửi nhắc nhở ',
+            CASE WHEN @TieuDe = N'Nhắc nhở điểm' THEN N'điểm' ELSE N'điểm danh' END,
+            N' cho sinh viên.'
+          )
+        FROM GIANGVIEN gv
+        INNER JOIN SINHVIEN sv ON RTRIM(sv.MSSV) = @MSSV
+        INNER JOIN LOP l ON RTRIM(l.MaLop) = RTRIM(sv.MaLop)
+        INNER JOIN NGANH n ON RTRIM(n.MaNganh) = RTRIM(l.MaNganh)
+        WHERE RTRIM(gv.MaGV) = @MaGV
+          AND RTRIM(n.MaKhoa) = @MaKhoa;
+      `);
+
+      if (!result.recordset.length) {
+        return res.status(404).json({
+          success: false,
+          message: "Không tìm thấy sinh viên thuộc khoa của giảng viên.",
+        });
+      }
+
+      return res.status(201).json({
+        success: true,
+        notification: result.recordset[0],
+      });
+    } catch (error) {
+      console.error(
+        "Lỗi POST /api/giangvien/:magv/sinhvien-khoa/:mssv/nhacnho:",
+        error,
+      );
+      return res.status(500).json({
+        success: false,
+        message: "Không thể gửi nhắc nhở sinh viên.",
+      });
+    }
+  },
+);
 
 app.get("/api/sinhvien/:mssv/nhacnho", async (req, res) => {
   const mssv = String(req.params.mssv ?? "").trim();
