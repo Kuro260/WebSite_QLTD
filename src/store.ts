@@ -71,6 +71,8 @@ export type ScheduleEntry = {
   id: string;
   maLhp?: number;
   maLop?: string;
+  faculty?: string;
+  facultyCode?: string;
   courseCode: string;
   courseName: string;
   class: string;
@@ -97,6 +99,7 @@ export type Classroom = {
 export type ExamEntry = {
   id: string;
   maLhp?: number;
+  semesterCode?: string;
   courseCode: string;
   courseName: string;
   class: string;
