@@ -833,6 +833,7 @@ function AdminLoginWrapper({
   admins,
   setAdmins,
   setLoggedInAdminId,
+  setAdminSessionError,
   setAdminSessionReady,
   loadAdminsFromApi,
   loadGradesFromApi,
@@ -841,6 +842,7 @@ function AdminLoginWrapper({
   admins: AdminAccount[];
   setAdmins: Dispatch<SetStateAction<AdminAccount[]>>;
   setLoggedInAdminId: (id: string) => void;
+  setAdminSessionError: (message: string) => void;
   setAdminSessionReady: (ready: boolean) => void;
   loadAdminsFromApi: () => Promise<void>;
   loadGradesFromApi: () => Promise<void>;
@@ -877,6 +879,7 @@ function AdminLoginWrapper({
         : [...previous, loggedInAdmin],
     );
     setLoggedInAdminId(adminId);
+    setAdminSessionError("");
     setAdminSessionReady(true);
     void loadAdminsFromApi();
     void loadGradesFromApi();
@@ -978,6 +981,8 @@ export default function App() {
     TeacherAccount | undefined
   >(restoreTeacherSession);
   const [loggedInAdminId, setLoggedInAdminId] = useState<string>("");
+  const [adminSessionError, setAdminSessionError] = useState("");
+  const [adminSessionRetryKey, setAdminSessionRetryKey] = useState(0);
   const [adminSessionReady, setAdminSessionReady] = useState(
     () => !localStorage.getItem("et_admin_session"),
   );
@@ -1809,12 +1814,14 @@ export default function App() {
 
     let active = true;
     const restoreAdminSession = async () => {
+      let invalidSession = false;
       try {
         const response = await fetch(`${API_BASE}/api/admin/session`, {
           cache: "no-store",
           headers: adminAuthHeaders(),
         });
         const data = await response.json().catch(() => ({}));
+        invalidSession = response.status === 401;
         if (!response.ok || !data.success || !data.admin?.id) {
           throw new Error(data.message || "Phiên quản trị không hợp lệ.");
         }
@@ -1833,6 +1840,7 @@ export default function App() {
           role: data.admin.role === "master" ? "master" : "staff",
         };
         setLoggedInAdminId(currentAdmin.id);
+        setAdminSessionError("");
         setAdmins((previous) => [
           ...previous.filter((admin) => admin.id !== currentAdmin.id),
           currentAdmin,
@@ -1841,9 +1849,22 @@ export default function App() {
         void loadGradesFromApi();
       } catch (error) {
         console.warn("Không thể khôi phục phiên quản trị:", error);
-        if (localStorage.getItem("et_admin_session") === sessionToken) {
+        if (
+          active &&
+          localStorage.getItem("et_admin_session") === sessionToken &&
+          invalidSession
+        ) {
           localStorage.removeItem("et_admin_session");
           setLoggedInAdminId("");
+        } else if (
+          active &&
+          localStorage.getItem("et_admin_session") === sessionToken
+        ) {
+          setAdminSessionError(
+            error instanceof Error
+              ? error.message
+              : "Không thể kết nối để xác thực phiên quản trị.",
+          );
         }
       } finally {
         if (active) setAdminSessionReady(true);
@@ -1854,7 +1875,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [adminSessionRetryKey]);
 
   const loadTeachingAssignmentsFromApi = async () => {
     try {
@@ -3156,6 +3177,7 @@ export default function App() {
               admins={admins}
               setAdmins={setAdmins}
               setLoggedInAdminId={setLoggedInAdminId}
+              setAdminSessionError={setAdminSessionError}
               setAdminSessionReady={setAdminSessionReady}
               loadAdminsFromApi={loadAdminsFromApi}
               loadGradesFromApi={loadGradesFromApi}
@@ -3172,6 +3194,45 @@ export default function App() {
             !adminSessionReady ? (
               <div role="status" style={{ padding: 24 }}>
                 Đang khôi phục phiên quản trị...
+              </div>
+            ) : adminSessionError &&
+              localStorage.getItem("et_admin_session") ? (
+              <div
+                role="alert"
+                style={{
+                  maxWidth: 560,
+                  margin: "10vh auto",
+                  padding: 24,
+                  borderRadius: 12,
+                  background: "#fff",
+                  boxShadow: "0 8px 30px #0f172a14",
+                  color: "#334155",
+                }}
+              >
+                <h2 style={{ marginTop: 0 }}>Chưa xác thực được phiên</h2>
+                <p>{adminSessionError}</p>
+                <div style={{ display: "flex", gap: 8 }}>
+                  <button
+                    className="ad-btn-primary"
+                    onClick={() => {
+                      setAdminSessionError("");
+                      setAdminSessionReady(false);
+                      setAdminSessionRetryKey((key) => key + 1);
+                    }}
+                  >
+                    Thử lại
+                  </button>
+                  <button
+                    className="ad-btn-outline"
+                    onClick={() => {
+                      localStorage.removeItem("et_admin_session");
+                      setLoggedInAdminId("");
+                      setAdminSessionError("");
+                    }}
+                  >
+                    Đăng nhập lại
+                  </button>
+                </div>
               </div>
             ) : !localStorage.getItem("et_admin_session") ||
               !loggedInAdminId ? (

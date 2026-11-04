@@ -1,4 +1,11 @@
-import { useState, useRef, useLayoutEffect, useEffect, useId } from "react";
+import {
+  Fragment,
+  useState,
+  useRef,
+  useLayoutEffect,
+  useEffect,
+  useId,
+} from "react";
 import {
   BarChart,
   Bar,
@@ -37,6 +44,24 @@ import type {
 const adminAuthHeaders = () => ({
   Authorization: "Bearer " + (localStorage.getItem("et_admin_session") || ""),
 });
+
+const dateOfBirthForInput = (value?: string) => {
+  if (!value) return "";
+  const isoMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (isoMatch) return value;
+  const vietnameseMatch = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value);
+  return vietnameseMatch
+    ? `${vietnameseMatch[3]}-${vietnameseMatch[2]}-${vietnameseMatch[1]}`
+    : "";
+};
+
+const dateOfBirthForDisplay = (value?: string) => {
+  if (!value) return "";
+  const isoMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (isoMatch) return `${isoMatch[3]}/${isoMatch[2]}/${isoMatch[1]}`;
+  const vietnameseMatch = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value);
+  return vietnameseMatch ? value : "";
+};
 
 type NavItem =
   | "overview"
@@ -2226,7 +2251,7 @@ function StudentsPage({
 
   const openEdit = (s: StudentAccount) => {
     setEditing(s);
-    setForm({ ...s });
+    setForm({ ...s, dateOfBirth: dateOfBirthForInput(s.dateOfBirth) });
     setShowForm(true);
   };
 
@@ -2255,33 +2280,24 @@ function StudentsPage({
       return;
     }
 
-    // Chuẩn hóa ngày sinh: người dùng nhập 02042006 -> 02/04/2006.
-    // API/SQL Server nhận yyyy-MM-dd.
     let normalizedDate = "";
     if (form.dateOfBirth) {
-      const digits = String(form.dateOfBirth).replace(/\D/g, "");
-      if (digits.length !== 8) {
-        showToast("Ngày sinh phải đủ 8 số, ví dụ: 02042006");
+      const inputDate = String(form.dateOfBirth);
+      const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(inputDate);
+      if (!match) {
+        showToast("Ngày sinh không hợp lệ.");
         return;
       }
-
-      const day = Number(digits.slice(0, 2));
-      const month = Number(digits.slice(2, 4));
-      const year = Number(digits.slice(4, 8));
-      const testDate = new Date(year, month - 1, day);
-
+      const [, year, month, day] = match;
+      const parsed = new Date(`${inputDate}T00:00:00.000Z`);
       if (
-        testDate.getFullYear() !== year ||
-        testDate.getMonth() !== month - 1 ||
-        testDate.getDate() !== day
+        Number.isNaN(parsed.getTime()) ||
+        parsed.toISOString().slice(0, 10) !== inputDate
       ) {
         showToast("Ngày sinh không hợp lệ.");
         return;
       }
-
-      normalizedDate = `${year.toString().padStart(4, "0")}-${month
-        .toString()
-        .padStart(2, "0")}-${day.toString().padStart(2, "0")}`;
+      normalizedDate = `${year}-${month}-${day}`;
     }
 
     const payload = {
@@ -2664,23 +2680,14 @@ function StudentsPage({
                   <label>Ngày sinh</label>
                   <input
                     className="ad-form-input"
-                    type="text"
-                    inputMode="numeric"
-                    maxLength={10}
-                    placeholder="dd/mm/yyyy (ví dụ 02042006)"
+                    type="date"
                     value={form.dateOfBirth || ""}
-                    onChange={(e) => {
-                      const digits = e.target.value
-                        .replace(/\D/g, "")
-                        .slice(0, 8);
-                      let value = digits;
-                      if (digits.length > 4) {
-                        value = `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
-                      } else if (digits.length > 2) {
-                        value = `${digits.slice(0, 2)}/${digits.slice(2)}`;
-                      }
-                      setForm((f) => ({ ...f, dateOfBirth: value }));
-                    }}
+                    onChange={(e) =>
+                      setForm((f) => ({
+                        ...f,
+                        dateOfBirth: e.target.value,
+                      }))
+                    }
                   />
                 </div>
                 <div className="ad-form-field">
@@ -3014,7 +3021,7 @@ function StudentsPage({
               >
                 {[
                   ["Email", detail.email],
-                  ["Ngày sinh", detail.dateOfBirth || "—"],
+                  ["Ngày sinh", dateOfBirthForDisplay(detail.dateOfBirth) || "—"],
                   ["Khoa", detail.faculty],
                   ["Năm học", `Năm ${detail.year}`],
                   ["Lớp", (detail as any).class ?? "—"],
@@ -3684,7 +3691,11 @@ function TeachersPage({
 
   const openEdit = (t: TeacherAccount) => {
     setEditing(t);
-    setForm({ ...t, password: "" });
+    setForm({
+      ...t,
+      dateOfBirth: dateOfBirthForInput(t.dateOfBirth),
+      password: "",
+    });
     setFormError("");
     setShowForm(true);
   };
@@ -3855,22 +3866,6 @@ function TeachersPage({
       .map((p) => p.charAt(0))
       .join("");
     return `${lastName}${initials}@university.edu.vn`;
-  };
-
-  const formatTeacherDob = (value: string) => {
-    const digits = value.replace(/\D/g, "").slice(0, 8);
-    if (digits.length <= 2) return digits;
-    if (digits.length <= 4) return `${digits.slice(0, 2)}/${digits.slice(2)}`;
-    return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
-  };
-
-  const formatTeacherDobForDisplay = (value?: string) => {
-    if (!value) return "";
-    if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-      const [y, m, d] = value.split("-");
-      return `${d}/${m}/${y}`;
-    }
-    return value;
   };
 
   return (
@@ -4086,7 +4081,7 @@ function TeachersPage({
                         {stripTitle(t.name)}
                       </td>
                       <td style={{ fontSize: "0.78rem", color: "#64748b" }}>
-                        {formatTeacherDobForDisplay(t.dateOfBirth) || "—"}
+                        {dateOfBirthForDisplay(t.dateOfBirth) || "—"}
                       </td>
                       <td style={{ fontSize: "0.78rem", color: "#374151" }}>
                         {t.email}
@@ -4670,16 +4665,14 @@ function TeachersPage({
                   <label>Ngày sinh</label>
                   <input
                     className="ad-form-input"
-                    inputMode="numeric"
-                    maxLength={10}
-                    value={formatTeacherDobForDisplay(form.dateOfBirth)}
+                    type="date"
+                    value={form.dateOfBirth || ""}
                     onChange={(e) =>
                       setForm((f) => ({
                         ...f,
-                        dateOfBirth: formatTeacherDob(e.target.value),
+                        dateOfBirth: e.target.value,
                       }))
                     }
-                    placeholder="dd/mm/yyyy"
                   />
                   <span
                     style={{
@@ -4688,7 +4681,7 @@ function TeachersPage({
                       marginTop: 4,
                     }}
                   >
-                    Gõ 2 số → tự thêm /, ví dụ 12/05/1990
+                    Chọn ngày sinh; ngày hiển thị theo định dạng ngày/tháng/năm.
                   </span>
                 </div>
                 <div className="ad-form-field">
@@ -13054,6 +13047,7 @@ function GradesPage({
         return;
       }
     }
+    let savedCount = 0;
     for (const g of changedGrades) {
       const e = editMap[g.id];
       if (!e) continue;
@@ -13065,10 +13059,11 @@ function GradesPage({
         total,
       });
       if (!result.success) {
-        await onReloadGrades();
+        if (savedCount > 0) await onReloadGrades();
         showToast(result.message || `Không thể lưu điểm môn ${g.courseName}.`);
         return;
       }
+      savedCount += 1;
     }
     await onReloadGrades();
     showToast(
@@ -13365,7 +13360,7 @@ function GradesPage({
                   <table className="ad-table">
                     <tbody>
                       {modalGradesBySemester.map(([semester, semesterGrades]) => (
-                        <React.Fragment key={semester}>
+                        <Fragment key={semester}>
                           <tr>
                             <td
                               colSpan={6}
@@ -13493,7 +13488,7 @@ function GradesPage({
                               </tr>
                             );
                           })}
-                        </React.Fragment>
+                        </Fragment>
                       ))}
                     </tbody>
                   </table>

@@ -1550,8 +1550,18 @@ function WarningsPage({
 }
 
 function formatVietnameseDate(value: string) {
-  const match = value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  return match ? `${match[3]}/${match[2]}/${match[1]}` : value;
+  const isoMatch = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
+  if (isoMatch) return `${isoMatch[3]}/${isoMatch[2]}/${isoMatch[1]}`;
+  return /^\d{2}\/\d{2}\/\d{4}$/.test(value) ? value : "";
+}
+
+function dateValueForInput(value: string) {
+  const isoMatch = /^(\d{4}-\d{2}-\d{2})/.exec(value);
+  if (isoMatch) return isoMatch[1];
+  const vietnameseMatch = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value);
+  return vietnameseMatch
+    ? `${vietnameseMatch[3]}-${vietnameseMatch[2]}-${vietnameseMatch[1]}`
+    : "";
 }
 
 function ProfilePage({ STUDENT }: { STUDENT: StudentInfo }) {
@@ -1863,7 +1873,7 @@ function ProfilePage({ STUDENT }: { STUDENT: StudentInfo }) {
                   setEditInfo({
                     name: profile.name,
                     email: profile.email,
-                    dob: formatVietnameseDate(profile.dateOfBirth),
+                    dob: dateValueForInput(profile.dateOfBirth),
                     gender: profile.gender || "Nam",
                     currentPassword: "",
                   });
@@ -2003,19 +2013,16 @@ function ProfilePage({ STUDENT }: { STUDENT: StudentInfo }) {
                 <div className="ad-form-field">
                   <label>Ngày sinh</label>
                   <input
-                    type="text"
+                    type="date"
                     value={editInfo.dob}
                     onChange={(e) =>
                       setEditInfo((p) => ({ ...p, dob: e.target.value }))
                     }
-                    inputMode="text"
-                    maxLength={10}
-                    placeholder="dd/mm/yyyy"
                     autoComplete="bday"
                     className="ad-form-input"
                   />
                   <span style={{ color: "#64748b", fontSize: "0.72rem" }}>
-                    Nhập ngày/tháng/năm, ví dụ: 05/09/2003.
+                    Chọn ngày sinh; ngày hiển thị theo định dạng ngày/tháng/năm.
                   </span>
                 </div>
                 <div className="ad-form-field">

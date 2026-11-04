@@ -29,6 +29,13 @@ function makeAvatar(name: string) {
     : name.slice(0, 2).toUpperCase();
 }
 
+function formatVietnameseDate(value?: string) {
+  if (!value) return "";
+  const isoMatch = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
+  if (isoMatch) return `${isoMatch[3]}/${isoMatch[2]}/${isoMatch[1]}`;
+  return /^\d{2}\/\d{2}\/\d{4}$/.test(value) ? value : "";
+}
+
 function buildTeacher(account: TeacherAccount) {
   return {
     name: account.name,
@@ -2489,7 +2496,10 @@ function ClassesPage({
               >
                 {[
                   ["Email", detail.student.email || "—"],
-                  ["Ngày sinh", detail.student.dateOfBirth || "—"],
+                  [
+                    "Ngày sinh",
+                    formatVietnameseDate(detail.student.dateOfBirth) || "—",
+                  ],
                   [
                     "Năm học",
                     detail.student.year ? `Năm ${detail.student.year}` : "—",
@@ -4301,7 +4311,7 @@ function WarningsPage({ teacherId }: { teacherId: string }) {
               >
                 {[
                   ["Email", detail.email || "—"],
-                  ["Ngày sinh", detail.dateOfBirth || "—"],
+                  ["Ngày sinh", formatVietnameseDate(detail.dateOfBirth) || "—"],
                   ["Lớp", detail.class || "—"],
                   ["Năm học", detail.year ? `Năm ${detail.year}` : "—"],
                   ["Trạng thái", detail.studentStatus || "—"],
