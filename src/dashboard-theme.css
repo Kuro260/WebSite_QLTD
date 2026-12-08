@@ -1,0 +1,175 @@
+.dashboard-theme-toggle {
+  width: 36px;
+  height: 36px;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 10px;
+  background: #fff;
+  color: #475569;
+  cursor: pointer;
+  transition: background 0.2s, color 0.2s, border-color 0.2s;
+}
+
+.dashboard-theme-toggle:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+
+.dashboard-theme-toggle:focus-visible {
+  outline: 2px solid #6366f1;
+  outline-offset: 2px;
+}
+
+:is(.db-wrapper, .ad-wrapper, .td-wrapper),
+:is(.db-main, .ad-main, .td-main, .db-content, .ad-content, .td-content),
+:is(.db-topbar, .ad-topbar, .td-topbar),
+:is(.db-card, .ad-card, .td-card, .db-stat-card, .ad-stat-card, .ad-overview-stat-card, .td-stat-card, .td-course-card, .td-modal-card, .ad-modal),
+:is(.db-today-session, .db-session, .db-notification-menu),
+:is(.db-table th, .db-table td, .ad-table th, .ad-table td, .td-table th, .td-table td),
+:is(.db-input, .db-search, .db-select-sm, .ad-input, .ad-search, .ad-select-sm, .ad-form-input, .td-input, .td-search, .td-select-sm, .td-grade-input),
+:is(.db-topbar-title, .ad-topbar-title, .td-topbar-title, .db-card-title, .ad-card-title, .td-card-title, .db-topbar-sub, .ad-topbar-sub, .td-topbar-sub),
+:is(.db-icon-btn, .ad-icon-btn, .td-icon-btn) {
+  transition:
+    background-color 240ms ease,
+    color 240ms ease,
+    border-color 240ms ease;
+}
+
+:is(.db-wrapper, .ad-wrapper, .td-wrapper)[data-dashboard-theme="dark"] {
+  color-scheme: dark;
+  color: #e2e8f0;
+  background: #0b1220;
+}
+
+:is(.db-wrapper, .ad-wrapper, .td-wrapper)[data-dashboard-theme="dark"]
+  :is(.db-main, .ad-main, .td-main, .db-content, .ad-content, .td-content) {
+  background: #0b1220;
+}
+
+:is(.db-wrapper, .ad-wrapper, .td-wrapper)[data-dashboard-theme="dark"]
+  :is(.db-topbar, .ad-topbar, .td-topbar) {
+  background: #111827;
+  border-color: #273449;
+}
+
+:is(.db-wrapper, .ad-wrapper, .td-wrapper)[data-dashboard-theme="dark"]
+  :is(.db-topbar-title, .ad-topbar-title, .td-topbar-title, .db-card-title, .ad-card-title, .td-card-title) {
+  color: #f1f5f9;
+}
+
+:is(.db-wrapper, .ad-wrapper, .td-wrapper)[data-dashboard-theme="dark"]
+  :is(.db-topbar-sub, .ad-topbar-sub, .td-topbar-sub) {
+  color: #94a3b8;
+}
+
+:is(.db-wrapper, .ad-wrapper, .td-wrapper)[data-dashboard-theme="dark"]
+  :is(.db-card, .ad-card, .td-card, .db-stat-card, .ad-stat-card, .ad-overview-stat-card, .td-stat-card, .td-course-card, .td-modal-card, .ad-modal, .ad-modal-header, .ad-modal-body, .ad-modal-footer) {
+  background-color: #111827;
+  border-color: #273449;
+  color: #e2e8f0;
+}
+
+:is(.db-wrapper, .ad-wrapper, .td-wrapper)[data-dashboard-theme="dark"]
+  .ad-overview-stat-label {
+  color: #e2e8f0;
+}
+
+:is(.db-wrapper, .ad-wrapper, .td-wrapper)[data-dashboard-theme="dark"]
+  .ad-warning-selection-count {
+  color: #cbd5e1;
+}
+
+:is(.db-wrapper, .ad-wrapper, .td-wrapper)[data-dashboard-theme="dark"]
+  .ad-warning-context-menu {
+  background: #111827;
+  border-color: #273449;
+}
+
+:is(.db-wrapper, .ad-wrapper, .td-wrapper)[data-dashboard-theme="dark"]
+  .ad-warning-context-action {
+  color: #e2e8f0;
+}
+
+:is(.db-wrapper, .ad-wrapper, .td-wrapper)[data-dashboard-theme="dark"]
+  .ad-warning-context-action:hover {
+  background: #1e293b;
+}
+
+:is(.db-wrapper, .ad-wrapper, .td-wrapper)[data-dashboard-theme="dark"]
+  .ad-warning-context-action.warning:hover {
+  background: #422006;
+}
+
+:is(.db-wrapper, .ad-wrapper, .td-wrapper)[data-dashboard-theme="dark"]
+  :is(.db-today-session, .db-session) {
+  background-color: #1e293b;
+}
+
+:is(.db-wrapper, .ad-wrapper, .td-wrapper)[data-dashboard-theme="dark"]
+  .db-notification-menu {
+  background-color: #111827;
+  border-color: #273449;
+}
+
+:is(.db-wrapper, .ad-wrapper, .td-wrapper)[data-dashboard-theme="dark"]
+  :is(.db-table td, .ad-table td, .td-table td) {
+  color: #cbd5e1;
+  border-color: #273449;
+}
+
+:is(.db-wrapper, .ad-wrapper, .td-wrapper)[data-dashboard-theme="dark"]
+  :is(.db-table th, .ad-table th, .td-table th) {
+  color: #94a3b8;
+  border-color: #273449;
+}
+
+:is(.db-wrapper, .ad-wrapper, .td-wrapper)[data-dashboard-theme="dark"]
+  :is(.db-table tr:hover td, .ad-table tr:hover td, .td-table tr:hover td) {
+  background-color: #1e293b;
+}
+
+:is(.db-wrapper, .ad-wrapper, .td-wrapper)[data-dashboard-theme="dark"]
+  :is(.db-input, .db-search, .db-select-sm, .ad-input, .ad-search, .ad-select-sm, .ad-form-input, .td-input, .td-search, .td-select-sm, .td-grade-input) {
+  background-color: #0f172a;
+  border-color: #334155;
+  color: #e2e8f0;
+}
+
+:is(.db-wrapper, .ad-wrapper, .td-wrapper)[data-dashboard-theme="dark"]
+  :is(.db-input, .db-search, .ad-input, .ad-search, .ad-form-input, .td-input, .td-search, .td-grade-input)::placeholder {
+  color: #94a3b8;
+}
+
+:is(.db-wrapper, .ad-wrapper, .td-wrapper)[data-dashboard-theme="dark"]
+  :is(.db-icon-btn, .ad-icon-btn, .td-icon-btn, .dashboard-theme-toggle) {
+  background-color: #1e293b;
+  border-color: #334155;
+  color: #cbd5e1;
+}
+
+:is(.db-wrapper, .ad-wrapper, .td-wrapper)[data-dashboard-theme="dark"]
+  :is(.db-icon-btn, .dashboard-theme-toggle):hover {
+  background-color: #334155;
+}
+
+:is(.db-wrapper, .ad-wrapper, .td-wrapper)[data-dashboard-theme="dark"]
+  :is(.db-modal, .db-modal-card, .db-modal-content, .ad-modal-bg, .td-modal-overlay) {
+  color: #e2e8f0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.db-wrapper, .ad-wrapper, .td-wrapper),
+  :is(.db-main, .ad-main, .td-main, .db-content, .ad-content, .td-content),
+  :is(.db-topbar, .ad-topbar, .td-topbar),
+  :is(.db-card, .ad-card, .td-card, .db-stat-card, .ad-stat-card, .ad-overview-stat-card, .td-stat-card, .td-course-card, .td-modal-card, .ad-modal),
+  :is(.db-today-session, .db-session, .db-notification-menu),
+  :is(.db-table th, .db-table td, .ad-table th, .ad-table td, .td-table th, .td-table td),
+  :is(.db-input, .db-search, .db-select-sm, .ad-input, .ad-search, .ad-select-sm, .ad-form-input, .td-input, .td-search, .td-select-sm, .td-grade-input),
+  :is(.db-topbar-title, .ad-topbar-title, .td-topbar-title, .db-card-title, .ad-card-title, .td-card-title, .db-topbar-sub, .ad-topbar-sub, .td-topbar-sub),
+  :is(.db-icon-btn, .ad-icon-btn, .td-icon-btn, .dashboard-theme-toggle) {
+    transition-duration: 0.01ms;
+  }
+}
