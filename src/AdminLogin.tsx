@@ -344,8 +344,6 @@ export default function AdminLogin({ onLoginSuccess, onBackToMain }: Props) {
               )}
             </button>
           </form>
-<<<<<<< HEAD
-=======
           <button
             type="button"
             className="al-google-btn"
@@ -371,7 +369,6 @@ export default function AdminLogin({ onLoginSuccess, onBackToMain }: Props) {
             </svg>
             Tiếp tục với Google
           </button>
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
         </div>
       </div>
     </div>

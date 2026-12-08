@@ -1,6 +1,3 @@
-<<<<<<< HEAD
-import { useState, useRef, useLayoutEffect, useEffect } from "react";
-=======
 import {
   Fragment,
   useState,
@@ -9,7 +6,6 @@ import {
   useEffect,
   useId,
 } from "react";
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
 import {
   BarChart,
   Bar,
@@ -26,11 +22,8 @@ import {
   Legend,
 } from "recharts";
 import "./admin-dashboard.css";
-<<<<<<< HEAD
-=======
 import "./dashboard-theme.css";
 import { DashboardThemeToggle, useDashboardTheme } from "./dashboardTheme";
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
 import { calculateStudentGpa } from "./store";
 import type {
   StudentAccount,
@@ -49,12 +42,6 @@ import type {
 } from "./store";
 
 const adminAuthHeaders = () => ({
-<<<<<<< HEAD
-  Authorization:
-    "Bearer " + (localStorage.getItem("et_admin_session") || ""),
-});
-
-=======
   Authorization: "Bearer " + (localStorage.getItem("et_admin_session") || ""),
 });
 
@@ -76,7 +63,6 @@ const dateOfBirthForDisplay = (value?: string) => {
   return vietnameseMatch ? value : "";
 };
 
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
 type NavItem =
   | "overview"
   | "students"
@@ -96,28 +82,22 @@ type Props = {
   courses: Course[];
   schedule: ScheduleEntry[];
   classrooms: Classroom[];
-<<<<<<< HEAD
-=======
   onReloadClassrooms: () => Promise<{
     success: boolean;
     classrooms?: Classroom[];
     message?: string;
   }>;
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
   exams: ExamEntry[];
   admins: AdminAccount[];
   faculties: Faculty[];
   majors: Major[];
   classGroups: ClassGroup[];
   courseSections: CourseSection[];
-<<<<<<< HEAD
-=======
   onReloadCourseSections: () => Promise<{
     success: boolean;
     sections?: CourseSection[];
     message?: string;
   }>;
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
   grades: StudentGrade[];
   gradeLoadError: string;
   gradeLoading: boolean;
@@ -209,14 +189,11 @@ type Props = {
   onUpdateCourseSection: (
     s: CourseSection,
   ) => void | Promise<{ success: boolean; message?: string }>;
-<<<<<<< HEAD
-=======
   onCloseCourseSections: (
     scope: "all" | "faculty" | "section",
     faculty?: string,
     sectionId?: string,
   ) => Promise<{ success: boolean; message?: string; updatedCount?: number }>;
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
   onDeleteCourseSection: (
     id: string,
   ) => void | Promise<{ success: boolean; message?: string }>;
@@ -431,8 +408,6 @@ function SubTabs({
   );
 }
 
-<<<<<<< HEAD
-=======
 function SearchableFilterSelect({
   id,
   label,
@@ -586,7 +561,6 @@ function SearchableFilterSelect({
   );
 }
 
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
 function ConfirmDialog({
   message,
   onConfirm,
@@ -652,15 +626,10 @@ function OverviewPage({
   courses,
   faculties: facs,
   onOpenWarningStudent,
-<<<<<<< HEAD
-}: Pick<Props, "students" | "teachers" | "courses" | "faculties"> & {
-  onOpenWarningStudent: (student: StudentAccount) => void;
-=======
   onNavigate,
 }: Pick<Props, "students" | "teachers" | "courses" | "faculties"> & {
   onOpenWarningStudent: (student: StudentAccount) => void;
   onNavigate: (page: NavItem, warningTab?: "issued" | "attention") => void;
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
 }) {
   const [recentActivitiesFromApi, setRecentActivitiesFromApi] = useState<
     {
@@ -722,55 +691,26 @@ function OverviewPage({
 
   const warned = students.filter((s) => s.status === "warning").length;
   const active = students.filter((s) => s.status === "active").length;
-<<<<<<< HEAD
-  const studentsWithGpa = students.filter((student) => student.hasGradedCourses);
-=======
   const studentsWithGpa = students.filter(
     (student) => student.hasGradedCourses,
   );
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
   const avgGpa = studentsWithGpa.length
     ? (
         studentsWithGpa.reduce((total, student) => total + student.gpa, 0) /
         studentsWithGpa.length
       ).toFixed(2)
     : "—";
-<<<<<<< HEAD
-  const atRisk = students.filter(
-    (s) => {
-      const warningLevel = Number(s.warningLevel ?? 0);
-      if (
-        warningLevel === 1 ||
-        s.status === "graduated" ||
-        s.status === "dropout"
-      ) {
-        return false;
-      }
-
-      return (
-        warningLevel >= 2 ||
-        (s.hasGradedCourses && s.gpa < 2.5) ||
-        (s.failedCourses ?? 0) > 0 ||
-        (s.debtCredits ?? 0) >= 10
-      );
-    },
-=======
   const levelTwoWarningStudents = students.filter(
     (student) =>
       Number(student.warningLevel ?? 0) === 2 && student.status !== "graduated",
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
   );
 
   const reasons = (s: StudentAccount) => {
     const r: string[] = [];
     if ((s.warningLevel ?? 0) > 0)
       r.push(`Đã nhận cảnh báo mức ${s.warningLevel}`);
-<<<<<<< HEAD
-    if (s.hasGradedCourses && s.gpa < 2.5) r.push(`GPA ${s.gpa}`);
-=======
     if (s.hasGradedCourses && s.gpa < 2.5)
       r.push(`GPA ${s.gpa.toFixed(2)}`);
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
     if ((s.failedCourses ?? 0) > 0) r.push(`${s.failedCourses} môn F`);
     if ((s.debtCredits ?? 0) >= 10) r.push(`Nợ ${s.debtCredits} TC`);
     return r;
@@ -813,8 +753,6 @@ function OverviewPage({
       time,
     };
   });
-<<<<<<< HEAD
-=======
   const activityDestination = (
     activity: (typeof recentActivities)[number],
   ): NavItem => {
@@ -842,7 +780,6 @@ function OverviewPage({
     if (text.includes("sinh viên")) return "students";
     return "stats";
   };
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
 
   return (
     <div className="ad-page">
@@ -858,10 +795,7 @@ function OverviewPage({
         {[
           {
             label: "Tổng sinh viên",
-<<<<<<< HEAD
-=======
             destination: "students" as const,
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
             value: students.length,
             sub: `${active} đang học`,
             color: "#4f46e5",
@@ -869,10 +803,7 @@ function OverviewPage({
           },
           {
             label: "Tổng giảng viên",
-<<<<<<< HEAD
-=======
             destination: "teachers" as const,
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
             value: teachers.length,
             sub: `${teachers.filter((t) => t.status === "active").length} hoạt động`,
             color: "#0891b2",
@@ -880,10 +811,7 @@ function OverviewPage({
           },
           {
             label: "Tổng môn học",
-<<<<<<< HEAD
-=======
             destination: "courses" as const,
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
             value: courses.length,
             sub: `${courses.filter((c) => c.status === "ongoing").length} đang mở`,
             color: "#059669",
@@ -891,40 +819,21 @@ function OverviewPage({
           },
           {
             label: "Tổng khoa",
-<<<<<<< HEAD
-=======
             destination: "academia" as const,
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
             value: facs.length,
             sub: "đơn vị đào tạo",
             color: "#8b5cf6",
             icon: "M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-2 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4",
           },
           {
-<<<<<<< HEAD
-            label: "Cần chú ý",
-            value: warned + atRisk.filter((s) => s.status !== "warning").length,
-            sub: `${warned} cảnh báo · ${atRisk.filter((s) => s.status !== "warning").length} rủi ro`,
-=======
             label: "Cần được chú ý",
             destination: "warnings" as const,
             value: levelTwoWarningStudents.length,
             sub: "đang ở mức cảnh báo 2",
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
             color: "#ef4444",
             icon: "M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z",
           },
         ].map((c) => (
-<<<<<<< HEAD
-          <div
-            key={c.label}
-            style={{
-              background: "#fff",
-              borderRadius: 18,
-              padding: "20px 20px 16px",
-              boxShadow: "0 1px 6px rgba(0,0,0,0.06)",
-              border: "1px solid #f1f3fa",
-=======
           <button
             key={c.label}
             type="button"
@@ -937,7 +846,6 @@ function OverviewPage({
             }
             aria-label={`Mở mục ${c.label}`}
             style={{
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
               display: "flex",
               flexDirection: "column",
               gap: 8,
@@ -969,17 +877,10 @@ function OverviewPage({
               {c.value}
             </p>
             <p
-<<<<<<< HEAD
-              style={{
-                fontSize: "0.82rem",
-                fontWeight: 700,
-                color: "#0f172a",
-=======
               className="ad-overview-stat-label"
               style={{
                 fontSize: "0.82rem",
                 fontWeight: 700,
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
                 margin: 0,
               }}
             >
@@ -988,19 +889,11 @@ function OverviewPage({
             <p style={{ fontSize: "0.72rem", color: "#94a3b8", margin: 0 }}>
               {c.sub}
             </p>
-<<<<<<< HEAD
-          </div>
-        ))}
-      </div>
-
-      {/* ── Main row: at-risk table + activity + faculty chart ── */}
-=======
           </button>
         ))}
       </div>
 
       {/* ── Main row: level-two warnings + activity + faculty chart ── */}
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
       <div
         style={{
           display: "grid",
@@ -1009,19 +902,11 @@ function OverviewPage({
           marginBottom: 20,
         }}
       >
-<<<<<<< HEAD
-        {/* At-risk table */}
-        <div className="ad-card" style={{ padding: 0, overflow: "hidden" }}>
-          <div className="ad-card-header" style={{ padding: "18px 22px 14px" }}>
-            <h3 className="ad-card-title">Sinh viên cần được chú ý</h3>
-            {atRisk.length > 0 && (
-=======
         {/* Level-two warning table */}
         <div className="ad-card" style={{ padding: 0, overflow: "hidden" }}>
           <div className="ad-card-header" style={{ padding: "18px 22px 14px" }}>
             <h3 className="ad-card-title">Sinh viên cần được chú ý</h3>
             {levelTwoWarningStudents.length > 0 && (
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
               <span
                 style={{
                   fontSize: "0.73rem",
@@ -1032,19 +917,11 @@ function OverviewPage({
                   padding: "3px 12px",
                 }}
               >
-<<<<<<< HEAD
-                {atRisk.length} sinh viên
-              </span>
-            )}
-          </div>
-          {atRisk.length === 0 ? (
-=======
                 {levelTwoWarningStudents.length} sinh viên
               </span>
             )}
           </div>
           {levelTwoWarningStudents.length === 0 ? (
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
             <div
               style={{
                 textAlign: "center",
@@ -1070,11 +947,7 @@ function OverviewPage({
                   </tr>
                 </thead>
                 <tbody>
-<<<<<<< HEAD
-                  {atRisk.map((s) => (
-=======
                   {levelTwoWarningStudents.map((s) => (
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
                     <tr
                       key={s.id}
                       role="link"
@@ -1111,11 +984,7 @@ function OverviewPage({
                         <span
                           className={`ad-score ${s.hasGradedCourses ? (s.gpa >= 3.2 ? "good" : s.gpa >= 2.5 ? "ok" : "bad") : ""}`}
                         >
-<<<<<<< HEAD
-                          {s.gpa}
-=======
                           {s.hasGradedCourses ? s.gpa.toFixed(2) : "—"}
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
                         </span>
                       </td>
                       <td>
@@ -1197,26 +1066,18 @@ function OverviewPage({
             {recentActivities.map((a, i) => (
               <div
                 key={a.id}
-<<<<<<< HEAD
-=======
                 role="button"
                 tabIndex={0}
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
                 style={{
                   display: "flex",
                   gap: 12,
                   padding: "11px 0",
-<<<<<<< HEAD
-=======
                   cursor: "pointer",
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
                   borderBottom:
                     i < recentActivities.length - 1
                       ? "1px solid #f8f9fc"
                       : "none",
                 }}
-<<<<<<< HEAD
-=======
                 onClick={() => onNavigate(activityDestination(a))}
                 onKeyDown={(event) => {
                   if (event.key === "Enter" || event.key === " ") {
@@ -1224,7 +1085,6 @@ function OverviewPage({
                     onNavigate(activityDestination(a));
                   }
                 }}
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
               >
                 <span style={{ fontSize: "1rem", flexShrink: 0, marginTop: 1 }}>
                   {a.icon}
@@ -1284,22 +1144,13 @@ function AcademicWarningsPage({
   ) => void;
   initialSubTab: "issued" | "attention";
 }) {
-<<<<<<< HEAD
-  const [subTab, setSubTab] = useState<"issued" | "attention">(
-    initialSubTab,
-  );
-=======
   const [subTab, setSubTab] = useState<"issued" | "attention">(initialSubTab);
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
   const [search, setSearch] = useState("");
   const [classFilter, setClassFilter] = useState("all");
   const [level, setLevel] = useState("all");
   const [selected, setSelected] = useState<string[]>([]);
-<<<<<<< HEAD
-=======
   const [selectionMode, setSelectionMode] = useState(false);
   const [warningQueue, setWarningQueue] = useState<string[]>([]);
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
   const [toast, setToast] = useState("");
   const [warningMenu, setWarningMenu] = useState<{
     x: number;
@@ -1334,13 +1185,7 @@ function AcademicWarningsPage({
   const getCurrentLevel = (student: StudentAccount) =>
     Math.min(
       Math.max(
-<<<<<<< HEAD
-        Number(
-          warningLevelOverrides[student.id] ?? student.warningLevel ?? 0,
-        ),
-=======
         Number(warningLevelOverrides[student.id] ?? student.warningLevel ?? 0),
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
         0,
       ),
       3,
@@ -1394,15 +1239,10 @@ function AcademicWarningsPage({
     }
 
     if (getCurrentLevel(student) > 0) {
-<<<<<<< HEAD
-      if (student.gpa < 2) reasons.push(`GPA dưới 2.0 (${student.gpa})`);
-      else if (student.gpa < 2.5) reasons.push(`GPA thấp (${student.gpa})`);
-=======
       if (student.gpa < 2)
         reasons.push(`GPA dưới 2.0 (${student.gpa.toFixed(2)})`);
       else if (student.gpa < 2.5)
         reasons.push(`GPA thấp (${student.gpa.toFixed(2)})`);
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
       if ((student.failedCourses ?? 0) > 0)
         reasons.push(`${student.failedCourses} môn điểm F`);
       if ((student.debtCredits ?? 0) >= 10)
@@ -1464,19 +1304,6 @@ function AcademicWarningsPage({
   const visibleIds = filtered.map((student) => student.id);
   const allVisibleSelected =
     visibleIds.length > 0 && visibleIds.every((id) => selected.includes(id));
-<<<<<<< HEAD
-  const warnedCount = issuedStudents.length;
-  const pendingCount = attentionStudents.length;
-  const urgentCount = attentionStudents.length;
-  const averageGpa = attentionStudents.length
-    ? (
-        attentionStudents.reduce(
-          (sum, student) => sum + Number(student.gpa),
-          0,
-        ) / attentionStudents.length
-      ).toFixed(2)
-    : "0.00";
-=======
   const selectedWarningTargets = students.filter(
     (student) =>
       selected.includes(student.id) &&
@@ -1485,7 +1312,6 @@ function AcademicWarningsPage({
       student.status !== "dropout",
   );
   const warnedCount = issuedStudents.length;
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
 
   const updateWarningStatus = (
     student: StudentAccount,
@@ -1500,17 +1326,12 @@ function AcademicWarningsPage({
     );
   };
 
-<<<<<<< HEAD
-  const openWarningForm = async (student: StudentAccount) => {
-    setWarningMenu(null);
-=======
   const openWarningForm = async (
     student: StudentAccount,
     continueQueue = false,
   ) => {
     setWarningMenu(null);
     if (!continueQueue) setWarningQueue([]);
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
     setWarningTarget(student);
     setWarningHistory([]);
     setWarningNote("");
@@ -1528,10 +1349,7 @@ function AcademicWarningsPage({
       setWarningHistory(data);
     } catch (error) {
       console.error("❌ Lỗi lấy lịch sử cảnh báo:", error);
-<<<<<<< HEAD
-=======
       setWarningQueue([]);
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
       showToast("Không lấy được lịch sử cảnh báo của sinh viên.");
     } finally {
       setWarningLoading(false);
@@ -1604,8 +1422,6 @@ function AcademicWarningsPage({
           ? `Đã phát hành Cảnh báo Mức độ ${savedLevel} cho ${warningTarget.name}, nhưng chưa đồng bộ được danh sách sinh viên.`
           : `Đã phát hành Cảnh báo Mức độ ${savedLevel} cho ${warningTarget.name}.`,
       );
-<<<<<<< HEAD
-=======
       const [nextStudentId, ...remainingQueue] = warningQueue;
       if (nextStudentId) {
         const nextStudent = students.find(
@@ -1623,7 +1439,6 @@ function AcademicWarningsPage({
         setWarningQueue([]);
         setWarningTarget(null);
       }
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
     } catch (error) {
       console.error("❌ Lỗi gửi cảnh báo:", error);
       showToast(
@@ -1635,17 +1450,6 @@ function AcademicWarningsPage({
   };
 
   const issueSelectedWarnings = () => {
-<<<<<<< HEAD
-    const targets = students.filter(
-      (student) =>
-        selected.includes(student.id) && getCurrentLevel(student) === 0,
-    );
-    targets.forEach((student) => void openWarningForm(student));
-    setSelected([]);
-    if (targets.length === 0) {
-      showToast("Các sinh viên đã chọn đều đã có mức cảnh báo.");
-    }
-=======
     const targets = selectedWarningTargets;
     setSelected([]);
     setSelectionMode(false);
@@ -1655,45 +1459,10 @@ function AcademicWarningsPage({
     }
     setWarningQueue(targets.slice(1).map((student) => student.id));
     void openWarningForm(targets[0], true);
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
   };
 
   return (
     <div className="ad-page">
-<<<<<<< HEAD
-      <div className="ad-stats-grid">
-        <StatCard
-          label="Đang cảnh báo"
-          value={warnedCount}
-          sub="sinh viên đang hiển thị"
-          color="#d97706"
-          icon="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
-        />
-        <StatCard
-          label="Chưa xử lý"
-          value={pendingCount}
-          sub="trường hợp cần xem xét"
-          color="#4f46e5"
-          icon="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"
-        />
-        <StatCard
-          label="Mức khẩn cấp"
-          value={urgentCount}
-          sub="bao gồm sinh viên ở Mức cảnh báo 2"
-          color="#ef4444"
-          icon="M18.364 5.636l-12.728 12.728m0-12.728l12.728 12.728"
-        />
-        <StatCard
-          label="GPA trung bình"
-          value={averageGpa}
-          sub="trong nhóm cần theo dõi"
-          color="#0891b2"
-          icon="M4 19h16M6 16l4-4 3 3 5-7"
-        />
-      </div>
-
-=======
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
       <SubTabs
         tabs={[
           { id: "issued", label: `Đang cảnh báo (${warnedCount})` },
@@ -1706,11 +1475,8 @@ function AcademicWarningsPage({
         onChange={(id) => {
           setSubTab(id as "issued" | "attention");
           setSelected([]);
-<<<<<<< HEAD
-=======
           setSelectionMode(false);
           setWarningQueue([]);
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
           setWarningMenu(null);
         }}
       />
@@ -1723,11 +1489,6 @@ function AcademicWarningsPage({
                 ? `Danh sách cảnh báo (${filtered.length})`
                 : `Danh sách sinh viên cần được chú ý (${filtered.length})`}
             </h3>
-<<<<<<< HEAD
-            <p>Nhấp chuột phải vào sinh viên để gửi mức cảnh báo tiếp theo.</p>
-          </div>
-          <div className="ad-warning-filters">
-=======
             <p>
               {selectionMode
                 ? "Chọn các ô bên cạnh sinh viên; nhấp chuột phải để mở thao tác."
@@ -1759,7 +1520,6 @@ function AcademicWarningsPage({
                 </button>
               </>
             )}
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
             <input
               className="ad-search"
               placeholder="Tìm tên, MSSV, email..."
@@ -1791,17 +1551,6 @@ function AcademicWarningsPage({
               <option value="warning">Chưa cảnh báo - cảnh báo</option>
               <option value="watch">Theo dõi</option>
             </select>
-<<<<<<< HEAD
-            {selected.length > 0 && (
-              <button
-                className="ad-btn-primary"
-                onClick={issueSelectedWarnings}
-              >
-                Gửi cảnh báo ({selected.length})
-              </button>
-            )}
-=======
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
           </div>
         </div>
 
@@ -1809,22 +1558,6 @@ function AcademicWarningsPage({
           <table className="ad-table">
             <thead>
               <tr>
-<<<<<<< HEAD
-                <th style={{ width: 42 }}>
-                  <input
-                    type="checkbox"
-                    aria-label="Chọn tất cả sinh viên đang hiển thị"
-                    checked={allVisibleSelected}
-                    onChange={() =>
-                      setSelected((current) =>
-                        allVisibleSelected
-                          ? current.filter((id) => !visibleIds.includes(id))
-                          : Array.from(new Set([...current, ...visibleIds])),
-                      )
-                    }
-                  />
-                </th>
-=======
                 {selectionMode && (
                   <th style={{ width: 42 }}>
                     <input
@@ -1841,7 +1574,6 @@ function AcademicWarningsPage({
                     />
                   </th>
                 )}
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
                 <th>Sinh viên</th>
                 <th>Lớp</th>
                 <th>GPA</th>
@@ -1853,14 +1585,10 @@ function AcademicWarningsPage({
             <tbody>
               {filtered.length === 0 && (
                 <tr>
-<<<<<<< HEAD
-                  <td colSpan={7} className="ad-warning-empty">
-=======
                   <td
                     colSpan={selectionMode ? 7 : 6}
                     className="ad-warning-empty"
                   >
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
                     Không có sinh viên phù hợp với bộ lọc.
                   </td>
                 </tr>
@@ -1885,22 +1613,6 @@ function AcademicWarningsPage({
                     }}
                     style={{ cursor: "context-menu" }}
                   >
-<<<<<<< HEAD
-                    <td>
-                      <input
-                        type="checkbox"
-                        aria-label={`Chọn ${student.name}`}
-                        checked={selected.includes(student.id)}
-                        onChange={() =>
-                          setSelected((current) =>
-                            current.includes(student.id)
-                              ? current.filter((id) => id !== student.id)
-                              : [...current, student.id],
-                          )
-                        }
-                      />
-                    </td>
-=======
                     {selectionMode && (
                       <td>
                         <input
@@ -1917,7 +1629,6 @@ function AcademicWarningsPage({
                         />
                       </td>
                     )}
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
                     <td>
                       <strong className="ad-warning-student">
                         {student.name}
@@ -2024,10 +1735,7 @@ function AcademicWarningsPage({
 
       {warningMenu && (
         <div
-<<<<<<< HEAD
-=======
           className="ad-warning-context-menu"
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
           ref={(node) => {
             if (node) {
               const rect = node.getBoundingClientRect();
@@ -2049,38 +1757,11 @@ function AcademicWarningsPage({
             minWidth: 190,
             padding: 8,
             borderRadius: 10,
-<<<<<<< HEAD
-            background: "#fff",
-            border: "1px solid #e2e6f3",
-            boxShadow: "0 8px 32px rgba(0,0,0,0.18)",
-=======
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
             left: warningMenu.x,
             top: warningMenu.y,
           }}
           onClick={() => setWarningMenu(null)}
         >
-<<<<<<< HEAD
-          {getCurrentLevel(warningMenu.student) < 3 && (
-            <button
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 9,
-                width: "100%",
-                padding: "9px 16px",
-                background: "none",
-                border: "none",
-                cursor: "pointer",
-                fontSize: "0.84rem",
-                color: "#d97706",
-                textAlign: "left",
-              }}
-              onMouseEnter={(e) =>
-                (e.currentTarget.style.background = "#fffbeb")
-              }
-              onMouseLeave={(e) => (e.currentTarget.style.background = "none")}
-=======
           <button
             className="ad-warning-context-action"
             onClick={(event) => {
@@ -2102,7 +1783,6 @@ function AcademicWarningsPage({
             <button
               className="ad-warning-context-action warning"
               style={{ color: "#d97706" }}
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
               onClick={() => void openWarningForm(warningMenu.student)}
             >
               <span>⚠️</span> Cảnh báo mức{" "}
@@ -2114,29 +1794,7 @@ function AcademicWarningsPage({
             getCurrentLevel(warningMenu.student) < 3 &&
             pendingWarningChanges[warningMenu.student.id] !== "active" && (
               <button
-<<<<<<< HEAD
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 9,
-                  width: "100%",
-                  padding: "9px 16px",
-                  background: "none",
-                  border: "none",
-                  cursor: "pointer",
-                  fontSize: "0.84rem",
-                  color: "#374151",
-                  textAlign: "left",
-                }}
-                onMouseEnter={(e) =>
-                  (e.currentTarget.style.background = "#f8fafc")
-                }
-                onMouseLeave={(e) =>
-                  (e.currentTarget.style.background = "none")
-                }
-=======
                 className="ad-warning-context-action"
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
                 onClick={() =>
                   updateWarningStatus(warningMenu.student, "active")
                 }
@@ -2147,27 +1805,7 @@ function AcademicWarningsPage({
 
           {pendingWarningChanges[warningMenu.student.id] === "active" && (
             <button
-<<<<<<< HEAD
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 9,
-                width: "100%",
-                padding: "9px 16px",
-                background: "none",
-                border: "none",
-                cursor: "pointer",
-                fontSize: "0.84rem",
-                color: "#374151",
-                textAlign: "left",
-              }}
-              onMouseEnter={(e) =>
-                (e.currentTarget.style.background = "#f8fafc")
-              }
-              onMouseLeave={(e) => (e.currentTarget.style.background = "none")}
-=======
               className="ad-warning-context-action"
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
               onClick={() =>
                 updateWarningStatus(warningMenu.student, "warning")
               }
@@ -2181,16 +1819,12 @@ function AcademicWarningsPage({
       {warningTarget && (
         <div
           className="ad-modal-bg"
-<<<<<<< HEAD
-          onClick={() => !warningSaving && setWarningTarget(null)}
-=======
           onClick={() => {
             if (!warningSaving) {
               setWarningQueue([]);
               setWarningTarget(null);
             }
           }}
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
         >
           <div
             className="ad-modal"
@@ -2207,16 +1841,12 @@ function AcademicWarningsPage({
               <h3>⚠️ Cảnh báo học vụ</h3>
               <button
                 className="ad-modal-close"
-<<<<<<< HEAD
-                onClick={() => !warningSaving && setWarningTarget(null)}
-=======
                 onClick={() => {
                   if (!warningSaving) {
                     setWarningQueue([]);
                     setWarningTarget(null);
                   }
                 }}
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
               >
                 ✕
               </button>
@@ -2448,16 +2078,12 @@ function AcademicWarningsPage({
             >
               <button
                 className="ad-btn-ghost"
-<<<<<<< HEAD
-                onClick={() => !warningSaving && setWarningTarget(null)}
-=======
                 onClick={() => {
                   if (!warningSaving) {
                     setWarningQueue([]);
                     setWarningTarget(null);
                   }
                 }}
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
                 disabled={warningSaving}
               >
                 Hủy
@@ -2509,10 +2135,7 @@ function StudentsPage({
   onDelete: (id: string) => void;
 }) {
   const [search, setSearch] = useState("");
-<<<<<<< HEAD
-=======
   const [studentListReveal, setStudentListReveal] = useState(0);
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
   const [fac, setFac] = useState("all");
   const [gpaFilter, setGpaFilter] = useState("all");
   const [editing, setEditing] = useState<StudentAccount | null>(null);
@@ -2586,12 +2209,6 @@ function StudentsPage({
     dropout: "inactive",
   };
 
-<<<<<<< HEAD
-  const studentFacultyNames = Array.from(
-    new Set(students.map((s) => s.faculty).filter(Boolean)),
-  );
-=======
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
   const filtered = students.filter((s) => {
     const matchesSearch =
       s.name.toLowerCase().includes(search.toLowerCase()) ||
@@ -2614,10 +2231,7 @@ function StudentsPage({
     setSearch("");
     setFac("all");
     setGpaFilter("all");
-<<<<<<< HEAD
-=======
     setStudentListReveal((current) => current + 1);
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
   };
 
   const showToast = (msg: string) => {
@@ -2627,12 +2241,8 @@ function StudentsPage({
 
   const getReasons = (s: StudentAccount) => {
     const r: string[] = [];
-<<<<<<< HEAD
-    if (s.hasGradedCourses && s.gpa < 2.5) r.push(`GPA thấp (${s.gpa})`);
-=======
     if (s.hasGradedCourses && s.gpa < 2.5)
       r.push(`GPA thấp (${s.gpa.toFixed(2)})`);
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
     if ((s.failedCourses ?? 0) > 0) r.push(`Có ${s.failedCourses} môn F`);
     if ((s.debtCredits ?? 0) >= 10) r.push(`Nợ ${s.debtCredits} tín chỉ`);
     if ((s.dGrades ?? 0) >= 4) r.push(`Có ${s.dGrades} môn điểm D`);
@@ -2641,11 +2251,7 @@ function StudentsPage({
 
   const openEdit = (s: StudentAccount) => {
     setEditing(s);
-<<<<<<< HEAD
-    setForm({ ...s });
-=======
     setForm({ ...s, dateOfBirth: dateOfBirthForInput(s.dateOfBirth) });
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
     setShowForm(true);
   };
 
@@ -2674,27 +2280,6 @@ function StudentsPage({
       return;
     }
 
-<<<<<<< HEAD
-    // Chuẩn hóa ngày sinh: người dùng nhập 02042006 -> 02/04/2006.
-    // API/SQL Server nhận yyyy-MM-dd.
-    let normalizedDate = "";
-    if (form.dateOfBirth) {
-      const digits = String(form.dateOfBirth).replace(/\D/g, "");
-      if (digits.length !== 8) {
-        showToast("Ngày sinh phải đủ 8 số, ví dụ: 02042006");
-        return;
-      }
-
-      const day = Number(digits.slice(0, 2));
-      const month = Number(digits.slice(2, 4));
-      const year = Number(digits.slice(4, 8));
-      const testDate = new Date(year, month - 1, day);
-
-      if (
-        testDate.getFullYear() !== year ||
-        testDate.getMonth() !== month - 1 ||
-        testDate.getDate() !== day
-=======
     let normalizedDate = "";
     if (form.dateOfBirth) {
       const inputDate = String(form.dateOfBirth);
@@ -2708,19 +2293,11 @@ function StudentsPage({
       if (
         Number.isNaN(parsed.getTime()) ||
         parsed.toISOString().slice(0, 10) !== inputDate
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
       ) {
         showToast("Ngày sinh không hợp lệ.");
         return;
       }
-<<<<<<< HEAD
-
-      normalizedDate = `${year.toString().padStart(4, "0")}-${month
-        .toString()
-        .padStart(2, "0")}-${day.toString().padStart(2, "0")}`;
-=======
       normalizedDate = `${year}-${month}-${day}`;
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
     }
 
     const payload = {
@@ -2859,15 +2436,9 @@ function StudentsPage({
               onChange={(e) => setFac(e.target.value)}
             >
               <option value="all">Tất cả khoa</option>
-<<<<<<< HEAD
-              {studentFacultyNames.map((f) => (
-                <option key={f} value={f}>
-                  {f}
-=======
               {faculties.map((faculty) => (
                 <option key={faculty.id} value={faculty.name}>
                   {faculty.name}
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
                 </option>
               ))}
             </select>
@@ -2924,11 +2495,6 @@ function StudentsPage({
                   </td>
                 </tr>
               )}
-<<<<<<< HEAD
-              {filtered.map((s) => (
-                <tr
-                  key={s.id}
-=======
               {filtered.map((s, index) => (
                 <tr
                   key={`${s.id}-${studentListReveal}`}
@@ -2937,16 +2503,11 @@ function StudentsPage({
                     cursor: "pointer",
                     animationDelay: `${Math.min(index, 12) * 20}ms`,
                   }}
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
                   onDoubleClick={() => setDetail(s)}
                   onContextMenu={(e) => {
                     e.preventDefault();
                     setCtxMenu({ x: e.clientX, y: e.clientY, student: s });
                   }}
-<<<<<<< HEAD
-                  style={{ cursor: "pointer" }}
-=======
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
                 >
                   <td>
                     <span className="ad-code">{s.id}</span>
@@ -3119,25 +2680,6 @@ function StudentsPage({
                   <label>Ngày sinh</label>
                   <input
                     className="ad-form-input"
-<<<<<<< HEAD
-                    type="text"
-                    inputMode="numeric"
-                    maxLength={10}
-                    placeholder="dd/mm/yyyy (ví dụ 02042006)"
-                    value={form.dateOfBirth || ""}
-                    onChange={(e) => {
-                      const digits = e.target.value
-                        .replace(/\D/g, "")
-                        .slice(0, 8);
-                      let value = digits;
-                      if (digits.length > 4) {
-                        value = `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
-                      } else if (digits.length > 2) {
-                        value = `${digits.slice(0, 2)}/${digits.slice(2)}`;
-                      }
-                      setForm((f) => ({ ...f, dateOfBirth: value }));
-                    }}
-=======
                     type="date"
                     value={form.dateOfBirth || ""}
                     onChange={(e) =>
@@ -3146,7 +2688,6 @@ function StudentsPage({
                         dateOfBirth: e.target.value,
                       }))
                     }
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
                   />
                 </div>
                 <div className="ad-form-field">
@@ -3177,13 +2718,9 @@ function StudentsPage({
                       setForm((f) => ({ ...f, password: e.target.value }))
                     }
                     placeholder={
-<<<<<<< HEAD
-                      editing ? "Để trống nếu không đổi mật khẩu" : "Nhập mật khẩu"
-=======
                       editing
                         ? "Để trống nếu không đổi mật khẩu"
                         : "Nhập mật khẩu"
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
                     }
                   />
                 </div>
@@ -3484,11 +3021,7 @@ function StudentsPage({
               >
                 {[
                   ["Email", detail.email],
-<<<<<<< HEAD
-                  ["Ngày sinh", detail.dateOfBirth || "—"],
-=======
                   ["Ngày sinh", dateOfBirthForDisplay(detail.dateOfBirth) || "—"],
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
                   ["Khoa", detail.faculty],
                   ["Năm học", `Năm ${detail.year}`],
                   ["Lớp", (detail as any).class ?? "—"],
@@ -4069,10 +3602,7 @@ function TeachersPage({
 }) {
   const [sub, setSub] = useState<"list" | "assign">("list");
   const [search, setSearch] = useState("");
-<<<<<<< HEAD
-=======
   const [teacherListReveal, setTeacherListReveal] = useState(0);
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
   const [editing, setEditing] = useState<TeacherAccount | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState<Partial<TeacherAccount>>({});
@@ -4139,10 +3669,7 @@ function TeachersPage({
   const resetTeacherFilters = () => {
     setSearch("");
     setFacFilter("all");
-<<<<<<< HEAD
-=======
     setTeacherListReveal((current) => current + 1);
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
   };
 
   const teacherFaculties = Array.from(
@@ -4164,15 +3691,11 @@ function TeachersPage({
 
   const openEdit = (t: TeacherAccount) => {
     setEditing(t);
-<<<<<<< HEAD
-    setForm({ ...t, password: "" });
-=======
     setForm({
       ...t,
       dateOfBirth: dateOfBirthForInput(t.dateOfBirth),
       password: "",
     });
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
     setFormError("");
     setShowForm(true);
   };
@@ -4345,25 +3868,6 @@ function TeachersPage({
     return `${lastName}${initials}@university.edu.vn`;
   };
 
-<<<<<<< HEAD
-  const formatTeacherDob = (value: string) => {
-    const digits = value.replace(/\D/g, "").slice(0, 8);
-    if (digits.length <= 2) return digits;
-    if (digits.length <= 4) return `${digits.slice(0, 2)}/${digits.slice(2)}`;
-    return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
-  };
-
-  const formatTeacherDobForDisplay = (value?: string) => {
-    if (!value) return "";
-    if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-      const [y, m, d] = value.split("-");
-      return `${d}/${m}/${y}`;
-    }
-    return value;
-  };
-
-=======
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
   return (
     <div className="ad-page" onClick={() => setCtxMenu(null)}>
       {ctxMenu && (
@@ -4534,11 +4038,7 @@ function TeachersPage({
                     </td>
                   </tr>
                 )}
-<<<<<<< HEAD
-                {filtered.map((t) => {
-=======
                 {filtered.map((t, index) => {
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
                   const dbAssigns = teachingAssignments.filter(
                     (a: any) => a.MaGV === t.id,
                   );
@@ -4552,24 +4052,16 @@ function TeachersPage({
                   ).length;
                   return (
                     <tr
-<<<<<<< HEAD
-                      key={t.id}
-=======
                       key={`${t.id}-${teacherListReveal}`}
                       className="ad-list-reset-reveal"
                       style={{
                         cursor: "context-menu",
                         animationDelay: `${Math.min(index, 12) * 20}ms`,
                       }}
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
                       onContextMenu={(e) => {
                         e.preventDefault();
                         setCtxMenu({ x: e.clientX, y: e.clientY, teacher: t });
                       }}
-<<<<<<< HEAD
-                      style={{ cursor: "context-menu" }}
-=======
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
                     >
                       <td>
                         <span
@@ -4589,11 +4081,7 @@ function TeachersPage({
                         {stripTitle(t.name)}
                       </td>
                       <td style={{ fontSize: "0.78rem", color: "#64748b" }}>
-<<<<<<< HEAD
-                        {formatTeacherDobForDisplay(t.dateOfBirth) || "—"}
-=======
                         {dateOfBirthForDisplay(t.dateOfBirth) || "—"}
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
                       </td>
                       <td style={{ fontSize: "0.78rem", color: "#374151" }}>
                         {t.email}
@@ -4835,11 +4323,7 @@ function TeachersPage({
                     t.email.toLowerCase().includes(search.toLowerCase()) ||
                     t.faculty.toLowerCase().includes(search.toLowerCase())),
               )
-<<<<<<< HEAD
-              .map((t) => {
-=======
               .map((t, index) => {
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
                 const dbAssigns = teachingAssignments.filter(
                   (a: any) => a.MaGV === t.id,
                 );
@@ -4851,20 +4335,13 @@ function TeachersPage({
 
                 return (
                   <div
-<<<<<<< HEAD
-                    key={t.id}
-=======
                     key={`${t.id}-${teacherListReveal}`}
                     className="ad-list-reset-reveal"
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
                     style={{
                       marginBottom: 16,
                       paddingBottom: 16,
                       borderBottom: "1px solid #f0f0ff",
-<<<<<<< HEAD
-=======
                       animationDelay: `${Math.min(index, 12) * 20}ms`,
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
                     }}
                   >
                     <button
@@ -5188,18 +4665,6 @@ function TeachersPage({
                   <label>Ngày sinh</label>
                   <input
                     className="ad-form-input"
-<<<<<<< HEAD
-                    inputMode="numeric"
-                    maxLength={10}
-                    value={formatTeacherDobForDisplay(form.dateOfBirth)}
-                    onChange={(e) =>
-                      setForm((f) => ({
-                        ...f,
-                        dateOfBirth: formatTeacherDob(e.target.value),
-                      }))
-                    }
-                    placeholder="dd/mm/yyyy"
-=======
                     type="date"
                     value={form.dateOfBirth || ""}
                     onChange={(e) =>
@@ -5208,7 +4673,6 @@ function TeachersPage({
                         dateOfBirth: e.target.value,
                       }))
                     }
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
                   />
                   <span
                     style={{
@@ -5217,11 +4681,7 @@ function TeachersPage({
                       marginTop: 4,
                     }}
                   >
-<<<<<<< HEAD
-                    Gõ 2 số → tự thêm /, ví dụ 12/05/1990
-=======
                     Chọn ngày sinh; ngày hiển thị theo định dạng ngày/tháng/năm.
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
                   </span>
                 </div>
                 <div className="ad-form-field">
@@ -5299,35 +4759,26 @@ function CoursesPage({
   teachers,
   faculties,
   courseSections,
-<<<<<<< HEAD
-=======
   classrooms,
   onReloadClassrooms,
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
   onAdd,
   onUpdate,
   onDelete,
   onAddSection,
   onUpdateSection,
-<<<<<<< HEAD
-=======
   onCloseSections,
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
   onDeleteSection,
 }: {
   courses: Course[];
   teachers: TeacherAccount[];
   faculties: Faculty[];
   courseSections: CourseSection[];
-<<<<<<< HEAD
-=======
   classrooms: Classroom[];
   onReloadClassrooms: () => Promise<{
     success: boolean;
     classrooms?: Classroom[];
     message?: string;
   }>;
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
   onAdd: (c: Course) => void | Promise<{ success: boolean; message?: string }>;
   onUpdate: (
     c: Course,
@@ -5341,14 +4792,11 @@ function CoursesPage({
   onUpdateSection: (
     s: CourseSection,
   ) => void | Promise<{ success: boolean; message?: string }>;
-<<<<<<< HEAD
-=======
   onCloseSections: (
     scope: "all" | "faculty" | "section",
     faculty?: string,
     sectionId?: string,
   ) => Promise<{ success: boolean; message?: string; updatedCount?: number }>;
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
   onDeleteSection: (
     id: string,
   ) => void | Promise<{ success: boolean; message?: string }>;
@@ -5386,10 +4834,6 @@ function CoursesPage({
   const [sectionDetail, setSectionDetail] = useState<CourseSection | null>(
     null,
   );
-<<<<<<< HEAD
-  const [toast, setToast] = useState("");
-
-=======
   const [semesterOptions, setSemesterOptions] = useState<SemesterRecord[]>([]);
   const [semesterOptionsError, setSemesterOptionsError] = useState("");
   const [closeSectionsTarget, setCloseSectionsTarget] = useState<
@@ -5440,7 +4884,6 @@ function CoursesPage({
     return () => controller.abort();
   }, []);
 
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
   // Section form
   const [sForm, setSForm] = useState<{
     courseCode: string;
@@ -5460,12 +4903,6 @@ function CoursesPage({
     status: "open",
   });
   const [editSection, setEditSection] = useState<CourseSection | null>(null);
-<<<<<<< HEAD
-  const sectionFormRef = useRef<HTMLDivElement>(null);
-  const [sectionSearch, setSectionSearch] = useState("");
-  const [sectionSemFilter, setSectionSemFilter] = useState("all");
-
-=======
   const [showSectionForm, setShowSectionForm] = useState(false);
   const [sectionClassrooms, setSectionClassrooms] = useState(classrooms);
   const [loadingClassrooms, setLoadingClassrooms] = useState(false);
@@ -5496,7 +4933,6 @@ function CoursesPage({
     setShowSectionForm(true);
   };
 
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
   useLayoutEffect(() => {
     if (!courseContextMenu) {
       setCourseContextMenuPos(null);
@@ -5698,32 +5134,22 @@ function CoursesPage({
       status: "open",
     });
     setEditSection(null);
-<<<<<<< HEAD
-=======
     setShowSectionForm(false);
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
   };
 
   const openEditSection = (s: CourseSection) => {
     setEditSection(s);
-<<<<<<< HEAD
-=======
     setSectionClassrooms(classrooms);
     setShowSectionForm(true);
     const room = classrooms.find(
       (classroom) => classroom.code === s.room || classroom.name === s.room,
     );
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
     setSForm({
       courseCode: s.courseCode,
       teacherIds: s.teacherIds,
       maxStudents: s.maxStudents,
       semester: s.semester,
-<<<<<<< HEAD
-      room: s.room ?? "",
-=======
       room: room?.code ?? s.room ?? "",
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
       note: s.note ?? "",
       status: s.status,
     });
@@ -5741,14 +5167,10 @@ function CoursesPage({
 
   const filteredSections = courseSections.filter(
     (s) =>
-<<<<<<< HEAD
-      (sectionSemFilter === "all" || s.semester === sectionSemFilter) &&
-=======
       (sectionSemFilter === "all" ||
         s.semester === sectionSemFilter ||
         semesterOptions.find((semester) => semester.code === sectionSemFilter)
           ?.name === s.semester) &&
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
       (s.courseName.toLowerCase().includes(sectionSearch.toLowerCase()) ||
         s.courseCode.toLowerCase().includes(sectionSearch.toLowerCase()) ||
         s.teacherNames
@@ -5756,12 +5178,6 @@ function CoursesPage({
           .toLowerCase()
           .includes(sectionSearch.toLowerCase())),
   );
-<<<<<<< HEAD
-
-  const allSemesters = Array.from(
-    new Set(courseSections.map((s) => s.semester)),
-  );
-=======
   const openSectionsToClose = closeSectionsTarget
     ? courseSections.filter((section) => {
         if (section.status !== "open") return false;
@@ -5812,7 +5228,6 @@ function CoursesPage({
       setClosingSections(false);
     }
   };
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
 
   return (
     <div className="ad-page">
@@ -5825,10 +5240,7 @@ function CoursesPage({
         onChange={(id) => {
           setSub(id as "list" | "sections");
           setEditSection(null);
-<<<<<<< HEAD
-=======
           setShowSectionForm(false);
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
           setShowAddCourse(false);
         }}
       />
@@ -5950,20 +5362,12 @@ function CoursesPage({
                                 borderColor: "#ede9fe",
                               }}
                               onClick={() => {
-<<<<<<< HEAD
-                                setSForm((f) => ({ ...f, courseCode: c.code }));
-                                setSub("sections");
-                              }}
-                            >
-                              + Mở lớp
-=======
                                 setSub("sections");
                                 void openSectionForm(c.code);
                               }}
                               disabled={loadingClassrooms}
                             >
                               {loadingClassrooms ? "Đang tải..." : "+ Mở lớp"}
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
                             </button>
                             <button
                               className="ad-act-btn del"
@@ -6093,180 +5497,6 @@ function CoursesPage({
 
       {sub === "sections" && (
         <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-<<<<<<< HEAD
-          {/* Open/Edit section form */}
-          <div className="ad-card" ref={sectionFormRef}>
-            <div className="ad-card-header">
-              <h3 className="ad-card-title">
-                {editSection ? "Chỉnh sửa lớp học phần" : "Mở lớp học phần mới"}
-              </h3>
-              {editSection && (
-                <button
-                  className="ad-btn-outline"
-                  onClick={() => {
-                    setEditSection(null);
-                    setSForm({
-                      courseCode: "",
-                      teacherIds: [],
-                      maxStudents: 60,
-                      semester: "HK2025_1",
-                      room: "",
-                      note: "",
-                      status: "open",
-                    });
-                  }}
-                >
-                  ✕ Hủy sửa
-                </button>
-              )}
-            </div>
-            <div className="ad-form-grid">
-              <div className="ad-form-field">
-                <label>Môn học *</label>
-                <select
-                  className="ad-form-input"
-                  value={sForm.courseCode}
-                  onChange={(e) =>
-                    setSForm((f) => ({ ...f, courseCode: e.target.value }))
-                  }
-                  disabled={!!editSection}
-                >
-                  <option value="">-- Chọn môn học --</option>
-                  {courses.map((c) => (
-                    <option key={c.code} value={c.code}>
-                      {c.code} — {c.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="ad-form-field">
-                <label>Số SV tối đa</label>
-                <input
-                  className="ad-form-input"
-                  type="number"
-                  min={10}
-                  max={300}
-                  value={sForm.maxStudents}
-                  onChange={(e) =>
-                    setSForm((f) => ({
-                      ...f,
-                      maxStudents: Number(e.target.value),
-                    }))
-                  }
-                />
-              </div>
-              <div className="ad-form-field">
-                <label>Học kỳ</label>
-                <select
-                  className="ad-form-input"
-                  value={sForm.semester}
-                  onChange={(e) =>
-                    setSForm((f) => ({ ...f, semester: e.target.value }))
-                  }
-                >
-                  <option value="HK2025_1">Học kỳ 1 (2025-2026)</option>
-                  <option value="HK2025_2">Học kỳ 2 (2025-2026)</option>
-                </select>
-              </div>
-              <div className="ad-form-field">
-                <label>Phòng học</label>
-                <input
-                  className="ad-form-input"
-                  value={sForm.room}
-                  onChange={(e) =>
-                    setSForm((f) => ({ ...f, room: e.target.value }))
-                  }
-                  placeholder="B1-301"
-                />
-              </div>
-              <div className="ad-form-field" style={{ gridColumn: "1/-1" }}>
-                <label>Ghi chú</label>
-                <textarea
-                  className="ad-form-input"
-                  value={sForm.note}
-                  onChange={(e) =>
-                    setSForm((f) => ({ ...f, note: e.target.value }))
-                  }
-                  placeholder="Nhập ghi chú cho lớp học phần..."
-                  maxLength={500}
-                  rows={3}
-                  style={{ resize: "vertical" }}
-                />
-              </div>
-              {editSection && (
-                <div className="ad-form-field">
-                  <label>Trạng thái</label>
-                  <select
-                    className="ad-form-input"
-                    value={sForm.status}
-                    onChange={(e) =>
-                      setSForm((f) => ({
-                        ...f,
-                        status: e.target.value as CourseSection["status"],
-                      }))
-                    }
-                  >
-                    <option value="open">Đang mở</option>
-                    <option value="closed">Đã đóng</option>
-                    <option value="completed">Hoàn thành</option>
-                  </select>
-                </div>
-              )}
-            </div>
-            {/* Multi-teacher combobox rows */}
-            <div style={{ marginTop: 16 }}>
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 8,
-                  marginBottom: 10,
-                }}
-              >
-                <label
-                  style={{
-                    fontSize: "0.82rem",
-                    fontWeight: 600,
-                    color: "#374151",
-                  }}
-                >
-                  Giảng viên phụ trách *
-                </label>
-                <button
-                  type="button"
-                  onClick={addTeacherSlot}
-                  style={{
-                    padding: "3px 10px",
-                    fontSize: "0.78rem",
-                    fontWeight: 700,
-                    borderRadius: 6,
-                    border: "1px solid #4f46e5",
-                    background: "#ede9fe",
-                    color: "#4f46e5",
-                    cursor: "pointer",
-                  }}
-                >
-                  + Thêm GV
-                </button>
-              </div>
-              {(sForm.teacherIds.length === 0 ? [""] : sForm.teacherIds).map(
-                (tid, idx) => {
-                  const selectedTeacher = teachers.find((t) => t.id === tid);
-                  // Filter teachers by course faculty if course is selected
-                  const courseFaculty = courses.find(
-                    (c) => c.code === sForm.courseCode,
-                  )?.faculty;
-                  const eligibleTeachers = courseFaculty
-                    ? teachers.filter(
-                        (t) =>
-                          t.status === "active" && t.faculty === courseFaculty,
-                      )
-                    : teachers.filter((t) => t.status === "active");
-                  const listId = `teacher-slot-${idx}`;
-                  return (
-                    <div
-                      key={idx}
-=======
           {showSectionForm && (
             <div
               className="ad-modal-bg"
@@ -6449,114 +5679,10 @@ function CoursesPage({
                   {/* Multi-teacher combobox rows */}
                   <div style={{ marginTop: 16 }}>
                     <div
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
                       style={{
                         display: "flex",
                         alignItems: "center",
                         gap: 8,
-<<<<<<< HEAD
-                        marginBottom: 8,
-                      }}
-                    >
-                      <span
-                        style={{
-                          fontSize: "0.78rem",
-                          color: "#94a3b8",
-                          minWidth: 88,
-                          fontWeight: 600,
-                        }}
-                      >
-                        Giảng viên {idx + 1}
-                      </span>
-                      <div style={{ flex: 1, position: "relative" }}>
-                        <input
-                          className="ad-form-input"
-                          list={listId}
-                          value={selectedTeacher ? selectedTeacher.name : tid}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            const found = teachers.find(
-                              (t) => t.name === val || t.id === val,
-                            );
-                            setTeacherAtIndex(idx, found ? found.id : val);
-                          }}
-                          placeholder="Gõ tên hoặc chọn giảng viên..."
-                          style={{ margin: 0 }}
-                        />
-                        <datalist id={listId}>
-                          {eligibleTeachers.map((t) => (
-                            <option key={t.id} value={t.name}>
-                              {t.name} — {t.title}
-                            </option>
-                          ))}
-                        </datalist>
-                      </div>
-                      {selectedTeacher && (
-                        <span
-                          style={{
-                            fontSize: "0.72rem",
-                            color: "#059669",
-                            whiteSpace: "nowrap",
-                          }}
-                        >
-                          ✓ {selectedTeacher.faculty}
-                        </span>
-                      )}
-                      {idx > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => removeTeacherSlot(idx)}
-                          style={{
-                            background: "#fef2f2",
-                            border: "1px solid #fecaca",
-                            color: "#ef4444",
-                            borderRadius: 6,
-                            padding: "4px 8px",
-                            cursor: "pointer",
-                            fontSize: "0.8rem",
-                            fontWeight: 700,
-                          }}
-                        >
-                          ✕
-                        </button>
-                      )}
-                    </div>
-                  );
-                },
-              )}
-              {sForm.teacherIds.filter(Boolean).length === 0 && (
-                <p
-                  style={{
-                    fontSize: "0.75rem",
-                    color: "#ef4444",
-                    marginTop: 4,
-                  }}
-                >
-                  Cần chọn ít nhất 1 giảng viên
-                </p>
-              )}
-              {courses.find((c) => c.code === sForm.courseCode)?.faculty && (
-                <p
-                  style={{
-                    fontSize: "0.73rem",
-                    color: "#94a3b8",
-                    marginTop: 4,
-                  }}
-                >
-                  💡 Đang lọc giảng viên thuộc khoa:{" "}
-                  <strong>
-                    {courses.find((c) => c.code === sForm.courseCode)?.faculty}
-                  </strong>
-                </p>
-              )}
-            </div>
-            <div style={{ marginTop: 16 }}>
-              <button className="ad-btn-primary" onClick={handleSaveSection}>
-                {editSection ? "Lưu thay đổi" : "Mở lớp học phần"}
-              </button>
-            </div>
-          </div>
-=======
                         marginBottom: 10,
                       }}
                     >
@@ -6733,7 +5859,6 @@ function CoursesPage({
               </div>
             </div>
           )}
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
 
           {/* Sections list */}
           <div className="ad-card">
@@ -6742,8 +5867,6 @@ function CoursesPage({
                 Tất cả lớp học phần ({filteredSections.length})
               </h3>
               <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-<<<<<<< HEAD
-=======
                 <button
                   className="ad-btn-primary"
                   onClick={() => void openSectionForm()}
@@ -6753,7 +5876,6 @@ function CoursesPage({
                     ? "Đang tải phòng..."
                     : "+ Mở lớp học phần"}
                 </button>
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
                 <input
                   className="ad-search"
                   placeholder="Tìm môn, giảng viên..."
@@ -6766,12 +5888,6 @@ function CoursesPage({
                   onChange={(e) => setSectionSemFilter(e.target.value)}
                 >
                   <option value="all">Tất cả học kỳ</option>
-<<<<<<< HEAD
-                  {allSemesters.map((s) => (
-                    <option key={s}>{s}</option>
-                  ))}
-                </select>
-=======
                   {semesterOptions.map((semester) => (
                     <option key={semester.code} value={semester.code}>
                       {semester.name}
@@ -6783,7 +5899,6 @@ function CoursesPage({
                     Không tải được danh sách học kỳ.
                   </span>
                 )}
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
               </div>
             </div>
             <div className="ad-table-wrap">
@@ -7024,17 +6139,7 @@ function CoursesPage({
               {
                 label: "Chỉnh sửa",
                 icon: "✏️",
-<<<<<<< HEAD
-                action: () => {
-                  openEditSection(sectionContextMenu.section);
-                  sectionFormRef.current?.scrollIntoView({
-                    behavior: "smooth",
-                    block: "start",
-                  });
-                },
-=======
                 action: () => openEditSection(sectionContextMenu.section),
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
               },
               {
                 label: "Xóa",
@@ -7042,8 +6147,6 @@ function CoursesPage({
                 color: "#ef4444",
                 action: () => setConfirmDelSection(sectionContextMenu.section),
               },
-<<<<<<< HEAD
-=======
               {
                 label: "Đóng học phần này",
                 icon: "🔒",
@@ -7060,7 +6163,6 @@ function CoursesPage({
                 color: "#b45309",
                 action: () => setCloseSectionsTarget({ scope: "all" }),
               },
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
             ].map((item, index) => (
               <div key={item.label}>
                 {index > 0 && (
@@ -7462,8 +6564,6 @@ function CoursesPage({
           onCancel={() => setConfirmDelSection(null)}
         />
       )}
-<<<<<<< HEAD
-=======
       {closeSectionsTarget && (
         <div
           className="ad-modal-bg"
@@ -7572,14 +6672,11 @@ function CoursesPage({
           </div>
         </div>
       )}
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
       {toast && <Toast message={toast} onClose={() => setToast("")} />}
     </div>
   );
 }
 
-<<<<<<< HEAD
-=======
 type SemesterRecord = {
   code: string;
   name: string;
@@ -8123,23 +7220,16 @@ function SemesterManagementPage() {
   );
 }
 
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
 /* ── SCHEDULE PAGE ── */
 function SchedulePage({
   schedule,
   classrooms,
-<<<<<<< HEAD
-  exams,
-  courses,
-  courseSections,
-=======
   onReloadClassrooms,
   exams,
   courses,
   facultyCatalog,
   courseSections,
   onReloadCourseSections,
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
   teachers,
   onAdd,
   onDelete,
@@ -8150,11 +7240,6 @@ function SchedulePage({
 }: {
   schedule: ScheduleEntry[];
   classrooms: Classroom[];
-<<<<<<< HEAD
-  exams: ExamEntry[];
-  courses: Course[];
-  courseSections: CourseSection[];
-=======
   onReloadClassrooms: () => Promise<{
     success: boolean;
     classrooms?: Classroom[];
@@ -8169,7 +7254,6 @@ function SchedulePage({
     sections?: CourseSection[];
     message?: string;
   }>;
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
   teachers: TeacherAccount[];
   onAdd: (e: ScheduleEntry) => Promise<{ success: boolean; message?: string }>;
   onDelete: (id: string) => Promise<{ success: boolean; message?: string }>;
@@ -8182,15 +7266,9 @@ function SchedulePage({
   ) => Promise<{ success: boolean; message?: string }>;
   onDeleteExam: (id: string) => Promise<{ success: boolean; message?: string }>;
 }) {
-<<<<<<< HEAD
-  const [sub, setSub] = useState<"create" | "view" | "exam" | "addRoom">(
-    "create",
-  );
-=======
   const [sub, setSub] = useState<
     "create" | "view" | "exam" | "addRoom" | "semester"
   >("create");
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
   const [roomForm, setRoomForm] = useState<Classroom>({
     code: "",
     name: "",
@@ -8204,17 +7282,12 @@ function SchedulePage({
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState<Partial<ScheduleEntry>>({
     type: "LT",
-<<<<<<< HEAD
-    semester: "HK1 2024-2025",
-  });
-=======
     semester: "",
   });
   const [scheduleSemesters, setScheduleSemesters] = useState<SemesterRecord[]>(
     [],
   );
   const [scheduleSemestersError, setScheduleSemestersError] = useState("");
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
   const [registeredClasses, setRegisteredClasses] = useState<
     Array<{
       maLhp: number;
@@ -8231,16 +7304,6 @@ function SchedulePage({
   const [scheduleSaving, setScheduleSaving] = useState(false);
   const [search, setSearch] = useState("");
   const [dayFilter, setDayFilter] = useState("all");
-<<<<<<< HEAD
-  const [viewMode, setViewMode] = useState<"class" | "teacher" | "room">(
-    "class",
-  );
-  const [viewFilter, setViewFilter] = useState("");
-  const [viewWeekOffset, setViewWeekOffset] = useState(0);
-  const [confirmDel, setConfirmDel] = useState<ScheduleEntry | null>(null);
-  const [toast, setToast] = useState("");
-
-=======
   const [viewMode, setViewMode] = useState<
     "class" | "teacher" | "room" | "faculty"
   >("class");
@@ -8321,7 +7384,6 @@ function SchedulePage({
     return () => controller.abort();
   }, []);
 
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
   const DAY_NAMES = [
     "CN",
     "Thứ 2",
@@ -8383,8 +7445,6 @@ function SchedulePage({
     return () => controller.abort();
   }, [form.courseCode]);
 
-<<<<<<< HEAD
-=======
   useEffect(() => {
     if (sub !== "view" || viewMode !== "faculty" || !viewFilter) {
       setFacultyScheduleFor("");
@@ -8490,7 +7550,6 @@ function SchedulePage({
     return () => controller.abort();
   }, [sub, viewMode, viewFilter, facultyScheduleReload]);
 
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
   const handleAddRoom = async () => {
     const classroom = {
       ...roomForm,
@@ -8535,11 +7594,7 @@ function SchedulePage({
 
   const blankSchForm = (): Partial<ScheduleEntry> => ({
     type: "LT",
-<<<<<<< HEAD
-    semester: "HK1 2024-2025",
-=======
     semester: "",
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
   });
 
   const handleSave = async () => {
@@ -8563,11 +7618,7 @@ function SchedulePage({
         id: "sch_" + Date.now(),
         day,
         type: form.type ?? "LT",
-<<<<<<< HEAD
-        semester: form.semester ?? "HK1 2024-2025",
-=======
         semester: form.semester ?? "",
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
         teacher: form.teacher ?? "",
         class: form.class ?? "",
         room: form.room ?? "",
@@ -8580,30 +7631,10 @@ function SchedulePage({
         return;
       }
       showToast(result.message || "Đã tạo lịch học thành công!");
-<<<<<<< HEAD
-      const dates = [...schedule.map((entry) => entry.date), form.date]
-        .filter((date): date is string =>
-          Boolean(date && /^\d{4}-\d{2}-\d{2}$/.test(date)),
-        )
-        .sort();
-      const latestDate = dates[dates.length - 1];
-      if (latestDate && form.date) {
-        const mondayUtc = (date: string) => {
-          const value = new Date(`${date}T00:00:00Z`);
-          value.setUTCDate(value.getUTCDate() - ((value.getUTCDay() + 6) % 7));
-          return value.getTime();
-        };
-        setViewWeekOffset(
-          Math.round(
-            (mondayUtc(form.date) - mondayUtc(latestDate)) / 604800000,
-          ),
-        );
-=======
       if (form.date && /^\d{4}-\d{2}-\d{2}$/.test(form.date)) {
         const [year, month, day] = form.date.split("-").map(Number);
         setViewMonth(new Date(year, month - 1, 1));
         setSelectedScheduleDate(form.date);
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
       }
       setViewFilter("");
       setSub("view");
@@ -8658,17 +7689,6 @@ function SchedulePage({
   const rooms = Array.from(new Set(schedule.map((s) => s.room)))
     .filter(Boolean)
     .sort();
-<<<<<<< HEAD
-
-  const viewSchedule = schedule.filter((s) => {
-    if (!viewFilter) return true;
-    if (viewMode === "class") return s.class === viewFilter;
-    if (viewMode === "teacher") return s.teacher === viewFilter;
-    return s.room === viewFilter;
-  });
-
-  const datedSchedule = schedule
-=======
   const selectedRoom =
     viewMode === "room"
       ? classrooms.find(
@@ -8783,37 +7803,10 @@ function SchedulePage({
   });
 
   const datedSchedule = viewSchedule
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
     .filter((entry) =>
       Boolean(entry.date && /^\d{4}-\d{2}-\d{2}$/.test(entry.date)),
     )
     .sort((left, right) => left.date!.localeCompare(right.date!));
-<<<<<<< HEAD
-  const baseWeekDate =
-    datedSchedule[0]?.date ?? new Date().toISOString().slice(0, 10);
-  const viewWeekStart = new Date(`${baseWeekDate}T00:00:00`);
-  viewWeekStart.setDate(
-    viewWeekStart.getDate() -
-      ((viewWeekStart.getDay() + 6) % 7) +
-      viewWeekOffset * 7,
-  );
-  const viewWeekEnd = new Date(viewWeekStart);
-  viewWeekEnd.setDate(viewWeekStart.getDate() + 6);
-  const formatWeekDate = (date: Date) =>
-    `${String(date.getDate()).padStart(2, "0")}/${String(date.getMonth() + 1).padStart(2, "0")}/${date.getFullYear()}`;
-  const weekStartKey = `${viewWeekStart.getFullYear()}-${String(viewWeekStart.getMonth() + 1).padStart(2, "0")}-${String(viewWeekStart.getDate()).padStart(2, "0")}`;
-  const weekEndKey = `${viewWeekEnd.getFullYear()}-${String(viewWeekEnd.getMonth() + 1).padStart(2, "0")}-${String(viewWeekEnd.getDate()).padStart(2, "0")}`;
-  const weekSchedule =
-    datedSchedule.length === 0
-      ? viewSchedule
-      : viewSchedule.filter((entry) =>
-          Boolean(
-            entry.date &&
-            entry.date >= weekStartKey &&
-            entry.date <= weekEndKey,
-          ),
-        );
-=======
   const monthStartOffset = (viewMonth.getDay() + 6) % 7;
   const monthDayCount = new Date(
     viewMonth.getFullYear(),
@@ -8886,7 +7879,6 @@ function SchedulePage({
       `${nextMonth.getFullYear()}-${String(nextMonth.getMonth() + 1).padStart(2, "0")}-${String(nextMonth.getDate()).padStart(2, "0")}`,
     );
   };
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
 
   const roomBuildings = Array.from(
     new Set(
@@ -8903,21 +7895,13 @@ function SchedulePage({
     <div className="ad-page">
       <SubTabs
         tabs={[
-<<<<<<< HEAD
-=======
           { id: "semester", label: "Quản lý học kỳ" },
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
           { id: "create", label: "Tạo lịch học" },
           { id: "addRoom", label: "Thêm phòng học" },
           { id: "view", label: "Xem thời khóa biểu" },
           { id: "exam", label: "Lịch thi" },
         ]}
         active={sub}
-<<<<<<< HEAD
-        onChange={(id) => setSub(id as "create" | "view" | "exam" | "addRoom")}
-      />
-
-=======
         onChange={(id) =>
           setSub(id as "create" | "view" | "exam" | "addRoom" | "semester")
         }
@@ -8925,7 +7909,6 @@ function SchedulePage({
 
       {sub === "semester" && <SemesterManagementPage />}
 
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
       {sub === "addRoom" && (
         <>
           <div className="ad-card">
@@ -9444,18 +8427,6 @@ function SchedulePage({
                   <label>Học kỳ</label>
                   <select
                     className="ad-form-input"
-<<<<<<< HEAD
-                    value={form.semester || "HK1 2024-2025"}
-                    onChange={(e) =>
-                      setForm((f) => ({ ...f, semester: e.target.value }))
-                    }
-                  >
-                    <option>HK1 2024-2025</option>
-                    <option>HK2 2024-2025</option>
-                    <option>HK1 2025-2026</option>
-                    <option>HK2 2025-2026</option>
-                  </select>
-=======
                     value={form.semester || ""}
                     onChange={(e) =>
                       setForm((f) => ({ ...f, semester: e.target.value }))
@@ -9487,7 +8458,6 @@ function SchedulePage({
                       {scheduleSemestersError}
                     </p>
                   )}
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
                 </div>
               </div>
               {(!form.courseCode || !(form as any).date) && (
@@ -9529,48 +8499,27 @@ function SchedulePage({
 
       {sub === "view" && (
         <div className="ad-card">
-<<<<<<< HEAD
-          <div className="ad-card-header">
-            <h3 className="ad-card-title">Xem thời khóa biểu</h3>
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              <div
-                style={{
-                  display: "flex",
-                  background: "#f0f0ff",
-                  borderRadius: 8,
-                  padding: 3,
-                }}
-              >
-=======
           <div className="ad-card-header ad-schedule-view-header">
             <h3 className="ad-card-title">Xem thời khóa biểu</h3>
             <div className="ad-schedule-view-controls">
               <div className="ad-schedule-view-modes">
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
                 {(
                   [
                     ["class", "Theo lớp"],
                     ["teacher", "Theo GV"],
                     ["room", "Theo phòng"],
-<<<<<<< HEAD
-=======
                     ["faculty", "Theo khoa"],
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
                   ] as const
                 ).map(([m, l]) => (
                   <button
                     key={m}
                     onClick={() => {
                       setViewMode(m);
-<<<<<<< HEAD
-                      setViewFilter("");
-=======
                       setViewFilter(
                         m === "faculty" || m === "room" || m === "teacher"
                           ? "all"
                           : "",
                       );
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
                     }}
                     style={{
                       padding: "5px 12px",
@@ -9588,190 +8537,6 @@ function SchedulePage({
                   </button>
                 ))}
               </div>
-<<<<<<< HEAD
-              <select
-                className="ad-select-sm"
-                value={viewFilter}
-                onChange={(e) => setViewFilter(e.target.value)}
-              >
-                <option value="">
-                  —{" "}
-                  {viewMode === "class"
-                    ? "Chọn lớp"
-                    : viewMode === "teacher"
-                      ? "Chọn giảng viên"
-                      : "Chọn phòng"}{" "}
-                  —
-                </option>
-                {(viewMode === "class"
-                  ? classes
-                  : viewMode === "teacher"
-                    ? teacherNames
-                    : rooms
-                ).map((v) => (
-                  <option key={v}>{v}</option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: 12,
-              padding: "12px 20px",
-              borderBottom: "1px solid #f1f5f9",
-            }}
-          >
-            <button
-              className="ad-btn-outline"
-              onClick={() => setViewWeekOffset((offset) => offset - 1)}
-              type="button"
-              aria-label="Tuần trước"
-            >
-              ‹
-            </button>
-            <strong
-              style={{
-                color: "#374151",
-                fontSize: "0.82rem",
-                textAlign: "center",
-              }}
-            >
-              Tuần {formatWeekDate(viewWeekStart)} –{" "}
-              {formatWeekDate(viewWeekEnd)}
-            </strong>
-            <button
-              className="ad-btn-outline"
-              onClick={() => setViewWeekOffset((offset) => offset + 1)}
-              type="button"
-              aria-label="Tuần sau"
-            >
-              ›
-            </button>
-          </div>
-
-          {weekSchedule.length === 0 ? (
-            <div
-              style={{
-                textAlign: "center",
-                padding: "40px 20px",
-                color: "#94a3b8",
-              }}
-            >
-              <div style={{ fontSize: "2.5rem", marginBottom: 10 }}>📅</div>
-              <p style={{ fontSize: "0.88rem" }}>
-                Không có lịch học trong tuần này.
-              </p>
-            </div>
-          ) : (
-            <>
-              <p
-                style={{
-                  fontSize: "0.78rem",
-                  color: "#94a3b8",
-                  margin: "0 0 12px",
-                }}
-              >
-                {weekSchedule.length} tiết học trong tuần
-              </p>
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "repeat(auto-fill, minmax(270px, 1fr))",
-                  gap: 12,
-                }}
-              >
-                {DAY_NAMES.slice(1)
-                  .concat(DAY_NAMES[0])
-                  .map((day: string) => {
-                    const slots = weekSchedule.filter((s) => s.day === day);
-                    if (!slots.length) return null;
-                    return (
-                      <div
-                        key={day}
-                        style={{
-                          background: "#f8f9ff",
-                          borderRadius: 12,
-                          padding: 14,
-                          border: "1px solid #e8eaff",
-                        }}
-                      >
-                        <p
-                          style={{
-                            fontWeight: 700,
-                            color: "#4f46e5",
-                            fontSize: "0.85rem",
-                            marginBottom: 10,
-                          }}
-                        >
-                          {day}
-                        </p>
-                        <div
-                          style={{
-                            display: "flex",
-                            flexDirection: "column",
-                            gap: 8,
-                          }}
-                        >
-                          {slots
-                            .sort((a, b) =>
-                              a.startTime.localeCompare(b.startTime),
-                            )
-                            .map((s) => (
-                              <div
-                                key={s.id}
-                                style={{
-                                  background: "#fff",
-                                  borderRadius: 8,
-                                  padding: "8px 12px",
-                                  borderLeft: "3px solid #4f46e5",
-                                  fontSize: "0.78rem",
-                                }}
-                              >
-                                <p
-                                  style={{
-                                    fontWeight: 700,
-                                    color: "#0f172a",
-                                    margin: "0 0 4px",
-                                  }}
-                                >
-                                  {s.courseName}
-                                </p>
-                                <div
-                                  style={{
-                                    color: "#64748b",
-                                    display: "flex",
-                                    flexDirection: "column",
-                                    gap: 2,
-                                  }}
-                                >
-                                  {s.shift && <span>📚 {s.shift}</span>}
-                                  <span>
-                                    🕐 {s.startTime}–{s.endTime}
-                                  </span>
-                                  {viewMode !== "class" && (
-                                    <span>👥 {s.class}</span>
-                                  )}
-                                  {viewMode !== "teacher" && (
-                                    <span>👤 {s.teacher}</span>
-                                  )}
-                                  {viewMode !== "room" && (
-                                    <span>📍 {s.room}</span>
-                                  )}
-                                </div>
-                              </div>
-                            ))}
-                        </div>
-                      </div>
-                    );
-                  })}
-              </div>
-            </>
-          )}
-=======
               <SearchableFilterSelect
                 key={viewMode}
                 id="schedule-view-filter"
@@ -10312,23 +9077,18 @@ function SchedulePage({
               </div>
             )}
           </section>
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
         </div>
       )}
 
       {sub === "exam" && (
         <ExamTab
           exams={exams}
-<<<<<<< HEAD
-          courseSections={courseSections}
-=======
           courses={courses}
           faculties={facultyCatalog}
           courseSections={courseSections}
           classrooms={classrooms}
           onReloadClassrooms={onReloadClassrooms}
           onReloadCourseSections={onReloadCourseSections}
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
           onAdd={onAddExam}
           onUpdate={onUpdateExam}
           onDelete={onDeleteExam}
@@ -10361,24 +9121,17 @@ const EXAM_FORMAT_PILL: Record<ExamEntry["format"], string> = {
 
 function ExamTab({
   exams,
-<<<<<<< HEAD
-  courseSections,
-=======
   courses,
   faculties,
   courseSections,
   classrooms,
   onReloadClassrooms,
   onReloadCourseSections,
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
   onAdd,
   onUpdate,
   onDelete,
 }: {
   exams: ExamEntry[];
-<<<<<<< HEAD
-  courseSections: CourseSection[];
-=======
   courses: Course[];
   faculties: Faculty[];
   courseSections: CourseSection[];
@@ -10393,7 +9146,6 @@ function ExamTab({
     sections?: CourseSection[];
     message?: string;
   }>;
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
   onAdd: (e: ExamEntry) => Promise<{ success: boolean; message?: string }>;
   onUpdate: (e: ExamEntry) => Promise<{ success: boolean; message?: string }>;
   onDelete: (id: string) => Promise<{ success: boolean; message?: string }>;
@@ -10414,36 +9166,24 @@ function ExamTab({
 
   const blankForm = (): Partial<ExamEntry> => ({
     format: "trac_nghiem",
-<<<<<<< HEAD
-    semester: "HK1 2024-2025",
-=======
     semester: "",
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
     note: "",
   });
 
   const [showForm, setShowForm] = useState(false);
   const [editExam, setEditExam] = useState<ExamEntry | null>(null);
   const [form, setForm] = useState<Partial<ExamEntry>>(blankForm());
-<<<<<<< HEAD
-=======
   const [semesterOptions, setSemesterOptions] = useState<SemesterRecord[]>([]);
   const [semesterOptionsError, setSemesterOptionsError] = useState("");
   const [selectedSemester, setSelectedSemester] = useState("");
   const [formSections, setFormSections] = useState(courseSections);
   const [formClassrooms, setFormClassrooms] = useState(classrooms);
   const [loadingOptions, setLoadingOptions] = useState(false);
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
   const [search, setSearch] = useState("");
   const [filterFormat, setFilterFormat] = useState<ExamEntry["format"] | "all">(
     "all",
   );
   const [filterSemester, setFilterSemester] = useState("all");
-<<<<<<< HEAD
-  const [confirmDel, setConfirmDel] = useState<ExamEntry | null>(null);
-  const [toast, setToast] = useState("");
-
-=======
   const [filterFaculty, setFilterFaculty] = useState("all");
   const [confirmDel, setConfirmDel] = useState<ExamEntry | null>(null);
   const [toast, setToast] = useState("");
@@ -10505,17 +9245,11 @@ function ExamTab({
     return () => controller.abort();
   }, []);
 
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
   const showToast = (msg: string) => {
     setToast(msg);
     setTimeout(() => setToast(""), 3500);
   };
 
-<<<<<<< HEAD
-  const openAdd = () => {
-    setEditExam(null);
-    setForm(blankForm());
-=======
   const openAdd = async () => {
     setLoadingOptions(true);
     const [sectionResult, classroomResult] = await Promise.all([
@@ -10536,14 +9270,10 @@ function ExamTab({
     setEditExam(null);
     setForm(blankForm());
     setSelectedSemester("");
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
     setShowForm(true);
   };
   const openEdit = (e: ExamEntry) => {
     setEditExam(e);
-<<<<<<< HEAD
-    setForm({ ...e });
-=======
     setFormSections(courseSections);
     setFormClassrooms(classrooms);
     const room = classrooms.find(
@@ -10551,17 +9281,13 @@ function ExamTab({
     );
     setForm({ ...e, room: room?.code ?? e.room });
     setSelectedSemester(e.semester);
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
     setShowForm(true);
   };
   const closeForm = () => {
     setShowForm(false);
     setEditExam(null);
     setForm(blankForm());
-<<<<<<< HEAD
-=======
     setSelectedSemester("");
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
   };
 
   const handleSave = async () => {
@@ -10595,11 +9321,6 @@ function ExamTab({
     closeForm();
   };
 
-<<<<<<< HEAD
-  const semesters = Array.from(new Set(exams.map((e) => e.semester)))
-    .filter(Boolean)
-    .sort();
-=======
   const semesters = semesterOptions;
   const normalizeFacultyKey = (value: string) =>
     value
@@ -10619,7 +9340,6 @@ function ExamTab({
       ),
     ]),
   );
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
 
   const filtered = exams.filter((e) => {
     const q = search.toLowerCase();
@@ -10629,10 +9349,6 @@ function ExamTab({
       e.class.toLowerCase().includes(q) ||
       e.room.toLowerCase().includes(q);
     const matchFormat = filterFormat === "all" || e.format === filterFormat;
-<<<<<<< HEAD
-    const matchSem = filterSemester === "all" || e.semester === filterSemester;
-    return matchSearch && matchFormat && matchSem;
-=======
     const selectedSemester = semesterOptions.find(
       (semester) => semester.code === filterSemester,
     );
@@ -10644,7 +9360,6 @@ function ExamTab({
     const matchFaculty =
       filterFaculty === "all" || courseFaculty?.code === filterFaculty;
     return matchSearch && matchFormat && matchSem && matchFaculty;
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
   });
 
   const canSave =
@@ -10687,22 +9402,6 @@ function ExamTab({
               <option value="tu_luan">Tự luận</option>
               <option value="thuc_hanh">Thực hành</option>
             </select>
-<<<<<<< HEAD
-            {semesters.length > 0 && (
-              <select
-                className="ad-select-sm"
-                value={filterSemester}
-                onChange={(e) => setFilterSemester(e.target.value)}
-              >
-                <option value="all">Tất cả học kỳ</option>
-                {semesters.map((s) => (
-                  <option key={s}>{s}</option>
-                ))}
-              </select>
-            )}
-            <button className="ad-btn-primary" onClick={openAdd}>
-              + Thêm lịch thi
-=======
             <select
               className="ad-select-sm"
               aria-label="Lọc lịch thi theo học kỳ"
@@ -10738,7 +9437,6 @@ function ExamTab({
               disabled={loadingOptions}
             >
               {loadingOptions ? "Đang tải dữ liệu..." : "+ Thêm lịch thi"}
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
             </button>
           </div>
         </div>
@@ -10876,20 +9574,12 @@ function ExamTab({
             <div className="ad-modal-body">
               <div className="ad-form-grid">
                 <div className="ad-form-field" style={{ gridColumn: "1/-1" }}>
-<<<<<<< HEAD
-                  <label>Lớp học phần *</label>
-=======
                   <label>Mã lớp học phần *</label>
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
                   <select
                     className="ad-form-input"
                     value={form.maLhp ? String(form.maLhp) : ""}
                     onChange={(e) => {
-<<<<<<< HEAD
-                      const section = courseSections.find(
-=======
                       const section = formSections.find(
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
                         (item) => item.id === e.target.value,
                       );
                       setForm((f) => ({
@@ -10900,17 +9590,6 @@ function ExamTab({
                         class: section ? `LHP ${section.id}` : "",
                         semester: section?.semester ?? "",
                       }));
-<<<<<<< HEAD
-                    }}
-                  >
-                    <option value="">-- Chọn lớp học phần --</option>
-                    {courseSections
-                      .filter((section) => section.status !== "completed")
-                      .map((section) => (
-                        <option key={section.id} value={section.id}>
-                          {section.courseCode} — {section.courseName} · LHP{" "}
-                          {section.id}
-=======
                       setSelectedSemester(section?.semester ?? "");
                     }}
                   >
@@ -10932,18 +9611,11 @@ function ExamTab({
                         <option key={section.id} value={section.id}>
                           {section.id} — {section.courseCode} ·{" "}
                           {section.courseName} ({section.semester})
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
                         </option>
                       ))}
                   </select>
                 </div>
                 <div className="ad-form-field">
-<<<<<<< HEAD
-                  <label>Mã lớp học phần</label>
-                  <input
-                    className="ad-form-input"
-                    value={form.class || ""}
-=======
                   <label>Môn học</label>
                   <input
                     className="ad-form-input"
@@ -10952,7 +9624,6 @@ function ExamTab({
                         ? `${form.courseCode || ""} — ${form.courseName || ""}`
                         : ""
                     }
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
                     readOnly
                   />
                 </div>
@@ -11003,20 +9674,12 @@ function ExamTab({
                 </div>
                 <div className="ad-form-field">
                   <label>Phòng thi *</label>
-<<<<<<< HEAD
-                  <input
-=======
                   <select
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
                     className="ad-form-input"
                     value={form.room || ""}
                     onChange={(e) =>
                       setForm((f) => ({ ...f, room: e.target.value }))
                     }
-<<<<<<< HEAD
-                    placeholder="A1-101"
-                  />
-=======
                   >
                     <option value="">
                       {formClassrooms.length
@@ -11032,7 +9695,6 @@ function ExamTab({
                         </option>
                       ))}
                   </select>
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
                 </div>
                 <div className="ad-form-field">
                   <label>Hình thức thi</label>
@@ -11053,14 +9715,6 @@ function ExamTab({
                 </div>
                 <div className="ad-form-field">
                   <label>Học kỳ</label>
-<<<<<<< HEAD
-                  <input
-                    className="ad-form-input"
-                    value={form.semester || ""}
-                    readOnly
-                    placeholder="Tự động theo lớp học phần"
-                  />
-=======
                   <select
                     className="ad-form-input"
                     aria-label="Chọn học kỳ thi"
@@ -11104,7 +9758,6 @@ function ExamTab({
                       {semesterOptionsError}
                     </p>
                   )}
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
                 </div>
                 <div className="ad-form-field" style={{ gridColumn: "1/-1" }}>
                   <label>Ghi chú</label>
@@ -12052,10 +10705,7 @@ function AcademiaPage({
 
   // ── Major state ──
   const [majorSearch, setMajorSearch] = useState("");
-<<<<<<< HEAD
-=======
   const [majorListReveal, setMajorListReveal] = useState(0);
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
   const [showMajorForm, setShowMajorForm] = useState(false);
   const [mForm, setMForm] = useState<Partial<Major>>({
     credits: 140,
@@ -12098,10 +10748,7 @@ function AcademiaPage({
   const resetMajorFilters = () => {
     setMajorSearch("");
     setMajorFacFilter("all");
-<<<<<<< HEAD
-=======
     setMajorListReveal((current) => current + 1);
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
   };
 
   const openMajorEdit = (m: Major) => {
@@ -12775,24 +11422,16 @@ function AcademiaPage({
                     </td>
                   </tr>
                 )}
-<<<<<<< HEAD
-                {filteredMajors.map((m) => {
-=======
                 {filteredMajors.map((m, index) => {
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
                   const fac = faculties.find((f) => f.id === m.facultyId);
                   const clsCount = classesInMajor(m).length;
                   return (
                     <tr
-<<<<<<< HEAD
-                      key={m.id}
-=======
                       key={`${m.id}-${majorListReveal}`}
                       className="ad-list-reset-reveal"
                       style={{
                         animationDelay: `${Math.min(index, 12) * 20}ms`,
                       }}
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
                       onContextMenu={(event) => {
                         event.preventDefault();
                         setMajorContextMenu({
@@ -14294,10 +12933,7 @@ function AcademiaPage({
 /* ── GRADES PAGE ── */
 function GradesPage({
   students,
-<<<<<<< HEAD
-=======
   faculties,
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
   courses,
   grades,
   gradeLoadError,
@@ -14306,10 +12942,7 @@ function GradesPage({
   onUpdate,
 }: {
   students: StudentAccount[];
-<<<<<<< HEAD
-=======
   faculties: Faculty[];
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
   courses: Course[];
   courseSections: CourseSection[];
   grades: StudentGrade[];
@@ -14414,10 +13047,7 @@ function GradesPage({
         return;
       }
     }
-<<<<<<< HEAD
-=======
     let savedCount = 0;
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
     for (const g of changedGrades) {
       const e = editMap[g.id];
       if (!e) continue;
@@ -14429,18 +13059,11 @@ function GradesPage({
         total,
       });
       if (!result.success) {
-<<<<<<< HEAD
-        await onReloadGrades();
-        showToast(result.message || `Không thể lưu điểm môn ${g.courseName}.`);
-        return;
-      }
-=======
         if (savedCount > 0) await onReloadGrades();
         showToast(result.message || `Không thể lưu điểm môn ${g.courseName}.`);
         return;
       }
       savedCount += 1;
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
     }
     await onReloadGrades();
     showToast(
@@ -14452,8 +13075,6 @@ function GradesPage({
   const modalGrades = modalStudent
     ? grades.filter((g) => g.studentId === modalStudent.id)
     : [];
-<<<<<<< HEAD
-=======
   const modalGradesBySemester = Array.from(
     modalGrades.reduce((groups, grade) => {
       const semester = grade.semester.trim() || "Chưa xác định học kỳ";
@@ -14463,7 +13084,6 @@ function GradesPage({
       return groups;
     }, new Map<string, StudentGrade[]>()),
   );
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
   const currentModalGpa = calculateStudentGpa(modalGrades);
   const previewModalGpa = calculateStudentGpa(
     modalGrades.map((grade) => {
@@ -14480,13 +13100,6 @@ function GradesPage({
       };
     }),
   );
-<<<<<<< HEAD
-  const gradeFaculties = Array.from(
-    new Set(students.map((student) => student.faculty.trim()).filter(Boolean)),
-  ).sort();
-
-=======
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
   return (
     <div className="ad-page">
       <p style={{ fontSize: "0.8rem", color: "#94a3b8", marginBottom: 16 }}>
@@ -14531,15 +13144,9 @@ function GradesPage({
               aria-label="Lọc sinh viên theo khoa"
             >
               <option value="all">Tất cả khoa</option>
-<<<<<<< HEAD
-              {gradeFaculties.map((faculty) => (
-                <option key={faculty} value={faculty}>
-                  {faculty}
-=======
               {faculties.map((faculty) => (
                 <option key={faculty.id} value={faculty.name}>
                   {faculty.name}
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
                 </option>
               ))}
             </select>
@@ -14751,130 +13358,6 @@ function GradesPage({
                   style={{ maxHeight: 420, overflowY: "auto" }}
                 >
                   <table className="ad-table">
-<<<<<<< HEAD
-                    <thead>
-                      <tr>
-                        <th>Môn học</th>
-                        <th>Học kỳ</th>
-                        <th>GK (40%)</th>
-                        <th>CK (60%)</th>
-                        <th>Tổng kết</th>
-                        <th>Xếp loại</th>
-                        <th>TC</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {modalGrades.map((g) => {
-                        const e = editMap[g.id] ?? {
-                          midterm: g.midterm,
-                          final: g.final,
-                        };
-                        const total =
-                          Math.round((e.midterm * 0.4 + e.final * 0.6) * 10) /
-                          10;
-                        return (
-                          <tr key={g.id}>
-                            <td>
-                              <span
-                                style={{
-                                  fontWeight: 600,
-                                  fontSize: "0.82rem",
-                                  color: "#0f172a",
-                                  display: "block",
-                                }}
-                              >
-                                {g.courseName}
-                              </span>
-                              <span className="ad-code">{g.courseCode}</span>
-                            </td>
-                            <td
-                              style={{ fontSize: "0.78rem", color: "#64748b" }}
-                            >
-                              {g.semester}
-                            </td>
-                            <td>
-                              <input
-                                type="number"
-                                min={0}
-                                max={10}
-                                step={0.1}
-                                value={e.midterm}
-                                onChange={(ev) =>
-                                  setEditMap((prev) => ({
-                                    ...prev,
-                                    [g.id]: {
-                                      ...prev[g.id],
-                                      midterm: Number(ev.target.value),
-                                    },
-                                  }))
-                                }
-                                style={{
-                                  width: 68,
-                                  padding: "5px 8px",
-                                  borderRadius: 6,
-                                  border: "2px solid #4f46e5",
-                                  fontSize: "0.85rem",
-                                  outline: "none",
-                                  fontWeight: 700,
-                                  textAlign: "center",
-                                }}
-                              />
-                            </td>
-                            <td>
-                              <input
-                                type="number"
-                                min={0}
-                                max={10}
-                                step={0.1}
-                                value={e.final}
-                                onChange={(ev) =>
-                                  setEditMap((prev) => ({
-                                    ...prev,
-                                    [g.id]: {
-                                      ...prev[g.id],
-                                      final: Number(ev.target.value),
-                                    },
-                                  }))
-                                }
-                                style={{
-                                  width: 68,
-                                  padding: "5px 8px",
-                                  borderRadius: 6,
-                                  border: "2px solid #4f46e5",
-                                  fontSize: "0.85rem",
-                                  outline: "none",
-                                  fontWeight: 700,
-                                  textAlign: "center",
-                                }}
-                              />
-                            </td>
-                            <td>
-                              <span
-                                style={{
-                                  fontWeight: 800,
-                                  fontSize: "1rem",
-                                  color: scoreColor(total),
-                                }}
-                              >
-                                {total}
-                              </span>
-                            </td>
-                            <td>
-                              <span
-                                style={{
-                                  fontWeight: 700,
-                                  fontSize: "0.88rem",
-                                  color: scoreColor(total),
-                                }}
-                              >
-                                {gradeLabel(total)}
-                              </span>
-                            </td>
-                            <td>{g.credits}</td>
-                          </tr>
-                        );
-                      })}
-=======
                     <tbody>
                       {modalGradesBySemester.map(([semester, semesterGrades]) => (
                         <Fragment key={semester}>
@@ -15007,7 +13490,6 @@ function GradesPage({
                           })}
                         </Fragment>
                       ))}
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
                     </tbody>
                   </table>
                 </div>
@@ -15057,11 +13539,7 @@ function StatsPage({ refreshKey }: { refreshKey: number }) {
     let active = true;
     setStatsLoading(true);
     setStatsError("");
-<<<<<<< HEAD
-    fetch(`http://${window.location.hostname}:5000/api/thongke`,     {
-=======
     fetch(`http://${window.location.hostname}:5000/api/thongke`, {
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
       cache: "no-store",
       headers: adminAuthHeaders(),
     })
@@ -15486,10 +13964,7 @@ function StatsPage({ refreshKey }: { refreshKey: number }) {
 
 /* ── MAIN EXPORT ── */
 export default function AdminDashboard(props: Props) {
-<<<<<<< HEAD
-=======
   const { theme, toggleTheme } = useDashboardTheme();
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
   const [nav, setNav] = useState<NavItem>("overview");
   const [warningInitialTab, setWarningInitialTab] = useState<
     "issued" | "attention"
@@ -15513,11 +13988,7 @@ export default function AdminDashboard(props: Props) {
   };
 
   return (
-<<<<<<< HEAD
-    <div className="ad-wrapper">
-=======
     <div className="ad-wrapper" data-dashboard-theme={theme}>
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
       <aside className={`ad-sidebar ${sideOpen ? "open" : ""}`}>
         <div className="ad-sidebar-logo">
           <div className="ad-sidebar-logo-icon">
@@ -15535,15 +14006,10 @@ export default function AdminDashboard(props: Props) {
               <path d="M6 12v5c0 0 2 3 6 3s6-3 6-3v-5" />
             </svg>
           </div>
-<<<<<<< HEAD
-          <div>
-            <span className="ad-sidebar-logo-text">StudentHub</span>
-=======
           <div className="ad-sidebar-logo-label">
             <span className="ad-sidebar-logo-text">
               Hệ thống theo dõi tiến độ
             </span>
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
             <span className="ad-sidebar-logo-sub">Admin</span>
           </div>
         </div>
@@ -15619,10 +14085,7 @@ export default function AdminDashboard(props: Props) {
             </div>
           </div>
           <div className="ad-topbar-right">
-<<<<<<< HEAD
-=======
             <DashboardThemeToggle theme={theme} onToggle={toggleTheme} />
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
             <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
               <div style={{ textAlign: "right" }}>
                 <p
@@ -15668,14 +14131,11 @@ export default function AdminDashboard(props: Props) {
               teachers={props.teachers}
               courses={props.courses}
               faculties={props.faculties}
-<<<<<<< HEAD
-=======
               onNavigate={(page, warningTab) => {
                 if (warningTab) setWarningInitialTab(warningTab);
                 setNav(page);
                 setSideOpen(false);
               }}
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
               onOpenWarningStudent={(student) => {
                 setWarningInitialTab(
                   Number(student.warningLevel ?? 0) === 1
@@ -15745,30 +14205,21 @@ export default function AdminDashboard(props: Props) {
               teachers={props.teachers}
               faculties={props.faculties}
               courseSections={props.courseSections}
-<<<<<<< HEAD
-=======
               classrooms={props.classrooms}
               onReloadClassrooms={props.onReloadClassrooms}
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
               onAdd={props.onAddCourse}
               onUpdate={props.onUpdateCourse}
               onDelete={props.onDeleteCourse}
               onAddSection={props.onAddCourseSection}
               onUpdateSection={props.onUpdateCourseSection}
-<<<<<<< HEAD
-=======
               onCloseSections={props.onCloseCourseSections}
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
               onDeleteSection={props.onDeleteCourseSection}
             />
           )}
           {nav === "grades" && (
             <GradesPage
               students={props.students}
-<<<<<<< HEAD
-=======
               faculties={props.faculties}
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
               courses={props.courses}
               courseSections={props.courseSections}
               grades={props.grades}
@@ -15782,18 +14233,12 @@ export default function AdminDashboard(props: Props) {
             <SchedulePage
               schedule={props.schedule}
               classrooms={props.classrooms}
-<<<<<<< HEAD
-              exams={props.exams}
-              courses={props.courses}
-              courseSections={props.courseSections}
-=======
               onReloadClassrooms={props.onReloadClassrooms}
               exams={props.exams}
               courses={props.courses}
               facultyCatalog={props.faculties}
               courseSections={props.courseSections}
               onReloadCourseSections={props.onReloadCourseSections}
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
               teachers={props.teachers}
               onAdd={props.onAddSchedule}
               onDelete={props.onDeleteSchedule}

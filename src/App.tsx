@@ -75,10 +75,7 @@ function saveStorage<T>(key: string, value: T) {
 // tránh trường hợp browser ở máy khác gọi nhầm localhost của chính máy đó.
 const API_BASE = `http://${window.location.hostname}:5000`;
 const TEACHER_SESSION_KEY = "et_teacher_session";
-<<<<<<< HEAD
-=======
 const STUDENT_SESSION_KEY = "et_student_session";
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
 const adminAuthHeaders = () => ({
   Authorization:
     "Bearer " + (localStorage.getItem("et_admin_session") || ""),
@@ -201,19 +198,13 @@ function LoginPage({
   students,
   teachers,
   setLoggedInStudent,
-<<<<<<< HEAD
-=======
   setStudentSessionReady,
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
   setLoggedInTeacher,
 }: {
   students: StudentAccount[];
   teachers: TeacherAccount[];
   setLoggedInStudent: (s: StudentAccount) => void;
-<<<<<<< HEAD
-=======
   setStudentSessionReady: (ready: boolean) => void;
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
   setLoggedInTeacher: (t: TeacherAccount) => void;
 }) {
   const navigate = useNavigate();
@@ -321,9 +312,6 @@ function LoginPage({
           s.status !== "suspended",
       );
       if (found) {
-<<<<<<< HEAD
-        setLoggedInStudent(found);
-=======
         try {
         if (remember) {
           localStorage.setItem(STUDENT_SESSION_KEY, found.id);
@@ -339,7 +327,6 @@ function LoginPage({
         }
         setLoggedInStudent(found);
         setStudentSessionReady(true);
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
         navigate("/dashboard");
       } else {
         setLoginError(
@@ -803,15 +790,11 @@ function LoginPage({
 
           {/* SSO */}
           <div className="lp-sso">
-<<<<<<< HEAD
-            <button type="button" className="lp-sso-btn">
-=======
             <button
               type="button"
               className="lp-sso-btn"
               onClick={() => window.location.assign("https://accounts.google.com/")}
             >
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
               <svg width="17" height="17" viewBox="0 0 24 24">
                 <path
                   fill="#4285F4"
@@ -830,84 +813,8 @@ function LoginPage({
                   d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
                 />
               </svg>
-<<<<<<< HEAD
-              Google
-            </button>
-            <button type="button" className="lp-sso-btn">
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none">
-                <rect
-                  width="18"
-                  height="18"
-                  x="3"
-                  y="3"
-                  rx="3"
-                  fill="#0078d4"
-                />
-                <rect
-                  width="7.5"
-                  height="7.5"
-                  x="4.5"
-                  y="4.5"
-                  rx="1"
-                  fill="white"
-                />
-                <rect
-                  width="7.5"
-                  height="7.5"
-                  x="13.5"
-                  y="4.5"
-                  rx="1"
-                  fill="white"
-                  opacity="0.7"
-                />
-                <rect
-                  width="7.5"
-                  height="7.5"
-                  x="4.5"
-                  y="13.5"
-                  rx="1"
-                  fill="white"
-                  opacity="0.7"
-                />
-                <rect
-                  width="7.5"
-                  height="7.5"
-                  x="13.5"
-                  y="13.5"
-                  rx="1"
-                  fill="white"
-                  opacity="0.4"
-                />
-              </svg>
-              Microsoft
-            </button>
-          </div>
-
-          {/* Footer */}
-          <div className="lp-footer">
-            <p
-              style={{
-                opacity: isStudent ? 1 : 0,
-                pointerEvents: isStudent ? "auto" : "none",
-              }}
-            >
-              Chưa có tài khoản? <a href="#">Liên hệ phòng đào tạo</a>
-            </p>
-            <p
-              style={{
-                opacity: isStudent ? 0 : 1,
-                pointerEvents: isStudent ? "none" : "auto",
-              }}
-            >
-              Cần hỗ trợ tài khoản?{" "}
-              <a href="#" style={{ color: "#16a34a" }}>
-                Liên hệ phòng đào tạo
-              </a>
-            </p>
-=======
               Tiếp tục với Google
             </button>
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
           </div>
 
           <p className="lp-terms">
@@ -926,32 +833,20 @@ function AdminLoginWrapper({
   admins,
   setAdmins,
   setLoggedInAdminId,
-<<<<<<< HEAD
-  setAdminSessionReady,
-  loadAdminsFromApi,
-  loadGradesFromApi,
-=======
   setAdminSessionError,
   setAdminSessionReady,
   loadAdminsFromApi,
   loadGradesFromApi,
   loadExamsFromApi,
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
 }: {
   admins: AdminAccount[];
   setAdmins: Dispatch<SetStateAction<AdminAccount[]>>;
   setLoggedInAdminId: (id: string) => void;
-<<<<<<< HEAD
-  setAdminSessionReady: (ready: boolean) => void;
-  loadAdminsFromApi: () => Promise<void>;
-  loadGradesFromApi: () => Promise<void>;
-=======
   setAdminSessionError: (message: string) => void;
   setAdminSessionReady: (ready: boolean) => void;
   loadAdminsFromApi: () => Promise<void>;
   loadGradesFromApi: () => Promise<void>;
   loadExamsFromApi: () => Promise<void>;
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
 }) {
   const navigate = useNavigate();
 
@@ -984,17 +879,11 @@ function AdminLoginWrapper({
         : [...previous, loggedInAdmin],
     );
     setLoggedInAdminId(adminId);
-<<<<<<< HEAD
-    setAdminSessionReady(true);
-    void loadAdminsFromApi();
-    void loadGradesFromApi();
-=======
     setAdminSessionError("");
     setAdminSessionReady(true);
     void loadAdminsFromApi();
     void loadGradesFromApi();
     void loadExamsFromApi();
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
 
     navigate("/admin/dashboard", { replace: true });
   };
@@ -1081,8 +970,6 @@ export default function App() {
   const [loggedInStudent, setLoggedInStudent] = useState<
     StudentAccount | undefined
   >();
-<<<<<<< HEAD
-=======
   const [studentsLoaded, setStudentsLoaded] = useState(false);
   const [studentLoadError, setStudentLoadError] = useState("");
   const [studentSessionReady, setStudentSessionReady] = useState(
@@ -1090,16 +977,12 @@ export default function App() {
       !localStorage.getItem(STUDENT_SESSION_KEY) &&
       !sessionStorage.getItem(STUDENT_SESSION_KEY),
   );
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
   const [loggedInTeacher, setLoggedInTeacher] = useState<
     TeacherAccount | undefined
   >(restoreTeacherSession);
   const [loggedInAdminId, setLoggedInAdminId] = useState<string>("");
-<<<<<<< HEAD
-=======
   const [adminSessionError, setAdminSessionError] = useState("");
   const [adminSessionRetryKey, setAdminSessionRetryKey] = useState(0);
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
   const [adminSessionReady, setAdminSessionReady] = useState(
     () => !localStorage.getItem("et_admin_session"),
   );
@@ -1179,12 +1062,6 @@ export default function App() {
         `✅ Backend trả về ${mappedStudents.length} sinh viên:`,
         mappedStudents,
       );
-<<<<<<< HEAD
-      setStudents(mappedStudents);
-    } catch (err) {
-      console.error("❌ Không tải được sinh viên từ Backend:", err);
-      setStudents([]);
-=======
       setStudentLoadError("");
       setStudents(mappedStudents);
     } catch (err) {
@@ -1196,7 +1073,6 @@ export default function App() {
       );
     } finally {
       setStudentsLoaded(true);
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
     }
   };
 
@@ -1260,20 +1136,14 @@ export default function App() {
     void loadMajorsFromApi();
     void loadCoursesFromApi();
     void loadScheduleFromApi();
-<<<<<<< HEAD
-    void loadExamsFromApi();
-=======
     if (localStorage.getItem("et_admin_session")) {
       void loadExamsFromApi();
     }
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
     void loadClassroomsFromApi();
     void loadCourseSectionsFromApi();
     void loadTeachingAssignmentsFromApi();
   }, []);
 
-<<<<<<< HEAD
-=======
   useEffect(() => {
     if (studentSessionReady) return;
     const savedStudentId =
@@ -1299,7 +1169,6 @@ export default function App() {
     setStudentSessionReady(true);
   }, [studentSessionReady, students, studentsLoaded, studentLoadError]);
 
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
   // Lớp phải tải lại sau khi Khoa/Ngành đã có dữ liệu.
   // Nếu tải Lớp cùng lúc với Khoa/Ngành, mapping MaNganh -> majorId có thể chạy quá sớm.
   useEffect(() => {
@@ -1718,11 +1587,8 @@ export default function App() {
           id: String(row.id ?? ""),
           maLhp: row.maLhp == null ? undefined : Number(row.maLhp),
           maLop: String(row.maLop ?? "").trim(),
-<<<<<<< HEAD
-=======
           faculty: String(row.faculty ?? "").trim(),
           facultyCode: String(row.facultyCode ?? "").trim(),
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
           courseCode: String(row.courseCode ?? "").trim(),
           courseName: String(row.courseName ?? "").trim(),
           class: String(row.class ?? "").trim(),
@@ -1746,10 +1612,7 @@ export default function App() {
     try {
       const response = await fetch(`${API_BASE}/api/lichthi`, {
         cache: "no-store",
-<<<<<<< HEAD
-=======
         headers: adminAuthHeaders(),
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
       });
       const rows = await response.json().catch(() => []);
       if (!response.ok || !Array.isArray(rows)) {
@@ -1777,15 +1640,11 @@ export default function App() {
     }
   };
 
-<<<<<<< HEAD
-  const loadClassroomsFromApi = async () => {
-=======
   const loadClassroomsFromApi = async (): Promise<{
     success: boolean;
     classrooms?: Classroom[];
     message?: string;
   }> => {
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
     try {
       const res = await fetch(`${API_BASE}/api/phonghoc`, {
         method: "GET",
@@ -1795,12 +1654,7 @@ export default function App() {
       if (!res.ok || !Array.isArray(rows)) {
         throw new Error(rows?.message || `API lỗi ${res.status}`);
       }
-<<<<<<< HEAD
-      setClassrooms(
-        rows.map((row: any) => ({
-=======
       const rooms: Classroom[] = rows.map((row: any) => ({
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
           code: String(row.MaPhong ?? "").trim(),
           name: String(row.TenPhong ?? "").trim(),
           building: String(row.ToaNha ?? "").trim(),
@@ -1811,37 +1665,24 @@ export default function App() {
           status: String(
             row.TrangThai ?? "Hoạt động",
           ).trim() as Classroom["status"],
-<<<<<<< HEAD
-        })),
-      );
-      return { success: true };
-=======
         }));
       setClassrooms(rooms);
       return { success: true, classrooms: rooms };
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
     } catch (error) {
       console.warn("Không tải được danh sách phòng học:", error);
       return {
         success: false,
-<<<<<<< HEAD
-=======
         classrooms: [],
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
         message: "Không tải được phòng học từ máy chủ.",
       };
     }
   };
 
-<<<<<<< HEAD
-  const loadCourseSectionsFromApi = async () => {
-=======
   const loadCourseSectionsFromApi = async (): Promise<{
     success: boolean;
     sections?: CourseSection[];
     message?: string;
   }> => {
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
     try {
       const res = await fetch(`${API_BASE}/api/lophocphan`, {
         method: "GET",
@@ -1851,26 +1692,6 @@ export default function App() {
       if (!res.ok || !Array.isArray(rows)) {
         throw new Error(rows?.message || `API lỗi ${res.status}`);
       }
-<<<<<<< HEAD
-      setCourseSections(
-        rows.map((row: any) => ({
-          id: String(row.MaLHP),
-          courseCode: String(row.MaMon ?? "").trim(),
-          courseName: String(row.TenMonHoc ?? "").trim(),
-          teacherIds: Array.isArray(row.MaGVs) ? row.MaGVs : [],
-          teacherNames: Array.isArray(row.TenGVs) ? row.TenGVs : [],
-          maxStudents: Number(row.SoSVToiDa ?? 0),
-          enrolled: Number(row.DaDangKy ?? 0),
-          semester: String(row.TenHocKy || row.MaHocKy || "").trim(),
-          room: String(row.PhongHoc ?? "").trim(),
-          note: String(row.GhiChu ?? "").trim(),
-          status: row.TrangThai === "completed" ? "completed" : "open",
-          createdAt: "",
-        })),
-      );
-      console.log(`✅ Backend trả về ${rows.length} lớp học phần.`);
-      return { success: true };
-=======
       const sections: CourseSection[] = rows.map((row: any) => ({
         id: String(row.MaLHP),
         courseCode: String(row.MaMon ?? "").trim(),
@@ -1893,15 +1714,11 @@ export default function App() {
       setCourseSections(sections);
       console.log(`✅ Backend trả về ${rows.length} lớp học phần.`);
       return { success: true, sections };
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
     } catch (error) {
       console.warn("Không tải được lớp học phần từ backend:", error);
       return {
         success: false,
-<<<<<<< HEAD
-=======
         sections: [],
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
         message: "Không tải được lớp học phần từ máy chủ.",
       };
     }
@@ -1997,20 +1814,14 @@ export default function App() {
 
     let active = true;
     const restoreAdminSession = async () => {
-<<<<<<< HEAD
-=======
       let invalidSession = false;
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
       try {
         const response = await fetch(`${API_BASE}/api/admin/session`, {
           cache: "no-store",
           headers: adminAuthHeaders(),
         });
         const data = await response.json().catch(() => ({}));
-<<<<<<< HEAD
-=======
         invalidSession = response.status === 401;
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
         if (!response.ok || !data.success || !data.admin?.id) {
           throw new Error(data.message || "Phiên quản trị không hợp lệ.");
         }
@@ -2029,10 +1840,7 @@ export default function App() {
           role: data.admin.role === "master" ? "master" : "staff",
         };
         setLoggedInAdminId(currentAdmin.id);
-<<<<<<< HEAD
-=======
         setAdminSessionError("");
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
         setAdmins((previous) => [
           ...previous.filter((admin) => admin.id !== currentAdmin.id),
           currentAdmin,
@@ -2041,11 +1849,6 @@ export default function App() {
         void loadGradesFromApi();
       } catch (error) {
         console.warn("Không thể khôi phục phiên quản trị:", error);
-<<<<<<< HEAD
-        if (localStorage.getItem("et_admin_session") === sessionToken) {
-          localStorage.removeItem("et_admin_session");
-          setLoggedInAdminId("");
-=======
         if (
           active &&
           localStorage.getItem("et_admin_session") === sessionToken &&
@@ -2062,7 +1865,6 @@ export default function App() {
               ? error.message
               : "Không thể kết nối để xác thực phiên quản trị.",
           );
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
         }
       } finally {
         if (active) setAdminSessionReady(true);
@@ -2073,11 +1875,7 @@ export default function App() {
     return () => {
       active = false;
     };
-<<<<<<< HEAD
-  }, []);
-=======
   }, [adminSessionRetryKey]);
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
 
   const loadTeachingAssignmentsFromApi = async () => {
     try {
@@ -3174,10 +2972,7 @@ export default function App() {
     PhongHoc: section.room?.trim() || "",
     GhiChu: section.note?.trim() || "",
     MaGVs: section.teacherIds,
-<<<<<<< HEAD
-=======
     TrangThai: section.status,
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
   });
 
   const addCourseSection = async (
@@ -3241,8 +3036,6 @@ export default function App() {
     }
   };
 
-<<<<<<< HEAD
-=======
   const closeCourseSections = async (
     scope: "all" | "faculty" | "section",
     faculty?: string,
@@ -3283,7 +3076,6 @@ export default function App() {
     }
   };
 
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
   const deleteCourseSection = async (
     id: string,
   ): Promise<{ success: boolean; message?: string }> => {
@@ -3371,10 +3163,7 @@ export default function App() {
               students={students}
               teachers={teachers}
               setLoggedInStudent={setLoggedInStudent}
-<<<<<<< HEAD
-=======
               setStudentSessionReady={setStudentSessionReady}
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
               setLoggedInTeacher={setLoggedInTeacher}
             />
           }
@@ -3388,17 +3177,11 @@ export default function App() {
               admins={admins}
               setAdmins={setAdmins}
               setLoggedInAdminId={setLoggedInAdminId}
-<<<<<<< HEAD
-              setAdminSessionReady={setAdminSessionReady}
-              loadAdminsFromApi={loadAdminsFromApi}
-              loadGradesFromApi={loadGradesFromApi}
-=======
               setAdminSessionError={setAdminSessionError}
               setAdminSessionReady={setAdminSessionReady}
               loadAdminsFromApi={loadAdminsFromApi}
               loadGradesFromApi={loadGradesFromApi}
               loadExamsFromApi={loadExamsFromApi}
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
             />
           }
         />
@@ -3412,8 +3195,6 @@ export default function App() {
               <div role="status" style={{ padding: 24 }}>
                 Đang khôi phục phiên quản trị...
               </div>
-<<<<<<< HEAD
-=======
             ) : adminSessionError &&
               localStorage.getItem("et_admin_session") ? (
               <div
@@ -3453,7 +3234,6 @@ export default function App() {
                   </button>
                 </div>
               </div>
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
             ) : !localStorage.getItem("et_admin_session") ||
               !loggedInAdminId ? (
               <Navigate to="/admin/login" replace />
@@ -3464,10 +3244,7 @@ export default function App() {
               courses={courses}
               schedule={schedule}
               classrooms={classrooms}
-<<<<<<< HEAD
-=======
               onReloadClassrooms={loadClassroomsFromApi}
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
               teachingAssignments={teachingAssignments}
               onAddAssignment={addTeachingAssignment}
               onDeleteAssignment={deleteTeachingAssignment}
@@ -3476,10 +3253,7 @@ export default function App() {
               majors={majors}
               classGroups={classGroups}
               courseSections={courseSections}
-<<<<<<< HEAD
-=======
               onReloadCourseSections={loadCourseSectionsFromApi}
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
               grades={grades}
               gradeLoadError={gradeLoadError}
               gradeLoading={gradeLoading}
@@ -3520,10 +3294,7 @@ export default function App() {
               onDeleteClassGroup={deleteClassGroup}
               onAddCourseSection={addCourseSection}
               onUpdateCourseSection={updateCourseSection}
-<<<<<<< HEAD
-=======
               onCloseCourseSections={closeCourseSections}
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
               onDeleteCourseSection={deleteCourseSection}
               onAddGrade={addGrade}
               onUpdateGrade={updateGrade}
@@ -3558,12 +3329,6 @@ export default function App() {
         <Route
           path="/dashboard"
           element={
-<<<<<<< HEAD
-            <Dashboard
-              account={loggedInStudent}
-              onLogout={() => (window.location.href = "/")}
-            />
-=======
             !studentSessionReady ? (
               studentLoadError ? (
                 <div role="alert" style={{ maxWidth: 480, margin: "10vh auto", padding: 24, textAlign: "center" }}>
@@ -3597,7 +3362,6 @@ export default function App() {
                 }}
               />
             )
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
           }
         />
 

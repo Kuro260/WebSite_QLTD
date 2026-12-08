@@ -7,8 +7,6 @@
   background: #f4f4ff;
 }
 
-<<<<<<< HEAD
-=======
 .ad-list-reset-reveal {
   animation: adListResetReveal 360ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
@@ -30,7 +28,6 @@
   }
 }
 
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
 /* ── SIDEBAR ── */
 .ad-sidebar {
   width: 232px;
@@ -61,19 +58,12 @@
 
 .ad-sidebar-logo {
   display: flex;
-<<<<<<< HEAD
-  align-items: center;
-  gap: 10px;
-  padding: 20px 18px 14px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-=======
   flex-direction: column;
   align-items: center;
   gap: 8px;
   padding: 20px 18px 14px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
   text-align: center;
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
 }
 
 .ad-sidebar-logo-icon {
@@ -90,12 +80,6 @@
 .ad-sidebar-logo-text {
   color: #fff;
   font-weight: 800;
-<<<<<<< HEAD
-  font-size: 1rem;
-  letter-spacing: -0.03em;
-  display: block;
-  line-height: 1.1;
-=======
   font-size: 0.9rem;
   letter-spacing: -0.03em;
   display: block;
@@ -104,7 +88,6 @@
 
 .ad-sidebar-logo-label {
   width: 100%;
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
 }
 
 .ad-sidebar-logo-sub {
@@ -354,8 +337,6 @@
   border: 1px solid #ede9fe;
 }
 
-<<<<<<< HEAD
-=======
 .ad-overview-stat-card {
   width: 100%;
   text-align: left;
@@ -389,7 +370,6 @@
   color: #0f172a;
 }
 
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
 .ad-stat-top {
   display: flex;
   align-items: center;
@@ -775,8 +755,6 @@
   border-color: #4f46e5;
 }
 
-<<<<<<< HEAD
-=======
 .ad-searchable-filter {
   position: relative;
   z-index: 5;
@@ -880,7 +858,6 @@
   font-size: 0.78rem;
 }
 
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
 /* ── MODAL ── */
 .ad-modal-bg {
   position: fixed;
@@ -1035,8 +1012,6 @@
   flex-wrap: wrap;
 }
 
-<<<<<<< HEAD
-=======
 .ad-warning-selection-count {
   align-self: center;
   color: #475569;
@@ -1080,7 +1055,6 @@
   cursor: pointer;
 }
 
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
 .ad-warning-student {
   display: block;
   margin-bottom: 5px;
@@ -1271,8 +1245,6 @@
     grid-template-columns: 1fr;
   }
 }
-<<<<<<< HEAD
-=======
 
 .ad-month-toolbar,
 .ad-month-navigation {
@@ -1980,4 +1952,3 @@
     gap: 8px;
   }
 }
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb

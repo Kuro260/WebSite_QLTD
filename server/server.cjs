@@ -1,10 +1,7 @@
 const express = require("express");
 const cors = require("cors");
 const crypto = require("node:crypto");
-<<<<<<< HEAD
-=======
 const os = require("node:os");
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
 const { sql, poolPromise } = require("./db.cjs");
 
 const app = express();
@@ -41,8 +38,6 @@ async function recordAdminActivity(executor, activity) {
     `);
 }
 
-<<<<<<< HEAD
-=======
 async function notifyFacultyTeachers(executor, notification) {
   const inserted = await executor
     .request()
@@ -73,7 +68,6 @@ async function notifyFacultyTeachers(executor, notification) {
   return maThongBao;
 }
 
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
 // ============================================================
 // 1. API KIỂM TRA SERVER
 // ============================================================
@@ -512,8 +506,6 @@ app.get("/api/sinhvien", async (req, res) => {
   }
 });
 
-<<<<<<< HEAD
-=======
 app.get("/api/sinhvien/:mssv/ho-so", async (req, res) => {
   const mssv = String(req.params.mssv ?? "").trim();
   if (!mssv || mssv.length > 10) {
@@ -813,7 +805,6 @@ app.put("/api/sinhvien/:mssv/matkhau", async (req, res) => {
   }
 });
 
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
 // ============================================================
 // 3. API ĐĂNG NHẬP QUẢN TRỊ VIÊN
 // ============================================================
@@ -2950,8 +2941,6 @@ app.get("/api/diem", requireAdminSession(), async (_req, res) => {
   }
 });
 
-<<<<<<< HEAD
-=======
 app.get("/api/sinhvien/:mssv/ketqua-hoc-tap", async (req, res) => {
   const mssv = String(req.params.mssv ?? "").trim();
   if (!mssv || mssv.length > 10) {
@@ -3154,7 +3143,6 @@ app.get("/api/sinhvien/:mssv/ketqua-hoc-tap", async (req, res) => {
   }
 });
 
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
 app.put("/api/diem/:maDk", requireAdminSession(), async (req, res) => {
   const maDk = Number(req.params.maDk);
   const midtermInput = req.body?.DiemGiuaKy ?? req.body?.midterm;
@@ -3313,8 +3301,6 @@ app.get("/api/giangvien/:magv/lichday", async (req, res) => {
   }
 });
 
-<<<<<<< HEAD
-=======
 app.get("/api/giangvien/:magv/nhac-nhap-diem-cuoi-ky", async (req, res) => {
   const maGV = String(req.params.magv ?? "").trim();
   if (!maGV || maGV.length > 10) {
@@ -3534,7 +3520,6 @@ app.patch(
   },
 );
 
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
 app.get("/api/giangvien/:magv/thongke", async (req, res) => {
   const maGV = String(req.params.magv ?? "").trim();
   if (!maGV || maGV.length > 10) {
@@ -3791,66 +3776,6 @@ app.get("/api/giangvien/:magv/sinhvien-khoa", async (req, res) => {
   }
 });
 
-<<<<<<< HEAD
-app.get("/api/lichhoc", async (_req, res) => {
-  try {
-    const pool = await poolPromise;
-    const result = await pool.request().query(`
-      SELECT
-        lh.MaLich,
-        lhp.MaLHP,
-        RTRIM(mh.MaMon) AS MaMon,
-        LTRIM(RTRIM(mh.TenMonHoc)) AS TenMonHoc,
-        RTRIM(lh.MaLop) AS MaLop,
-        LTRIM(RTRIM(lop.TenLop)) AS TenLop,
-        CONVERT(varchar(10), lh.NgayCuThe, 23) AS NgayCuThe,
-        CONVERT(varchar(5), lh.GioBatDau, 108) AS GioBatDau,
-        CONVERT(varchar(5), lh.GioKetThuc, 108) AS GioKetThuc,
-        LTRIM(RTRIM(ph.TenPhong)) AS PhongHoc,
-        LTRIM(RTRIM(lh.LoaiTiet)) AS LoaiTiet,
-        LTRIM(RTRIM(ca.TenCa)) AS TenCa,
-        RTRIM(lhp.MaHocKy) AS MaHocKy,
-        LTRIM(RTRIM(hk.TenHocKy)) AS TenHocKy,
-        teachers.TenGV
-      FROM LICHHOC lh
-      LEFT JOIN LOPHOCPHAN lhp ON lhp.MaLHP = lh.MaLHP
-      LEFT JOIN LOP lop ON RTRIM(lop.MaLop) = RTRIM(lh.MaLop)
-      LEFT JOIN MONHOC mh ON RTRIM(mh.MaMon) = RTRIM(lhp.MaMon)
-      LEFT JOIN HOCKY hk ON RTRIM(hk.MaHocKy) = RTRIM(lhp.MaHocKy)
-      LEFT JOIN PHONGHOC ph ON RTRIM(ph.MaPhong) = RTRIM(lh.MaPhong)
-      LEFT JOIN CAHOC ca ON ca.MaCa = lh.MaCa
-      OUTER APPLY (
-        SELECT STRING_AGG(CAST(LTRIM(RTRIM(gv.HoTen)) AS NVARCHAR(MAX)), N', ') AS TenGV
-        FROM LOPHOCPHAN_GIANGVIEN lgv
-        INNER JOIN GIANGVIEN gv ON RTRIM(gv.MaGV) = RTRIM(lgv.MaGV)
-        WHERE lgv.MaLHP = lh.MaLHP
-      ) teachers
-      ORDER BY lh.NgayCuThe, lh.GioBatDau, lh.MaLich
-    `);
-
-    const weekdays = ["CN", "Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7"];
-    res.json(result.recordset.map((row) => {
-      const date = String(row.NgayCuThe ?? "").trim();
-      const weekday = date ? weekdays[new Date(`${date}T00:00:00.000Z`).getUTCDay()] : "";
-      return {
-        id: String(row.MaLich),
-        courseCode: String(row.MaMon ?? "").trim(),
-        courseName: String(row.TenMonHoc ?? "").trim(),
-        class: String(row.TenLop || row.MaLop || (row.MaLHP ? `LHP ${row.MaLHP}` : "")).trim(),
-        maLop: String(row.MaLop ?? "").trim(),
-        maLhp: row.MaLHP == null ? undefined : Number(row.MaLHP),
-        teacher: String(row.TenGV ?? "").trim(),
-        day: weekday,
-        startTime: String(row.GioBatDau ?? "").trim(),
-        endTime: String(row.GioKetThuc ?? "").trim(),
-        shift: String(row.TenCa ?? "").trim(),
-        room: String(row.PhongHoc ?? "").trim(),
-        type: String(row.LoaiTiet ?? "").toLowerCase().includes("thực hành") ? "TH" : "LT",
-        semester: String(row.TenHocKy || row.MaHocKy || "").trim(),
-        date,
-        maLhp: row.MaLHP == null ? undefined : Number(row.MaLHP),
-      };
-=======
 app.get("/api/sinhvien/:mssv/lichhoc", async (req, res) => {
   const mssv = String(req.params.mssv ?? "").trim();
   if (!mssv || mssv.length > 10) {
@@ -4076,7 +4001,6 @@ app.get("/api/lichhoc", async (req, res) => {
         semester: String(course?.TenHocKy || course?.MaHocKy || "").trim(),
         date,
       }];
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
     }));
   } catch (error) {
     console.error("Lỗi GET /api/lichhoc:", error);
@@ -4305,8 +4229,6 @@ async function ensureExamNoteSchema(pool) {
   await examNoteSchemaPromise;
 }
 
-<<<<<<< HEAD
-=======
 let courseSectionStatusSchemaPromise;
 async function ensureCourseSectionStatusSchema(pool) {
   if (!courseSectionStatusSchemaPromise) {
@@ -4355,7 +4277,6 @@ async function ensureCourseSectionStatusSchema(pool) {
   await courseSectionStatusSchemaPromise;
 }
 
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
 const examFormatFromDb = (value) => {
   const format = String(value || "").trim();
   if (format === "Trắc nghiệm") return "trac_nghiem";
@@ -4378,29 +4299,19 @@ const mapExamRow = (row) => {
     maLhp: Number(row.MaLHP),
     courseCode: String(row.MaMon || "").trim(),
     courseName: String(row.TenMonHoc || "").trim(),
-<<<<<<< HEAD
-=======
     semesterCode: String(row.MaHocKy || "").trim(),
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
     class: `LHP ${row.MaLHP}`,
     date,
     day: weekday,
     startTime: String(row.GioBatDau || "").slice(0, 5),
     endTime: String(row.GioKetThuc || "").slice(0, 5),
-<<<<<<< HEAD
-    room: String(row.PhongThi || "").trim(),
-=======
     room: String(row.TenPhong || row.MaPhong || row.PhongThi || "").trim(),
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
     format: examFormatFromDb(row.HinhThucThi),
     semester: String(row.TenHocKy || row.MaHocKy || "").trim(),
     note: String(row.GhiChu || "").trim(),
   };
 };
 
-<<<<<<< HEAD
-app.get("/api/lichthi", async (_req, res) => {
-=======
 const mapSemesterRow = (row) => ({
   code: String(row.MaHocKy ?? "").trim(),
   name: String(row.TenHocKy ?? "").trim(),
@@ -4584,7 +4495,6 @@ app.delete("/api/admin/hoc-ky/:code", requireAdminSession(), async (req, res) =>
 });
 
 app.get("/api/lichthi", requireAdminSession(), async (_req, res) => {
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
   try {
     const pool = await poolPromise;
     await ensureExamNoteSchema(pool);
@@ -4593,21 +4503,14 @@ app.get("/api/lichthi", requireAdminSession(), async (_req, res) => {
         CONVERT(varchar(10), lt.NgayThi, 23) AS NgayThi,
         CONVERT(varchar(5), lt.GioBatDau, 108) AS GioBatDau,
         CONVERT(varchar(5), lt.GioKetThuc, 108) AS GioKetThuc,
-<<<<<<< HEAD
-        lt.PhongThi, lt.HinhThucThi, lt.GhiChu,
-=======
         lt.MaPhong, ph.TenPhong, lt.HinhThucThi, lt.GhiChu,
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
         RTRIM(mh.MaMon) AS MaMon, LTRIM(RTRIM(mh.TenMonHoc)) AS TenMonHoc,
         RTRIM(hk.MaHocKy) AS MaHocKy, LTRIM(RTRIM(hk.TenHocKy)) AS TenHocKy
       FROM LICHTHI lt
       INNER JOIN LOPHOCPHAN lhp ON lhp.MaLHP = lt.MaLHP
       INNER JOIN MONHOC mh ON RTRIM(mh.MaMon) = RTRIM(lhp.MaMon)
       LEFT JOIN HOCKY hk ON RTRIM(hk.MaHocKy) = RTRIM(lhp.MaHocKy)
-<<<<<<< HEAD
-=======
       LEFT JOIN PHONGHOC ph ON RTRIM(ph.MaPhong) = RTRIM(lt.MaPhong)
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
       ORDER BY lt.NgayThi, lt.GioBatDau, lt.MaLichThi
     `);
     res.json(result.recordset.map(mapExamRow));
@@ -4617,8 +4520,6 @@ app.get("/api/lichthi", requireAdminSession(), async (_req, res) => {
   }
 });
 
-<<<<<<< HEAD
-=======
 app.get("/api/sinhvien/:mssv/lichthi", async (req, res) => {
   const mssv = String(req.params.mssv ?? "").trim();
   if (!mssv || mssv.length > 10) {
@@ -4703,7 +4604,6 @@ app.get("/api/sinhvien/:mssv/lichthi", async (req, res) => {
   }
 });
 
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
 async function saveExam(req, res, updateId = null) {
   const maLhp = Number(req.body?.MaLHP ?? req.body?.maLhp);
   const date = String(req.body?.NgayThi ?? req.body?.date ?? "").trim();
@@ -4733,8 +4633,6 @@ async function saveExam(req, res, updateId = null) {
       return res.status(404).json({ success: false, message: "Không tìm thấy lớp học phần." });
     }
 
-<<<<<<< HEAD
-=======
     const roomResult = await pool.request()
       .input("Room", sql.NVarChar(100), room)
       .query(`
@@ -4751,32 +4649,21 @@ async function saveExam(req, res, updateId = null) {
     }
     const maPhong = String(roomResult.recordset[0].MaPhong).trim();
 
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
     const request = pool.request()
       .input("MaLHP", sql.Int, maLhp)
       .input("NgayThi", sql.Date, date)
       .input("GioBatDau", sql.Time, startTime)
       .input("GioKetThuc", sql.Time, endTime)
-<<<<<<< HEAD
-      .input("PhongThi", sql.NVarChar(20), room)
-=======
       .input("MaPhong", sql.VarChar(20), maPhong)
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
       .input("HinhThucThi", sql.NVarChar(30), format)
       .input("GhiChu", sql.NVarChar(500), note || null);
 
     let examId = updateId;
     if (updateId == null) {
       const inserted = await request.query(`
-<<<<<<< HEAD
-        INSERT INTO LICHTHI (MaLHP, NgayThi, GioBatDau, GioKetThuc, PhongThi, HinhThucThi, GhiChu)
-        OUTPUT INSERTED.MaLichThi
-        VALUES (@MaLHP, @NgayThi, @GioBatDau, @GioKetThuc, @PhongThi, @HinhThucThi, @GhiChu)
-=======
         INSERT INTO LICHTHI (MaLHP, NgayThi, GioBatDau, GioKetThuc, MaPhong, HinhThucThi, GhiChu)
         OUTPUT INSERTED.MaLichThi
         VALUES (@MaLHP, @NgayThi, @GioBatDau, @GioKetThuc, @MaPhong, @HinhThucThi, @GhiChu)
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
       `);
       examId = Number(inserted.recordset[0].MaLichThi);
     } else {
@@ -4785,11 +4672,7 @@ async function saveExam(req, res, updateId = null) {
         .query(`
           UPDATE LICHTHI
           SET MaLHP = @MaLHP, NgayThi = @NgayThi, GioBatDau = @GioBatDau,
-<<<<<<< HEAD
-            GioKetThuc = @GioKetThuc, PhongThi = @PhongThi,
-=======
             GioKetThuc = @GioKetThuc, MaPhong = @MaPhong,
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
             HinhThucThi = @HinhThucThi, GhiChu = @GhiChu
           WHERE MaLichThi = @MaLichThi
         `);
@@ -4805,21 +4688,14 @@ async function saveExam(req, res, updateId = null) {
           CONVERT(varchar(10), lt.NgayThi, 23) AS NgayThi,
           CONVERT(varchar(5), lt.GioBatDau, 108) AS GioBatDau,
           CONVERT(varchar(5), lt.GioKetThuc, 108) AS GioKetThuc,
-<<<<<<< HEAD
-          lt.PhongThi, lt.HinhThucThi, lt.GhiChu,
-=======
           lt.MaPhong, ph.TenPhong, lt.HinhThucThi, lt.GhiChu,
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
           RTRIM(mh.MaMon) AS MaMon, LTRIM(RTRIM(mh.TenMonHoc)) AS TenMonHoc,
           RTRIM(hk.MaHocKy) AS MaHocKy, LTRIM(RTRIM(hk.TenHocKy)) AS TenHocKy
         FROM LICHTHI lt
         INNER JOIN LOPHOCPHAN lhp ON lhp.MaLHP = lt.MaLHP
         INNER JOIN MONHOC mh ON RTRIM(mh.MaMon) = RTRIM(lhp.MaMon)
         LEFT JOIN HOCKY hk ON RTRIM(hk.MaHocKy) = RTRIM(lhp.MaHocKy)
-<<<<<<< HEAD
-=======
         LEFT JOIN PHONGHOC ph ON RTRIM(ph.MaPhong) = RTRIM(lt.MaPhong)
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
         WHERE lt.MaLichThi = @MaLichThi
       `);
     const savedExam = result.recordset[0];
@@ -4827,11 +4703,7 @@ async function saveExam(req, res, updateId = null) {
       adminId: req.adminSession.id,
       type: "LichThi",
       title: updateId == null ? "Thêm lịch thi" : "Cập nhật lịch thi",
-<<<<<<< HEAD
-      content: `Đã ${updateId == null ? "tạo" : "cập nhật"} lịch thi môn ${String(savedExam.TenMonHoc).trim()} ngày ${savedExam.NgayThi} (${savedExam.GioBatDau}-${savedExam.GioKetThuc}) tại phòng ${String(savedExam.PhongThi).trim()}.`,
-=======
       content: `Đã ${updateId == null ? "tạo" : "cập nhật"} lịch thi môn ${String(savedExam.TenMonHoc).trim()} ngày ${savedExam.NgayThi} (${savedExam.GioBatDau}-${savedExam.GioKetThuc}) tại phòng ${String(savedExam.TenPhong || savedExam.MaPhong).trim()}.`,
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
     });
     res.status(updateId == null ? 201 : 200).json({ success: true, exam: mapExamRow(savedExam) });
   } catch (error) {
@@ -4871,8 +4743,6 @@ app.delete("/api/lichthi/:id", requireAdminSession(), async (req, res) => {
   }
 });
 
-<<<<<<< HEAD
-=======
 async function getCurrentFacultyOfficer(executor, maGV) {
   const result = await executor
     .request()
@@ -5698,7 +5568,6 @@ app.delete("/api/giangvien/:magv/lophocphan-khoa/:malhp", async (req, res) => {
   }
 });
 
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
 // 1) Lấy danh sách môn học kèm tên khoa
 app.get("/api/monhoc", async (req, res) => {
   try {
@@ -5911,24 +5780,12 @@ app.delete("/api/monhoc/:mamon", async (req, res) => {
 // API CRUD LỚP HỌC PHẦN
 // ============================================================
 const sectionStatusToDb = (status) => {
-<<<<<<< HEAD
-  if (status === "closed" || status === "completed") return "Đã kết thúc";
-=======
   if (status === "closed") return "Đã đóng";
   if (status === "completed") return "Đã kết thúc";
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
   return "Đang mở";
 };
 
 const sectionStatusFromDb = (status) => {
-<<<<<<< HEAD
-  return String(status || "").trim() === "Đã kết thúc" ? "completed" : "open";
-};
-
-app.get("/api/lophocphan", async (req, res) => {
-  try {
-    const pool = await poolPromise;
-=======
   const normalized = String(status || "").trim();
   if (normalized === "Đã đóng") return "closed";
   if (normalized === "Hoàn thành" || normalized === "Đã kết thúc") {
@@ -5960,7 +5817,6 @@ app.get("/api/lophocphan", async (req, res) => {
   try {
     const pool = await poolPromise;
     await ensureSectionRoomColumn(pool);
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
     const result = await pool.request().query(`
       SELECT
         lhp.MaLHP,
@@ -5973,23 +5829,12 @@ app.get("/api/lophocphan", async (req, res) => {
         MAX(lhp.GhiChu) AS GhiChu,
         lhp.TrangThai,
         COUNT(DISTINCT dk.MSSV) AS DaDangKy,
-<<<<<<< HEAD
-        STRING_AGG(RTRIM(gv.MaGV), ',') AS MaGVs,
-        STRING_AGG(LTRIM(RTRIM(gv.HoTen)), N' | ') AS TenGVs
-=======
         assignments.MaGVs,
         assignments.TenGVs
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
       FROM LOPHOCPHAN lhp
       INNER JOIN MONHOC mh ON RTRIM(mh.MaMon) = RTRIM(lhp.MaMon)
       LEFT JOIN HOCKY hk ON RTRIM(hk.MaHocKy) = RTRIM(lhp.MaHocKy)
       LEFT JOIN DANGKYHOC dk ON dk.MaLHP = lhp.MaLHP
-<<<<<<< HEAD
-      LEFT JOIN LOPHOCPHAN_GIANGVIEN pc ON pc.MaLHP = lhp.MaLHP
-      LEFT JOIN GIANGVIEN gv ON RTRIM(gv.MaGV) = RTRIM(pc.MaGV)
-      GROUP BY lhp.MaLHP, lhp.MaMon, mh.TenMonHoc, lhp.MaHocKy,
-        hk.TenHocKy, lhp.SoSVToiDa, lhp.PhongHoc, lhp.TrangThai
-=======
       OUTER APPLY (
         SELECT
           STRING_AGG(assigned.MaGV, ',') AS MaGVs,
@@ -6006,7 +5851,6 @@ app.get("/api/lophocphan", async (req, res) => {
       GROUP BY lhp.MaLHP, lhp.MaMon, mh.TenMonHoc, lhp.MaHocKy,
         hk.TenHocKy, lhp.SoSVToiDa, lhp.PhongHoc, lhp.TrangThai,
         assignments.MaGVs, assignments.TenGVs
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
       ORDER BY lhp.MaLHP DESC
     `);
 
@@ -6032,11 +5876,6 @@ app.get("/api/lophocphan", async (req, res) => {
   }
 });
 
-<<<<<<< HEAD
-app.post("/api/lophocphan", async (req, res) => {
-  const transaction = new sql.Transaction(await poolPromise);
-  try {
-=======
 app.post(
   "/api/lophocphan/dong-hang-loat",
   requireAdminSession(),
@@ -6156,7 +5995,6 @@ app.post("/api/lophocphan", async (req, res) => {
     const pool = await poolPromise;
     await ensureSectionRoomColumn(pool);
     transaction = new sql.Transaction(pool);
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
     const maMon = String(req.body?.MaMon ?? "").trim().toUpperCase();
     const maHocKy = String(req.body?.MaHocKy ?? "").trim();
     const maxStudents = Number(req.body?.SoSVToiDa ?? 60);
@@ -6169,10 +6007,6 @@ app.post("/api/lophocphan", async (req, res) => {
     if (!maMon || !maHocKy || !Number.isInteger(maxStudents) || maxStudents < 1 || note.length > 500) {
       return res.status(400).json({ success: false, message: "Môn học, học kỳ, sĩ số tối đa hợp lệ và ghi chú tối đa 500 ký tự là bắt buộc." });
     }
-<<<<<<< HEAD
-    const pool = await poolPromise;
-=======
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
     await transaction.begin();
     const request = new sql.Request(transaction);
     const course = await request.input("MaMon", sql.Char(10), maMon).query(
@@ -6219,24 +6053,17 @@ app.post("/api/lophocphan", async (req, res) => {
 });
 
 app.put("/api/lophocphan/:malhp", async (req, res) => {
-<<<<<<< HEAD
-  const transaction = new sql.Transaction(await poolPromise);
-  try {
-=======
   let transaction;
   try {
     const pool = await poolPromise;
     await ensureSectionRoomColumn(pool);
     transaction = new sql.Transaction(pool);
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
     const maLhp = Number(req.params.malhp);
     const maMon = String(req.body?.MaMon ?? "").trim().toUpperCase();
     const maHocKy = String(req.body?.MaHocKy ?? "").trim();
     const maxStudents = Number(req.body?.SoSVToiDa ?? 60);
     const room = String(req.body?.PhongHoc ?? "").trim();
     const note = String(req.body?.GhiChu ?? "").trim();
-<<<<<<< HEAD
-=======
     const requestedStatus = req.body?.TrangThai;
     const status =
       requestedStatus === undefined
@@ -6244,23 +6071,14 @@ app.put("/api/lophocphan/:malhp", async (req, res) => {
         : ["open", "closed", "completed"].includes(requestedStatus)
           ? sectionStatusToDb(requestedStatus)
           : undefined;
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
     const teacherIds = Array.isArray(req.body?.MaGVs)
       ? req.body.MaGVs.map((id) => String(id).trim()).filter(Boolean)
       : [];
 
-<<<<<<< HEAD
-    if (!Number.isInteger(maLhp) || maLhp < 1 || !maMon || !maHocKy || !Number.isInteger(maxStudents) || maxStudents < 1 || note.length > 500) {
-      return res.status(400).json({ success: false, message: "Dữ liệu lớp học phần không hợp lệ hoặc ghi chú vượt quá 500 ký tự." });
-    }
-
-    const pool = await poolPromise;
-=======
     if (!Number.isInteger(maLhp) || maLhp < 1 || !maMon || !maHocKy || !Number.isInteger(maxStudents) || maxStudents < 1 || note.length > 500 || status === undefined) {
       return res.status(400).json({ success: false, message: "Dữ liệu lớp học phần không hợp lệ hoặc ghi chú vượt quá 500 ký tự." });
     }
 
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
     await transaction.begin();
     const current = await new sql.Request(transaction)
       .input("MaLHP", sql.Int, maLhp)
@@ -6291,19 +6109,12 @@ app.put("/api/lophocphan/:malhp", async (req, res) => {
       .input("SoSVToiDa", sql.Int, maxStudents)
       .input("PhongHoc", sql.NVarChar(20), room || null)
       .input("GhiChu", sql.NVarChar(500), note || null)
-<<<<<<< HEAD
-=======
       .input("TrangThai", sql.NVarChar(20), status)
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
       .query(`
         UPDATE LOPHOCPHAN
         SET MaMon = @MaMon, MaHocKy = @MaHocKy,
         SoSVToiDa = @SoSVToiDa, PhongHoc = @PhongHoc,
-<<<<<<< HEAD
-        GhiChu = @GhiChu
-=======
         GhiChu = @GhiChu, TrangThai = COALESCE(@TrangThai, TrangThai)
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
         WHERE MaLHP = @MaLHP
       `);
     await new sql.Request(transaction).input("MaLHP", sql.Int, maLhp).query(`DELETE FROM LOPHOCPHAN_GIANGVIEN WHERE MaLHP = @MaLHP`);
@@ -6909,8 +6720,6 @@ app.put("/api/lophocphan/:malhp/diem", async (req, res) => {
       });
     }
 
-<<<<<<< HEAD
-=======
     const course = await new sql.Request(transaction)
       .input("MaLHP", sql.Int, maLHP)
       .query(`
@@ -6928,7 +6737,6 @@ app.put("/api/lophocphan/:malhp/diem", async (req, res) => {
       });
     }
 
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
     const savedGrades = [];
     for (const grade of grades) {
       const maDK = Number(grade.MaDK);
@@ -6936,18 +6744,12 @@ app.put("/api/lophocphan/:malhp/diem", async (req, res) => {
         .input("MaDK", sql.Int, maDK)
         .input("MaLHP", sql.Int, maLHP)
         .query(`
-<<<<<<< HEAD
-          SELECT MaDK
-          FROM DANGKYHOC WITH (UPDLOCK, HOLDLOCK)
-          WHERE MaDK = @MaDK AND MaLHP = @MaLHP
-=======
           SELECT dk.MaDK, RTRIM(dk.MSSV) AS MSSV,
             diem.DiemGiuaKy AS DiemGiuaKyCu,
             diem.DiemCuoiKy AS DiemCuoiKyCu
           FROM DANGKYHOC dk WITH (UPDLOCK, HOLDLOCK)
           LEFT JOIN DIEM diem WITH (UPDLOCK, HOLDLOCK) ON diem.MaDK = dk.MaDK
           WHERE dk.MaDK = @MaDK AND dk.MaLHP = @MaLHP
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
         `);
       if (!registration.recordset.length) {
         await transaction.rollback();
@@ -6965,8 +6767,6 @@ app.put("/api/lophocphan/:malhp/diem", async (req, res) => {
           ? null
           : Math.round((midterm * gkPct / 100 + final * ckPct / 100) * 10) / 10;
       const letter = total === null ? null : gradeLetter(total);
-<<<<<<< HEAD
-=======
       const previousGrade = registration.recordset[0];
       const gradeChanged =
         (midterm !== null &&
@@ -6975,7 +6775,6 @@ app.put("/api/lophocphan/:malhp/diem", async (req, res) => {
         (final !== null &&
           (previousGrade.DiemCuoiKyCu == null ||
             Number(previousGrade.DiemCuoiKyCu) !== final));
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
 
       await new sql.Request(transaction)
         .input("MaDK", sql.Int, maDK)
@@ -6996,8 +6795,6 @@ app.put("/api/lophocphan/:malhp/diem", async (req, res) => {
             INSERT INTO DIEM (MaDK, DiemGiuaKy, DiemCuoiKy, DiemTongKet, DiemChu)
             VALUES (@MaDK, @DiemGiuaKy, @DiemCuoiKy, @DiemTongKet, @DiemChu);
         `);
-<<<<<<< HEAD
-=======
       if (gradeChanged) {
         const parts = [];
         if (midterm !== null) parts.push(`điểm giữa kỳ ${midterm.toFixed(1)}`);
@@ -7015,7 +6812,6 @@ app.put("/api/lophocphan/:malhp/diem", async (req, res) => {
             VALUES (@MSSV, 'Diem', @TieuDe, @NoiDung)
           `);
       }
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
       savedGrades.push({ MaDK: maDK, DiemGiuaKy: midterm, DiemCuoiKy: final, DiemTongKet: total, DiemChu: letter });
     }
 
@@ -7914,11 +7710,7 @@ app.get("/api/giangvien/:magv/canhbao", async (req, res) => {
             LTRIM(RTRIM(hk.TenHocKy)) AS TenHocKy,
             COALESCE(followUps.FollowUpRound, 1) AS FollowUpRound,
             ROW_NUMBER() OVER (
-<<<<<<< HEAD
-              PARTITION BY RTRIM(sv.MSSV), lhp.MaLHP
-=======
               PARTITION BY RTRIM(sv.MSSV)
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
               ORDER BY cb.MucDo DESC, cb.NgayCanhBao DESC, cb.MaCanhBao DESC
             ) AS WarningRank
           FROM LOPHOCPHAN_GIANGVIEN lg
@@ -7971,10 +7763,7 @@ app.get("/api/giangvien/:magv/canhbao", async (req, res) => {
       .request()
       .input("MaGV", sql.Char(10), maGV)
       .query(`
-<<<<<<< HEAD
-=======
         WITH ReminderRows AS (
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
         SELECT
           nk.MaNhatKy AS ReminderId,
           RTRIM(sv.MSSV) AS MSSV,
@@ -7990,9 +7779,6 @@ app.get("/api/giangvien/:magv/canhbao", async (req, res) => {
           lhp.MaLHP,
           RTRIM(mh.MaMon) AS MaMon,
           LTRIM(RTRIM(mh.TenMonHoc)) AS TenMonHoc,
-<<<<<<< HEAD
-          LTRIM(RTRIM(hk.TenHocKy)) AS TenHocKy
-=======
           LTRIM(RTRIM(hk.TenHocKy)) AS TenHocKy,
           COUNT(*) OVER (
             PARTITION BY RTRIM(sv.MSSV), nk.TieuDe, lhp.MaLHP
@@ -8001,7 +7787,6 @@ app.get("/api/giangvien/:magv/canhbao", async (req, res) => {
             PARTITION BY RTRIM(sv.MSSV), nk.TieuDe, lhp.MaLHP
             ORDER BY nk.NgayTao DESC, nk.MaNhatKy DESC
           ) AS ReminderRank
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
         FROM LOPHOCPHAN_GIANGVIEN lg
         INNER JOIN LOPHOCPHAN lhp ON lhp.MaLHP = lg.MaLHP
         INNER JOIN DANGKYHOC dk ON dk.MaLHP = lhp.MaLHP
@@ -8017,9 +7802,6 @@ app.get("/api/giangvien/:magv/canhbao", async (req, res) => {
             CONCAT(N'(LHP ', CONVERT(NVARCHAR(20), lhp.MaLHP), N').'),
             nk.NoiDung
           ) > 0
-<<<<<<< HEAD
-        ORDER BY nk.NgayTao DESC, sv.MSSV, lhp.MaLHP;
-=======
         )
         SELECT *
         FROM ReminderRows
@@ -8134,7 +7916,6 @@ app.get("/api/giangvien/:magv/canhbao", async (req, res) => {
         FROM FacultyWarningRows
         WHERE WarningRank = 1
         ORDER BY NgayTao DESC, MSSV;
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
       `);
 
     res.set("Cache-Control", "no-store");
@@ -8185,12 +7966,6 @@ app.get("/api/giangvien/:magv/canhbao", async (req, res) => {
       ngayCanhBao: row.NgayTao,
       semester: String(row.TenHocKy ?? "").trim(),
       reminderId: Number(row.ReminderId),
-<<<<<<< HEAD
-    }));
-
-    return res.json(
-      [...academicWarnings, ...studentReminders].sort(
-=======
       reminderCount: Number(row.ReminderCount ?? 1),
     }));
     const facultyStudentReminders = facultyReminders.recordset.map((row) => ({
@@ -8243,7 +8018,6 @@ app.get("/api/giangvien/:magv/canhbao", async (req, res) => {
         ...studentReminders,
         ...facultyStudentReminders,
       ].sort(
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
         (a, b) =>
           new Date(b.ngayCanhBao).getTime() -
           new Date(a.ngayCanhBao).getTime(),
@@ -8456,8 +8230,6 @@ app.post("/api/giangvien/:magv/nhacnho", async (req, res) => {
   }
 });
 
-<<<<<<< HEAD
-=======
 app.post(
   "/api/giangvien/:magv/sinhvien-khoa/:mssv/nhacnho",
   async (req, res) => {
@@ -8687,7 +8459,6 @@ app.post(
   },
 );
 
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
 app.get("/api/sinhvien/:mssv/nhacnho", async (req, res) => {
   const mssv = String(req.params.mssv ?? "").trim();
   if (!mssv || mssv.length > 10) {
@@ -8739,8 +8510,6 @@ app.get("/api/sinhvien/:mssv/nhacnho", async (req, res) => {
   }
 });
 
-<<<<<<< HEAD
-=======
 app.get("/api/sinhvien/:mssv/thongbao", async (req, res) => {
   const mssv = String(req.params.mssv ?? "").trim();
   if (!mssv || mssv.length > 10) {
@@ -8846,7 +8615,6 @@ app.patch("/api/sinhvien/:mssv/thongbao/:id/doc", async (req, res) => {
   }
 });
 
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
 // Lấy lịch sử cảnh báo của 1 sinh viên
 app.get("/api/sinhvien/:mssv/canhbao", async (req, res) => {
   try {
@@ -9012,8 +8780,6 @@ app.post("/api/sinhvien/:mssv/canhbao", requireAdminSession(), async (req, res) 
 // 8c. ĐĂNG KÝ HỌC PHẦN — áp dụng giới hạn khi đang ở Mức cảnh báo 2
 // ============================================================
 
-<<<<<<< HEAD
-=======
 app.get("/api/sinhvien/:mssv/hocphan-mo", async (req, res) => {
   const mssv = String(req.params.mssv ?? "").trim();
   if (!mssv || mssv.length > 10) {
@@ -9129,29 +8895,18 @@ app.get("/api/sinhvien/:mssv/hocphan-mo", async (req, res) => {
   }
 });
 
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
 // Danh sách học phần sinh viên đã đăng ký
 app.get("/api/dangky/:mssv", async (req, res) => {
   try {
     const pool = await poolPromise;
-<<<<<<< HEAD
-    const mssv = req.params.mssv.trim();
-=======
     const mssv = String(req.params.mssv ?? "").trim();
     if (!mssv || mssv.length > 10) {
       return res.status(400).json({ success: false, message: "Mã sinh viên không hợp lệ." });
     }
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
 
     const result = await pool.request().input("MSSV", sql.Char(10), mssv)
       .query(`
         SELECT d.MaDK, d.MaLHP, d.NgayDangKy,
-<<<<<<< HEAD
-               m.TenMonHoc, m.SoTinChi, lhp.MaHocKy
-        FROM DANGKYHOC d
-        JOIN LOPHOCPHAN lhp ON lhp.MaLHP = d.MaLHP
-        JOIN MONHOC m ON m.MaMon = lhp.MaMon
-=======
                RTRIM(m.MaMon) AS MaMon, m.TenMonHoc, m.SoTinChi,
                lhp.MaHocKy, hk.TenHocKy, lhp.SoSVToiDa,
                LTRIM(RTRIM(lhp.GhiChu)) AS GhiChu,
@@ -9187,14 +8942,10 @@ app.get("/api/dangky/:mssv", async (req, res) => {
             WHERE lh.MaLHP = lhp.MaLHP
           ) sessions
         ) meeting
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
         WHERE RTRIM(d.MSSV) = @MSSV
         ORDER BY d.NgayDangKy DESC;
       `);
 
-<<<<<<< HEAD
-    res.json(result.recordset);
-=======
     res.set("Cache-Control", "no-store");
     res.json(result.recordset.map((row) => ({
       maLhp: Number(row.MaLHP),
@@ -9210,7 +8961,6 @@ app.get("/api/dangky/:mssv", async (req, res) => {
       room: String(row.PhongHoc ?? "").trim() || "Chưa xếp phòng",
       registeredAt: row.NgayDangKy,
     })));
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
   } catch (err) {
     console.error("❌ Lỗi GET /api/dangky/:mssv:", err);
     res.status(500).json({ message: "Không lấy được danh sách đăng ký." });
@@ -9222,16 +8972,11 @@ app.post("/api/dangky", async (req, res) => {
   const mssv = String(req.body?.MSSV || "").trim();
   const maLHP = Number(req.body?.MaLHP);
 
-<<<<<<< HEAD
-  if (!mssv || !maLHP) {
-    return res.status(400).json({ message: "Thiếu MSSV hoặc MaLHP." });
-=======
   if (!mssv || mssv.length > 10 || !Number.isInteger(maLHP) || maLHP < 1) {
     return res.status(400).json({
       success: false,
       message: "Mã sinh viên hoặc mã lớp học phần không hợp lệ.",
     });
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
   }
 
   try {
@@ -9240,9 +8985,6 @@ app.post("/api/dangky", async (req, res) => {
     const sv = await pool
       .request()
       .input("MSSV", sql.Char(10), mssv)
-<<<<<<< HEAD
-      .query(`SELECT TrangThai FROM SINHVIEN WHERE RTRIM(MSSV) = @MSSV;`);
-=======
       .query(`
         SELECT sv.TrangThai, RTRIM(n.MaKhoa) AS MaKhoa
         FROM SINHVIEN sv
@@ -9250,7 +8992,6 @@ app.post("/api/dangky", async (req, res) => {
         LEFT JOIN NGANH n ON RTRIM(n.MaNganh) = RTRIM(lop.MaNganh)
         WHERE RTRIM(sv.MSSV) = @MSSV;
       `);
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
     if (sv.recordset.length === 0) {
       return res.status(404).json({ message: "Không tìm thấy sinh viên." });
     }
@@ -9269,9 +9010,6 @@ app.post("/api/dangky", async (req, res) => {
       return res.status(404).json({ message: "Không tìm thấy lớp học phần." });
     }
     const section = lhp.recordset[0];
-<<<<<<< HEAD
-    if (String(section.TrangThai || "").trim() === "Đã kết thúc") {
-=======
     const faculty = await pool.request()
       .input("MaLHP", sql.Int, maLHP)
       .query(`
@@ -9299,19 +9037,15 @@ app.post("/api/dangky", async (req, res) => {
       });
     }
     if (sectionStatus === "Đã kết thúc") {
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
       return res
         .status(409)
         .json({ message: "Lớp học phần đã kết thúc, không thể đăng ký." });
     }
-<<<<<<< HEAD
-=======
     if (sectionStatus !== "Đang mở") {
       return res.status(409).json({
         message: "Lớp học phần hiện không mở đăng ký.",
       });
     }
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
     if (section.SoDaDangKy >= section.SoSVToiDa) {
       return res.status(409).json({ message: "Lớp học phần đã đầy." });
     }
@@ -9368,8 +9102,6 @@ app.post("/api/dangky", async (req, res) => {
   }
 });
 
-<<<<<<< HEAD
-=======
 app.delete("/api/dangky/:mssv/:malhp", async (req, res) => {
   const mssv = String(req.params.mssv ?? "").trim();
   const maLHP = Number(req.params.malhp);
@@ -9428,7 +9160,6 @@ app.delete("/api/dangky/:mssv/:malhp", async (req, res) => {
   }
 });
 
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
 // ============================================================
 // 8d. JOB TỰ ĐỘNG XÓA SINH VIÊN "THÔI HỌC" SAU 60 NGÀY (Mức cảnh báo 3)
 // ============================================================
@@ -9470,9 +9201,6 @@ setInterval(xoaSinhVienThoiHocQuaHan, 24 * 60 * 60 * 1000);
 
 app.listen(5000, "0.0.0.0", () => {
   console.log("🚀 Backend API đang chạy tại http://0.0.0.0:5000");
-<<<<<<< HEAD
-  console.log("🌐 Backend LAN: http://192.168.1.14:5000");
-=======
   const lanAddresses = Object.values(os.networkInterfaces())
     .flatMap((addresses) => addresses ?? [])
     .filter((address) => address.family === "IPv4" && !address.internal)
@@ -9480,5 +9208,4 @@ app.listen(5000, "0.0.0.0", () => {
   for (const address of new Set(lanAddresses)) {
     console.log(`🌐 Backend LAN: http://${address}:5000`);
   }
->>>>>>> f9af25c6012f1fd4908719b6c55f23519d1868eb
 });
