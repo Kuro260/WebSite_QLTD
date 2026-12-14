@@ -1,0 +1,299 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Luồng cảnh báo học vụ",
+    "subtitle": "API đào tạo đề xuất · admin xác nhận mức 2–3 · thông báo riêng theo MSSV",
+    "locale": "en",
+    "output": ".archify/workflow-academic-warnings-20261214-232548/canh-bao-hoc-vu.html",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/Kuro260/Website_Quan_Ly_Tien_Do_Hoc_Tap.git",
+      "revision": "1e12edefe9231e1761b3c5563668fd676bdc9b75",
+      "link_mode": "local-only"
+    }
+  },
+  "lanes": [
+    {
+      "label": "Quản trị viên",
+      "id": "admin"
+    },
+    {
+      "label": "Dashboard & API đào tạo",
+      "id": "app"
+    },
+    {
+      "label": "SQL Server",
+      "id": "data"
+    },
+    {
+      "label": "Sinh viên",
+      "id": "student"
+    }
+  ],
+  "phases": [
+    {
+      "id": "load",
+      "label": "Tải dữ liệu",
+      "fromCol": 0,
+      "toCol": 1
+    },
+    {
+      "id": "assess",
+      "label": "Đánh giá mức độ",
+      "fromCol": 2,
+      "toCol": 3,
+      "variant": "emphasis"
+    },
+    {
+      "id": "action",
+      "label": "Xác nhận & theo dõi",
+      "fromCol": 4,
+      "toCol": 5
+    }
+  ],
+  "mainPath": [
+    "open",
+    "load",
+    "m1check",
+    "m1save",
+    "persist"
+  ],
+  "nodes": [
+    {
+      "lane": "admin",
+      "col": 0,
+      "type": "external",
+      "id": "open",
+      "label": "Admin mở Cảnh báo học vụ",
+      "sources": [
+        {
+          "end_line": 1423,
+          "line": 1412,
+          "path": "src/AdminDashboard.tsx"
+        }
+      ]
+    },
+    {
+      "lane": "app",
+      "col": 1,
+      "type": "frontend",
+      "id": "load",
+      "label": "Nạp dữ liệu",
+      "sublabel": "GPA · lớp · lịch sử DB",
+      "sources": [
+        {
+          "end_line": 1529,
+          "line": 1512,
+          "path": "src/AdminDashboard.tsx"
+        },
+        {
+          "end_line": 1459,
+          "line": 1417,
+          "path": "src/AdminDashboard.tsx"
+        }
+      ]
+    },
+    {
+      "lane": "app",
+      "col": 2,
+      "type": "backend",
+      "id": "m1check",
+      "label": "Đủ GPA & điểm?",
+      "sublabel": "Mức 1: đủ điểm mọi môn",
+      "sources": [
+        {
+          "end_line": 1521,
+          "line": 1512,
+          "path": "src/AdminDashboard.tsx"
+        },
+        {
+          "end_line": 1567,
+          "line": 1543,
+          "path": "src/AdminDashboard.tsx"
+        }
+      ]
+    },
+    {
+      "lane": "app",
+      "col": 3,
+      "type": "backend",
+      "id": "m1save",
+      "label": "Lưu Mức 1",
+      "sublabel": "Tự động theo ngưỡng",
+      "sources": [
+        {
+          "end_line": 1600,
+          "line": 1573,
+          "path": "src/AdminDashboard.tsx"
+        }
+      ]
+    },
+    {
+      "lane": "app",
+      "col": 4,
+      "type": "backend",
+      "id": "analyze",
+      "label": "Đề xuất Mức 2/3",
+      "sublabel": "Lịch sử GPA, môn trượt",
+      "sources": [
+        {
+          "end_line": 1729,
+          "line": 1648,
+          "path": "src/AdminDashboard.tsx"
+        },
+        {
+          "end_line": 1814,
+          "line": 1787,
+          "path": "src/AdminDashboard.tsx"
+        }
+      ]
+    },
+    {
+      "lane": "admin",
+      "col": 5,
+      "type": "security",
+      "id": "approve",
+      "label": "Admin duyệt M2/M3",
+      "sublabel": "Duyệt thủ công",
+      "sources": [
+        {
+          "end_line": 2120,
+          "line": 2093,
+          "path": "src/AdminDashboard.tsx"
+        }
+      ]
+    },
+    {
+      "lane": "data",
+      "col": 5,
+      "type": "database",
+      "id": "persist",
+      "label": "Ghi DB cảnh báo",
+      "sublabel": "M3 khóa SV trong giao dịch",
+      "sources": [
+        {
+          "end_line": 4315,
+          "line": 4281,
+          "path": "server/server.cjs"
+        },
+        {
+          "end_line": 4306,
+          "line": 4301,
+          "path": "server/server.cjs"
+        },
+        {
+          "end_line": 59,
+          "line": 11,
+          "path": "database-add-academic-warning-tables.sql"
+        }
+      ]
+    },
+    {
+      "lane": "data",
+      "col": 4,
+      "type": "messagebus",
+      "id": "privateNotice",
+      "label": "Thông báo riêng",
+      "sublabel": "Người nhận theo MSSV",
+      "sources": [
+        {
+          "end_line": 4333,
+          "line": 4317,
+          "path": "server/server.cjs"
+        }
+      ]
+    },
+    {
+      "lane": "student",
+      "col": 4,
+      "type": "external",
+      "id": "studentNotice",
+      "label": "Sinh viên xem tin",
+      "sublabel": "Hộp thư cá nhân",
+      "sources": [
+        {
+          "end_line": 4501,
+          "line": 4461,
+          "path": "server/server.cjs"
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "label": "mở màn hình",
+      "from": "open",
+      "id": "open-load",
+      "to": "load"
+    },
+    {
+      "label": "GPA + dữ liệu kỳ",
+      "from": "load",
+      "id": "load-check",
+      "to": "m1check"
+    },
+    {
+      "label": "đủ điểm + dưới ngưỡng",
+      "from": "m1check",
+      "id": "check-m1",
+      "to": "m1save"
+    },
+    {
+      "label": "đang ở mức 1/2",
+      "role": "branch",
+      "from": "m1check",
+      "id": "check-analysis",
+      "to": "analyze"
+    },
+    {
+      "label": "đủ điều kiện M2/M3",
+      "from": "analyze",
+      "id": "analysis-approval",
+      "to": "approve"
+    },
+    {
+      "label": "POST xác nhận",
+      "from": "approve",
+      "id": "approval-persist",
+      "to": "persist"
+    },
+    {
+      "label": "POST tự động",
+      "from": "m1save",
+      "id": "m1-persist",
+      "to": "persist"
+    },
+    {
+      "label": "tạo cùng transaction",
+      "from": "persist",
+      "id": "persist-notice",
+      "to": "privateNotice"
+    },
+    {
+      "label": "THONGBAO_NGUOINHAN",
+      "from": "privateNotice",
+      "id": "notice-student",
+      "to": "studentNotice"
+    }
+  ],
+  "cards": [
+    {
+      "items": [
+        "Mức 2: hai kỳ liên tiếp có cảnh báo mức 1 do GPA thấp, hoặc cùng môn trượt ở ít nhất hai kỳ sau cảnh báo mức 1.",
+        "Mức 3: sau mức 2 có hai kỳ liên tiếp GPA thấp, hoặc GPA tích lũy dưới 1.0 và có ít nhất hai môn trượt trong kỳ đang xét.",
+        "API bảng điểm lỗi hoặc thiếu dữ liệu thì không đề xuất dựa trên dữ liệu thiếu."
+      ],
+      "dot": "amber",
+      "title": "Quy tắc đề xuất"
+    },
+    {
+      "items": [
+        "Admin xác nhận mức 2–3; server yêu cầu có cảnh báo mức liền trước chưa được đánh dấu đã cải thiện.",
+        "Thông báo riêng được lưu qua THONGBAO và THONGBAO_NGUOINHAN theo MSSV. Admin có thể đổi trạng thái xử lý, ghi chú; lịch sử được ghi ở CANHBAO_HOCVU_LICHSU."
+      ],
+      "dot": "violet",
+      "title": "Xử lý và người nhận"
+    }
+  ]
+}

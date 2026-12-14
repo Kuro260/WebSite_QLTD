@@ -3,6 +3,8 @@ dist/
 build/
 .cache/
 .env*
+!.env.example
+.archify/**/source_snapshot/
 .vite/
 vite.config.*.timestamp-*
 *.tsbuildinfo

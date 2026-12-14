@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { CSSProperties } from "react";
 import "./dashboard.css";
 import "./admin-dashboard.css";
 import "./dashboard-theme.css";
@@ -6,16 +7,16 @@ import {
   DashboardThemeToggle,
   useDashboardTheme,
 } from "./dashboardTheme";
-import type { ExamEntry, StudentAccount } from "./store";
+import type { StudentAccount } from "./store";
 
 type NavItem =
   | "study"
-  | "schedule"
+  | "progress"
+  | "notifications"
   | "grades"
   | "warnings"
-  | "profile"
-  | "exam"
-  | "register";
+  | "advisor"
+  | "profile";
 
 function makeAvatar(name: string) {
   const parts = name
@@ -48,13 +49,14 @@ type ReminderNotification = {
 };
 
 type StudentNotification = {
-  id: number;
+  id: number | string;
+  source?: "activity" | "admin" | "local-warning";
   type: string;
   title: string;
   message: string;
   isRead: boolean;
   createdAt: string;
-  target: NavItem;
+  target: string;
 };
 
 const NAV_ITEMS: { id: NavItem; label: string; icon: string }[] = [
@@ -64,19 +66,14 @@ const NAV_ITEMS: { id: NavItem; label: string; icon: string }[] = [
     icon: "M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6",
   },
   {
-    id: "schedule",
-    label: "Lịch học",
-    icon: "M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z",
+    id: "progress",
+    label: "Tiến độ chương trình",
+    icon: "M4 5h16M4 10h16M4 15h10M4 20h10m4-5 2 2 4-4",
   },
   {
-    id: "exam",
-    label: "Lịch thi",
-    icon: "M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4",
-  },
-  {
-    id: "register",
-    label: "Đăng ký học phần",
-    icon: "M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253",
+    id: "notifications",
+    label: "Thông báo",
+    icon: "M18 8a6 6 0 00-12 0c0 7-3 9-3 9h18s-3-2-3-9M10 21h4",
   },
   {
     id: "grades",
@@ -87,6 +84,11 @@ const NAV_ITEMS: { id: NavItem; label: string; icon: string }[] = [
     id: "warnings",
     label: "Cảnh báo học vụ",
     icon: "M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z",
+  },
+  {
+    id: "advisor",
+    label: "Mục tiêu học tập",
+    icon: "M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3zm7 12 .9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15z",
   },
   {
     id: "profile",
@@ -210,23 +212,6 @@ function CircleRing({
 }
 
 type StudentInfo = ReturnType<typeof buildStudent>;
-type StudentScheduleSession = {
-  id: number;
-  maLhp: number;
-  courseCode: string;
-  courseName: string;
-  class: string;
-  teacher: string;
-  day: string;
-  date: string;
-  startTime: string;
-  endTime: string;
-  shift: string;
-  room: string;
-  type: "LT" | "TH" | "BT";
-  semester: string;
-};
-
 type StudentGradeCourse = {
   id: number;
   sectionId: number;
@@ -238,9 +223,24 @@ type StudentGradeCourse = {
   midterm: number | null;
   final: number | null;
   total: number | null;
+  passed?: boolean | null;
   letter: string | null;
   gradePoint: number | null;
 };
+
+function coursePassed(course: StudentGradeCourse) {
+  return course.passed ?? (course.total != null && course.total >= 4);
+}
+
+function courseFailed(course: StudentGradeCourse) {
+  return course.passed === false || (course.passed == null && course.total != null && course.total < 4);
+}
+
+function scoreClass(score: number) {
+  if (score >= 8) return "good";
+  if (score >= 5.5) return "ok";
+  return "bad";
+}
 
 type StudentGradeSemester = {
   code: string;
@@ -291,192 +291,293 @@ function buildStudent(account?: StudentAccount) {
     faculty: account?.faculty ?? "Khoa CNTT",
     year: `Năm ${account?.year ?? 3} — Học kỳ 1 (2024–2025)`,
     avatar: makeAvatar(account?.name ?? "Sinh viên"),
-    gpa: account?.gpa ?? 3.42,
-    gpaMax: 4.0,
-    credits: account?.credits ?? 87,
-    creditsTotal: 130,
-    attendance: account?.attendance ?? 94,
-    activeCourses: 6,
     email: account?.email ?? "student@example.invalid",
     status: account?.status ?? ("active" as string),
   };
 }
 
-function StudyPage({
-  STUDENT,
-  sessions,
-  loading,
-  error,
-  onRetry,
-}: {
+function StudyPage({ STUDENT, data, loading, error, notifications, onOpenNotifications, onOpenGrades }: {
   STUDENT: StudentInfo;
-  sessions: StudentScheduleSession[];
+  data: StudentGradeData | null;
   loading: boolean;
   error: string | null;
-  onRetry: () => void;
+  notifications: StudentNotification[];
+  onOpenNotifications: () => void;
+  onOpenGrades: () => void;
 }) {
-  const DAY_NAMES = [
-    "Chủ nhật",
-    "Thứ 2",
-    "Thứ 3",
-    "Thứ 4",
-    "Thứ 5",
-    "Thứ 6",
-    "Thứ 7",
+  const getVietnamSkyMode = (): "day" | "night" => {
+    const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", hourCycle: "h23" }).format(new Date()));
+    return hour >= 6 && hour < 18 ? "day" : "night";
+  };
+  const [skyMode, setSkyMode] = useState<"day" | "night">(getVietnamSkyMode);
+  useEffect(() => {
+    const timer = window.setInterval(() => setSkyMode(getVietnamSkyMode()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const latestSemester = data?.semesters.find((semester) => semester.code === data.currentSemesterCode) ?? data?.semesters[data.semesters.length - 1];
+  const latestSemesterIndex = latestSemester ? data?.semesters.findIndex((semester) => semester.code === latestSemester.code) ?? -1 : -1;
+  const previousSemester = latestSemesterIndex > 0 ? data?.semesters[latestSemesterIndex - 1] : undefined;
+  const passedAttempts = new Map<string, StudentGradeCourse>();
+  data?.semesters.forEach((semester) => semester.courses.forEach((course) => {
+    if (!coursePassed(course) || !course.code) return;
+    const previous = passedAttempts.get(course.code);
+    if (!previous || course.credits > previous.credits) passedAttempts.set(course.code, course);
+  }));
+  const earnedCredits = Array.from(passedAttempts.values()).reduce((sum, course) => sum + course.credits, 0);
+  const deltaLabel = (current: number | null | undefined, previous: number | null | undefined, unit = "") => current == null || previous == null ? "Chưa đủ dữ liệu so sánh" : `${current - previous > 0 ? "▲" : current - previous < 0 ? "▼" : "•"} ${Math.abs(current - previous).toFixed(2)}${unit} so với kỳ trước`;
+  const failedCourses = latestSemester?.courses.filter(courseFailed).length ?? 0;
+  const metrics = [
+    { label: "GPA tích lũy", value: data?.cumulativeGpa?.toFixed(2) ?? "—", compare: deltaLabel(latestSemester?.cumulativeGpa, previousSemester?.cumulativeGpa), color: (latestSemester?.cumulativeGpa ?? 0) >= 2 ? "#059669" : "#d97706" },
+    { label: "Tín chỉ đã tích lũy", value: data ? `${earnedCredits}` : "—", compare: latestSemester ? `+${latestSemester.earnedCredits} TC trong ${latestSemester.name}` : "Chưa có dữ liệu kỳ học", color: "#0891b2" },
+    { label: "Môn trong học kỳ gần nhất", value: latestSemester?.courses.length ?? "—", compare: latestSemester?.name ?? "Chưa có dữ liệu kỳ học", color: "#7c3aed" },
+    { label: "Môn chưa đạt kỳ gần nhất", value: latestSemester ? failedCourses : "—", compare: latestSemester?.name ?? "Chưa có dữ liệu kỳ học", color: failedCourses ? "#dc2626" : "#059669" },
   ];
-  const todayName = DAY_NAMES[new Date().getDay()];
-  const todayDate = dateKey(new Date());
-  const todaySessions = sessions
-    .filter((session) => session.date === todayDate)
-    .sort((a, b) => a.startTime.localeCompare(b.startTime));
-  const typeColor: Record<string, string> = {
-    LT: "#3b4fd8",
-    TH: "#10b981",
-    BT: "#f59e0b",
-  };
-  const typeLabel: Record<string, string> = {
-    LT: "Lý thuyết",
-    TH: "Thực hành",
-    BT: "Bài tập",
-  };
+  const courseStatus = (course: StudentGradeCourse) => coursePassed(course) ? "Đạt" : courseFailed(course) ? "Chưa đạt" : "Chờ điểm";
+  const courseList = latestSemester?.courses ?? [];
+  const firstName = STUDENT.name.trim().split(/\s+/).slice(-1)[0] ?? STUDENT.name;
+  const weekday = new Intl.DateTimeFormat("vi-VN", { weekday: "long" }).format(new Date());
+  const importantNotifications = notifications.filter((notification) => !notification.isRead && (notification.type === "CanhBao" || /hạn|học phí|đóng phí/i.test(`${notification.title} ${notification.message}`))).slice(0, 2);
+  const latestNotifications = notifications.slice(0, 5);
 
   return (
-    <div className="db-page">
-      {/* Circular stats */}
-      <div className="db-card">
-        <div className="db-card-header">
-          <h3 className="db-card-title">Tổng quan học tập — HK1 2024–2025</h3>
-          <span className="db-badge">{STUDENT.year}</span>
+    <div className="db-page db-overview">
+      <section className="db-overview-greeting" data-sky-mode={skyMode}>
+        <div className="db-overview-sky" aria-hidden="true">
+          <div className="db-sky-stars"><i /><i /><i /><i /><i /><i /></div>
+          <div className="db-sky-sun"><span /></div>
+          <svg className="db-sky-moon" viewBox="0 0 72 72" focusable="false"><path d="M52.5 49.8A27 27 0 0 1 22.2 19.5a27 27 0 1 0 30.3 30.3Z" /></svg>
+          <span className="db-sky-cloud db-sky-cloud-one" />
+          <span className="db-sky-cloud db-sky-cloud-two" />
+          <span className="db-sky-horizon" />
         </div>
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-around",
-            alignItems: "flex-start",
-            flexWrap: "wrap",
-            gap: 24,
-            padding: "12px 0 4px",
-          }}
-        >
-          <CircleRing
-            value={STUDENT.gpa.toFixed(2)}
-            label="GPA tích lũy"
-            color="#3b4fd8"
-            pct={(STUDENT.gpa / STUDENT.gpaMax) * 100}
-            unit={`/ ${STUDENT.gpaMax}`}
-          />
-          <CircleRing
-            value={`${STUDENT.credits}`}
-            label="Tín chỉ tích lũy"
-            color="#06b6d4"
-            pct={(STUDENT.credits / STUDENT.creditsTotal) * 100}
-            unit={`/ ${STUDENT.creditsTotal} TC`}
-          />
-          <CircleRing
-            value={`${STUDENT.activeCourses}`}
-            label="Môn đang học"
-            color="#8b5cf6"
-            pct={(STUDENT.activeCourses / 8) * 100}
-            unit="môn"
-          />
-          <CircleRing
-            value={`${STUDENT.attendance}`}
-            label="Tỉ lệ điểm danh"
-            color="#10b981"
-            pct={STUDENT.attendance}
-            unit="%"
-          />
-        </div>
-      </div>
+        <div className="db-overview-welcome"><span className="db-overview-kicker">KHÔNG GIAN HỌC TẬP</span><h2>Chào {firstName} <span aria-hidden="true">👋</span></h2><p>{weekday}, {new Date().toLocaleDateString("vi-VN")} · Đây là tình hình học tập của bạn.</p></div>
+      </section>
 
-      {/* Today's schedule */}
-      <div className="db-card">
-        <div className="db-card-header">
-          <h3 className="db-card-title">Lịch học hôm nay</h3>
-          <span
-            className="db-badge"
-            style={{ background: "#ede9fe", color: "#4f46e5" }}
-          >
-            {todayName}
-          </span>
+      {importantNotifications.length > 0 && <section className="db-overview-important" aria-label="Thông báo quan trọng">{importantNotifications.map((item) => <button key={item.id} type="button" onClick={onOpenNotifications}><strong>{item.type === "CanhBao" ? "Cảnh báo học vụ" : item.title}</strong><span>{item.message}</span></button>)}</section>}
+
+      <section className="db-overview-metrics" aria-label="Chỉ số học tập">{metrics.map((metric) => <article className="db-overview-metric" key={metric.label}><span className="db-overview-metric-label">{metric.label}</span><strong style={{ color: metric.color }}>{metric.value}</strong><small>{metric.compare}</small></article>)}</section>
+
+      <div className="db-overview-columns">
+        <div className="db-overview-left">
+          <section className="db-card db-overview-panel db-overview-notifications"><div className="db-card-header"><div><span className="db-overview-section-kicker">CẬP NHẬT</span><h3 className="db-card-title">Thông báo mới</h3></div><button className="db-overview-link" onClick={onOpenNotifications}>Xem tất cả <span aria-hidden="true">→</span></button></div>
+            {latestNotifications.length ? latestNotifications.map((item) => <button className={`db-overview-notice ${item.isRead ? "read" : "unread"}`} key={item.id} onClick={onOpenNotifications}><strong>{item.title}</strong><span>{item.message}</span></button>) : <p className="db-overview-muted">Chưa có thông báo từ nhà trường.</p>}
+          </section>
         </div>
-        {loading ? (
-          <p style={{ textAlign: "center", padding: "28px 0", color: "#64748b" }}>
-            Đang tải lịch học...
-          </p>
-        ) : error ? (
-          <div style={{ textAlign: "center", padding: "20px 0", color: "#b91c1c" }}>
-            <p>{error}</p>
-            <button className="db-badge" onClick={onRetry}>Thử lại</button>
-          </div>
-        ) : todaySessions.length === 0 ? (
-          <div
-            style={{ textAlign: "center", padding: "28px 0", color: "#94a3b8" }}
-          >
-            <div style={{ fontSize: "2rem", marginBottom: 8 }}>🎉</div>
-            <p style={{ fontSize: "0.88rem" }}>Không có lịch học hôm nay.</p>
-          </div>
-        ) : (
-          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-            {todaySessions.map((s) => (
-              <div
-                key={s.id}
-                className="db-today-session"
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 14,
-                  padding: "12px 16px",
-                  borderRadius: 10,
-                  borderLeft: `4px solid ${typeColor[s.type] ?? "#3b4fd8"}`,
-                }}
-              >
-                <div
-                  style={{
-                    minWidth: 90,
-                    fontWeight: 700,
-                    fontSize: "0.82rem",
-                    color: typeColor[s.type] ?? "#3b4fd8",
-                  }}
-                >
-                  {s.startTime}–{s.endTime}
-                </div>
-                <div style={{ flex: 1 }}>
-                  <p
-                    style={{
-                      fontWeight: 700,
-                      fontSize: "0.88rem",
-                      color: "#0f172a",
-                      margin: 0,
-                    }}
-                  >
-                    {s.courseName}
-                  </p>
-                  <p
-                    style={{ fontSize: "0.75rem", color: "#64748b", margin: 0 }}
-                  >
-                    📍 {s.room} · {s.class}
-                  </p>
-                </div>
-                <span
-                  style={{
-                    fontSize: "0.72rem",
-                    fontWeight: 700,
-                    background: (typeColor[s.type] ?? "#3b4fd8") + "20",
-                    color: typeColor[s.type] ?? "#3b4fd8",
-                    borderRadius: 6,
-                    padding: "3px 10px",
-                  }}
-                >
-                  {typeLabel[s.type]}
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
+
+        <div className="db-overview-right">
+          <section className="db-card db-overview-panel db-overview-course-panel"><div className="db-card-header"><div><span className="db-overview-section-kicker">TỔNG QUAN KẾT QUẢ</span><h3 className="db-card-title">Môn học của bạn</h3><small>{latestSemester?.name ?? "Chưa có học kỳ"}</small></div><button className="db-overview-link" onClick={onOpenGrades}>Tất cả kết quả <span aria-hidden="true">→</span></button></div>
+            {loading ? <p className="db-overview-muted">Đang tải kết quả học tập…</p> : error ? <p className="db-overview-error" role="alert">{error}</p> : courseList.length ? <div className="db-table-wrap"><table className="db-table db-overview-courses"><thead><tr><th>Môn học</th><th>Tín chỉ</th><th>Điểm hệ 10</th><th>Điểm hệ 4</th><th>Kết quả</th></tr></thead><tbody>{courseList.slice(0, 6).map((course) => <tr key={course.id}><td><strong>{course.name}</strong><small>{course.code}</small></td><td>{course.credits || "—"}</td><td>{course.total == null ? "—" : course.total.toFixed(1)}</td><td>{course.gradePoint == null ? "—" : course.gradePoint.toFixed(1)}</td><td>{courseStatus(course)}</td></tr>)}</tbody></table></div> : <p className="db-overview-muted">Chưa có môn học trong học kỳ gần nhất.</p>}
+          </section>
+        </div>
       </div>
     </div>
   );
+}
+type CurriculumCourse = {
+  MaHP?: string;
+  TenHP?: string;
+  STC?: number | string;
+  HocKy?: string;
+  BatBuoc?: string;
+  HPHocTruoc?: string;
+  HPTienQuyet?: string;
+};
+
+const normalizeVietnamese = (value: string) =>
+  value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("vi-VN");
+
+function plainApiText(value: unknown) {
+  const markup = String(value ?? "");
+  const parsed = new DOMParser().parseFromString(markup, "text/html").body.textContent ?? markup;
+  const decoded = /<[a-z][\s\S]*>/i.test(parsed)
+    ? new DOMParser().parseFromString(parsed, "text/html").body.textContent ?? parsed
+    : parsed;
+  return decoded.replace(/\s+/g, " ").trim();
+}
+
+const CURRICULUM_API_CLASS_IDS = [
+  "ITK46A", "ITK46B", "ITK47A", "ITK47B", "ITK47C",
+  "ITK48A", "ITK48B", "ITK49A", "ITK49B", "ITK49C",
+];
+
+function curriculumClassCandidates(account: StudentAccount) {
+  const accountClass = String(account.classCode ?? account.class ?? "").trim().toUpperCase();
+  const exactClass = CURRICULUM_API_CLASS_IDS.find((classId) => accountClass.includes(classId));
+  if (exactClass) return [exactClass];
+  const classCohort = /ITK(\d{2})/.exec(accountClass)?.[1];
+  const idCohort = /^(?:\d{2})(46|47|48|49)/.exec(account.id.trim())?.[1];
+  const cohort = classCohort ?? idCohort;
+  return cohort
+    ? CURRICULUM_API_CLASS_IDS.filter((classId) => classId.startsWith(`ITK${cohort}`))
+    : CURRICULUM_API_CLASS_IDS;
+}
+
+function CurriculumProgressPage({ account }: { account?: StudentAccount }) {
+  const [programId, setProgramId] = useState("");
+  const [courses, setCourses] = useState<CurriculumCourse[]>([]);
+  const [courseResults, setCourseResults] = useState<Map<string, "passed" | "failed" | "pending">>(new Map());
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [semesterFilter, setSemesterFilter] = useState("all");
+  const [reload, setReload] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const loadProgress = async () => {
+      setLoading(true);
+      setError("");
+      setProgramId("");
+      try {
+        if (!account?.id) throw new Error("Không xác định được mã sinh viên để tra cứu chương trình đào tạo.");
+        const base = `http://${window.location.hostname}:5000`;
+        const classIds = curriculumClassCandidates(account);
+        const rosterResults = await Promise.allSettled(classIds.map(async (classCode) => {
+          const response = await fetch(`${base}/api/academia/sinhvien-theo-lop`, {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ Id: classCode }), signal: controller.signal,
+          });
+          const result = await response.json().catch(() => ({}));
+          if (!response.ok) throw new Error(result.message || `API lớp ${classCode} trả mã lỗi ${response.status}.`);
+          const rows = Array.isArray(result.body) ? result.body : Array.isArray(result.data) ? result.data : [];
+          const student = rows.find((row: any) => String(row.StudentID ?? row.StudentId ?? row.MSSV ?? "").trim() === account.id.trim());
+          return student ? { classCode, student } : null;
+        }));
+        const matchedRoster = rosterResults.find((outcome): outcome is PromiseFulfilledResult<{ classCode: string; student: any } | null> => outcome.status === "fulfilled" && outcome.value !== null);
+        const match = matchedRoster?.value ?? null;
+        if (!match) {
+          const failedRoster = rosterResults.find((outcome): outcome is PromiseRejectedResult => outcome.status === "rejected");
+          throw new Error(failedRoster?.reason instanceof Error ? failedRoster.reason.message : "Không tìm thấy MSSV trong các lớp API đào tạo.");
+        }
+        const cohort = Number(/ITK(\d{2})/.exec(match.classCode)?.[1] ?? 0);
+        const resolvedProgramId = String(match.student.StudyProgramID ?? match.student.StudyProgramId ?? (cohort ? `CQ${cohort - 24}CT` : "")).trim();
+        if (!resolvedProgramId) throw new Error("API không xác định được chương trình đào tạo của sinh viên.");
+        setProgramId(resolvedProgramId);
+
+        const [programResponse, transcriptResponse] = await Promise.all([
+          fetch(`http://${window.location.hostname}:5000/api/academia/hoc-phan-theo-chuong-trinh`, {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ p1: resolvedProgramId }), signal: controller.signal,
+          }),
+          fetch(`http://${window.location.hostname}:5000/api/academia/bang-diem-sinh-vien`, {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ p1: account.id, p2: resolvedProgramId }), signal: controller.signal,
+          }),
+        ]);
+        const [programResult, transcriptResult] = await Promise.all([
+          programResponse.json().catch(() => ({})), transcriptResponse.json().catch(() => ({})),
+        ]);
+        if (!programResponse.ok) throw new Error(programResult.message || "Không tải được chương trình đào tạo.");
+        if (!transcriptResponse.ok) throw new Error(transcriptResult.message || "Không tải được bảng điểm để đối chiếu tiến độ.");
+        const programCourses = programResult.body?.tbStudyPrograms;
+        if (!Array.isArray(programCourses)) throw new Error("API chưa trả danh sách học phần của chương trình.");
+        if (!Array.isArray(transcriptResult.body)) throw new Error("API bảng điểm không trả dữ liệu đúng định dạng.");
+        const years = transcriptResult.body;
+        const transcriptCourses = years.flatMap((year: any) => Array.isArray(year.DanhSachDiem)
+          ? year.DanhSachDiem.flatMap((term: any) => Array.isArray(term.DanhSachDiemHK) ? term.DanhSachDiemHK : [])
+          : []);
+        const resultsByCourse = new Map<string, "passed" | "failed" | "pending">();
+        for (const row of transcriptCourses) {
+          const code = String(row.CurriculumID ?? row.MaHP ?? row.StudyUnitID ?? "").trim().toLocaleUpperCase("vi-VN");
+          if (!code) continue;
+          const hasGrade = [row.DiemTK_10, row.TB_HK_10, row.DiemTK_4, row.TB_HK_4].some((value) => value != null && String(value).trim() !== "");
+          const passValue = String(row.IsPass ?? "").trim().toLocaleLowerCase("vi-VN");
+          const didPass = ["x", "1", "true", "yes", "đạt", "dat"].includes(passValue);
+          const score10 = Number(row.DiemTK_10 ?? row.TB_HK_10);
+          const passedByScore = !passValue && Number.isFinite(score10) && score10 >= 4;
+          const status = didPass || passedByScore ? "passed" : hasGrade ? "failed" : "pending";
+          if (status === "passed" || !resultsByCourse.has(code)) resultsByCourse.set(code, status);
+        }
+        if (!controller.signal.aborted) {
+          setCourses(programCourses);
+          setCourseResults(resultsByCourse);
+        }
+      } catch (cause) {
+        if (!controller.signal.aborted) {
+          setCourses([]);
+          setCourseResults(new Map());
+          setError(cause instanceof Error ? cause.message : "Không tải được tiến độ chương trình.");
+        }
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    };
+    void loadProgress();
+    return () => controller.abort();
+  }, [account?.id, account?.class, account?.classCode, reload]);
+
+  const courseCode = (course: CurriculumCourse) => String(course.MaHP ?? "").trim().toLocaleUpperCase("vi-VN");
+  const resultForCourse = (course: CurriculumCourse) => courseResults.get(courseCode(course)) ?? "pending";
+  const uniqueCourses = Array.from(new Map(courses.map((course) => [courseCode(course), course])).values()).filter((course) => courseCode(course));
+  const completed = uniqueCourses.filter((course) => resultForCourse(course) === "passed");
+  const failed = uniqueCourses.filter((course) => resultForCourse(course) === "failed");
+  const pending = uniqueCourses.filter((course) => resultForCourse(course) === "pending");
+  const totalCredits = uniqueCourses.reduce((sum, course) => sum + (Number(course.STC) || 0), 0);
+  const completedCredits = completed.reduce((sum, course) => sum + (Number(course.STC) || 0), 0);
+  const percent = totalCredits ? Math.round((completedCredits / totalCredits) * 100) : 0;
+  const semesters = Array.from(new Set(uniqueCourses.map((course) => String(course.HocKy ?? "Chưa phân kỳ").trim() || "Chưa phân kỳ")));
+  const filteredCourses = uniqueCourses.filter((course) => {
+    const query = normalizeVietnamese(search.trim());
+    const matchesSearch = !query || normalizeVietnamese(`${course.MaHP ?? ""} ${plainApiText(course.TenHP)}`).includes(query);
+    const matchesStatus = statusFilter === "all" || resultForCourse(course) === statusFilter;
+    const semester = String(course.HocKy ?? "Chưa phân kỳ").trim() || "Chưa phân kỳ";
+    return matchesSearch && matchesStatus && (semesterFilter === "all" || semester === semesterFilter);
+  });
+  const semesterGroups = Array.from(filteredCourses.reduce((map, course) => {
+    const semester = String(course.HocKy ?? "Chưa phân kỳ").trim() || "Chưa phân kỳ";
+    const items = map.get(semester) ?? [];
+    items.push(course);
+    map.set(semester, items);
+    return map;
+  }, new Map<string, CurriculumCourse[]>()));
+
+  return (
+    <div className="db-page db-curriculum-page">
+      <section className="db-curriculum-heading"><div><span className="db-overview-kicker">LỘ TRÌNH HỌC TẬP</span><h2>Tiến độ chương trình</h2><p>Theo dõi học phần đã hoàn thành và số tín chỉ còn lại.</p></div><button className="db-btn-outline db-curriculum-refresh" type="button" onClick={() => setReload((value) => value + 1)} disabled={loading}><span aria-hidden="true">↻</span> Tải lại dữ liệu</button></section>
+      {loading ? <section className="db-card db-curriculum-state" role="status"><span className="db-curriculum-spinner"/><div><strong>Đang tải tiến độ học tập</strong><p>Đang đối chiếu chương trình đào tạo với bảng điểm của bạn…</p></div></section> : error ? <section className="db-card db-curriculum-state db-curriculum-error" role="alert"><div><strong>Chưa tải được tiến độ</strong><p>{error}</p><button className="db-btn-outline" type="button" onClick={() => setReload((value) => value + 1)}>Thử lại</button></div></section> : uniqueCourses.length === 0 ? <section className="db-card db-curriculum-state"><div><strong>API chưa có học phần cho chương trình này</strong><p>Kiểm tra lại chương trình đào tạo hoặc thử tải dữ liệu sau.</p></div></section> : <>
+        <section className="db-curriculum-summary">
+          <article className="db-curriculum-total"><div><span className="db-overview-section-kicker">CHƯƠNG TRÌNH {programId}</span><strong>{percent}%</strong><small>hoàn thành theo tín chỉ</small></div><div className="db-curriculum-ring" style={{ "--progress": `${percent}%` } as CSSProperties}><span>{completedCredits}<small>/{totalCredits} TC</small></span></div></article>
+          <article className="db-curriculum-stat"><span>Học phần đạt</span><strong>{completed.length}<small> / {uniqueCourses.length}</small></strong><i className="db-curriculum-stat-icon passed">✓</i></article>
+          <article className="db-curriculum-stat"><span>Đã học · chưa đạt</span><strong>{failed.length}<small> học phần</small></strong><i className="db-curriculum-stat-icon failed">!</i></article>
+          <article className="db-curriculum-stat"><span>Chưa có điểm</span><strong>{pending.length}<small> học phần</small></strong><i className="db-curriculum-stat-icon pending">○</i></article>
+        </section>
+        <section className="db-card db-curriculum-card">
+          <div className="db-curriculum-progress-head"><div><h3>Tiến độ tín chỉ</h3><p>Đã tích lũy {completedCredits} trên tổng {totalCredits} tín chỉ của chương trình.</p></div><strong>{percent}%</strong></div>
+          <div className="db-curriculum-progress-track" role="progressbar" aria-label="Tiến độ tín chỉ" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}><span style={{ width: `${percent}%` }}/></div>
+          <div className="db-curriculum-filters"><label className="db-curriculum-search"><span className="sr-only">Tìm học phần</span><span aria-hidden="true">⌕</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Tìm theo tên hoặc mã học phần"/></label><label><span className="sr-only">Lọc theo học kỳ</span><select value={semesterFilter} onChange={(event) => setSemesterFilter(event.target.value)}><option value="all">Tất cả học kỳ</option>{semesters.map((semester) => <option key={semester} value={semester}>Học kỳ {semester}</option>)}</select></label><label><span className="sr-only">Lọc theo trạng thái</span><select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="all">Tất cả trạng thái</option><option value="passed">Đã đạt</option><option value="failed">Đã học · chưa đạt</option><option value="pending">Chưa có điểm</option></select></label></div>
+          <div className="db-curriculum-results">Hiển thị <strong>{filteredCourses.length}</strong> / {uniqueCourses.length} học phần</div>
+          {filteredCourses.length === 0 ? <div className="db-curriculum-empty">Không tìm thấy học phần phù hợp với bộ lọc.</div> : semesterGroups.map(([semester, semesterCourses]) => <section className="db-curriculum-semester" key={semester}><header><h3>Học kỳ {semester}</h3><span>{semesterCourses.length} học phần</span></header><div className="db-table-wrap"><table className="db-table db-curriculum-table"><thead><tr><th>Mã học phần</th><th>Tên học phần</th><th>Tín chỉ</th><th>Phân loại</th><th>Trạng thái</th></tr></thead><tbody>{semesterCourses.map((course) => { const code = courseCode(course); const result = resultForCourse(course); const label = result === "passed" ? "Đã đạt" : result === "failed" ? "Đã học · chưa đạt" : "Chưa có điểm"; const fullName = plainApiText(course.TenHP); const hasRequiredMarker = fullName.endsWith("*"); const courseName = hasRequiredMarker ? fullName.slice(0, -1).trim() : fullName; return <tr key={code}><td><code>{code}</code></td><td><strong>{courseName || "Chưa có tên học phần"}{hasRequiredMarker && <span className="db-curriculum-required-mark" title="Học phần bắt buộc"> *</span>}</strong></td><td>{Number(course.STC) || 0}</td><td>{course.BatBuoc || "—"}</td><td><span className={`db-curriculum-status ${result}`}>{label}</span></td></tr>; })}</tbody></table></div></section>)}
+          <p className="db-curriculum-note">Trạng thái được đối chiếu theo mã học phần trong chương trình và bảng điểm API. Học phần chưa có điểm không được tính vào tín chỉ đã tích lũy.</p>
+        </section>
+      </>}
+    </div>
+  );
+}
+
+function NotificationsPage({
+  notifications, loading, error, onOpen, onRetry, onMarkAllRead, markingAll,
+}: {
+  notifications: StudentNotification[];
+  loading: boolean;
+  error: string;
+  onOpen: (notification: StudentNotification) => void;
+  onRetry: () => void;
+  onMarkAllRead: () => void;
+  markingAll: boolean;
+}) {
+  const [filter, setFilter] = useState<"all" | "unread">("all");
+  const visibleNotifications = filter === "unread"
+    ? notifications.filter((notification) => !notification.isRead)
+    : notifications;
+  const unreadCount = notifications.filter((notification) => !notification.isRead).length;
+
+  return <div className="db-page db-notifications-page"><section className="db-notifications-heading"><div><span className="db-overview-kicker">TRUNG TÂM CẬP NHẬT</span><h2>Thông báo</h2><p>Theo dõi điểm số, cảnh báo học vụ và các cập nhật liên quan.</p></div><button className="db-btn-outline" type="button" onClick={onRetry} disabled={loading}>↻ Tải lại</button></section>
+    <section className="db-card db-notifications-card"><div className="db-notifications-toolbar"><div className="db-notifications-tabs" role="group" aria-label="Lọc thông báo"><button type="button" aria-pressed={filter === "all"} className={filter === "all" ? "active" : ""} onClick={() => setFilter("all")}>Tất cả <span>{notifications.length}</span></button><button type="button" aria-pressed={filter === "unread"} className={filter === "unread" ? "active" : ""} onClick={() => setFilter("unread")}>Chưa đọc <span>{unreadCount}</span></button></div><button className="db-overview-link" type="button" onClick={onMarkAllRead} disabled={markingAll || unreadCount === 0}>{markingAll ? "Đang cập nhật…" : "Đánh dấu tất cả đã đọc"}</button></div>
+      {error && <div className="db-notifications-error" role="alert">{error}</div>}
+      {loading && notifications.length === 0 ? <div className="db-notifications-state" role="status"><span className="db-curriculum-spinner"/>Đang tải thông báo…</div> : visibleNotifications.length === 0 ? <div className="db-notifications-state"><span className="db-notifications-empty-icon">✓</span><strong>{filter === "unread" ? "Bạn đã xem hết thông báo mới" : "Chưa có thông báo"}</strong><p>{filter === "unread" ? "Các thông báo mới sẽ xuất hiện tại đây." : "Khi có cập nhật học tập, thông báo sẽ hiển thị tại đây."}</p></div> : <div className="db-notifications-list">{visibleNotifications.map((notification) => <button className={`db-notification-item ${notification.isRead ? "read" : "unread"}`} type="button" key={`${notification.source ?? "activity"}:${notification.id}`} onClick={() => onOpen(notification)}><span className={`db-notification-type ${notification.type.toLowerCase()}`} aria-hidden="true">{notification.type === "Diem" ? "✓" : notification.type === "CanhBao" ? "!" : notification.type === "LichHoc" ? "◷" : notification.type === "LichThi" ? "▣" : "•"}</span><span className="db-notification-copy"><strong>{notification.title || "Thông báo mới"}</strong><span>{notification.message}</span><small>{Number.isNaN(new Date(notification.createdAt).getTime()) ? "" : new Date(notification.createdAt).toLocaleString("vi-VN")}</small></span><span className={`db-notification-read-state ${notification.isRead ? "" : "new"}`}>{notification.isRead ? "Đã đọc" : "Chưa đọc"}</span></button>)}</div>}
+    </section>
+  </div>;
 }
 
 function dateKey(date: Date) {
@@ -486,281 +587,6 @@ function dateKey(date: Date) {
   return `${year}-${month}-${day}`;
 }
 
-function SchedulePage({
-  sessions,
-  availableSemesters,
-  loading,
-  error,
-  onRetry,
-}: {
-  sessions: StudentScheduleSession[];
-  availableSemesters: string[];
-  loading: boolean;
-  error: string | null;
-  onRetry: () => void;
-}) {
-  const [weekOffset, setWeekOffset] = useState(0);
-  const [semester, setSemester] = useState("");
-  const semesterOptions = availableSemesters;
-  const selectedSemester = semesterOptions.includes(semester)
-    ? semester
-    : semesterOptions[0] ?? "";
-  const typeColor: Record<string, string> = {
-    LT: "#3b4fd8",
-    TH: "#10b981",
-    BT: "#f59e0b",
-  };
-  const typeLabel: Record<string, string> = {
-    LT: "Lý thuyết",
-    TH: "Thực hành",
-    BT: "Bài tập",
-  };
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const semesterDates = sessions
-    .filter((session) => session.semester === selectedSemester)
-    .map((session) => new Date(`${session.date}T00:00:00`))
-    .filter((date) => !Number.isNaN(date.getTime()));
-  const anchorDate = semesterDates.length
-    ? semesterDates.reduce((closest, date) =>
-        Math.abs(date.getTime() - today.getTime()) <
-        Math.abs(closest.getTime() - today.getTime())
-          ? date
-          : closest,
-      )
-    : today;
-  const weekStart = new Date(anchorDate);
-  weekStart.setHours(0, 0, 0, 0);
-  const daysSinceMonday = (weekStart.getDay() + 6) % 7;
-  weekStart.setDate(weekStart.getDate() - daysSinceMonday + weekOffset * 7);
-  const weekEnd = new Date(weekStart);
-  weekEnd.setDate(weekEnd.getDate() + 6);
-  const fmt = (d: Date) => `${d.getDate()}/${d.getMonth() + 1}`;
-  const weekLabel = `${fmt(weekStart)} đến ${fmt(weekEnd)}/${weekEnd.getFullYear()}`;
-  const dayColumns = Array.from({ length: 7 }, (_, index) => {
-    const date = new Date(weekStart);
-    date.setDate(date.getDate() + index);
-    const dayNames = ["Chủ nhật", "Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7"];
-    const key = dateKey(date);
-    return {
-      date: key,
-      day: dayNames[date.getDay()],
-      sessions: sessions
-        .filter(
-          (session) =>
-            session.semester === selectedSemester && session.date === key,
-        )
-        .sort((a, b) => a.startTime.localeCompare(b.startTime)),
-    };
-  });
-
-  return (
-    <div className="db-page">
-      <div className="db-card">
-        <div className="db-card-header">
-          <h3 className="db-card-title">Thời khóa biểu</h3>
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 8,
-              flexWrap: "wrap",
-            }}
-          >
-            <select
-              value={selectedSemester}
-              onChange={(e) => {
-                setSemester(e.target.value);
-                setWeekOffset(0);
-              }}
-              style={{
-                fontSize: "0.78rem",
-                border: "1px solid #e2e8f0",
-                borderRadius: 8,
-                padding: "5px 10px",
-                color: "#374151",
-                background: "#fff",
-                cursor: "pointer",
-              }}
-            >
-              {semesterOptions.map((option) => (
-                <option key={option} value={option}>
-                  {option}
-                </option>
-              ))}
-            </select>
-            {semesterOptions.length > 0 && (
-              <>
-                <button
-                  onClick={() => setWeekOffset((o) => o - 1)}
-                  style={{
-                    width: 28,
-                    height: 28,
-                    borderRadius: 7,
-                    border: "1px solid #e2e8f0",
-                    background: "#fff",
-                    cursor: "pointer",
-                    fontWeight: 700,
-                    fontSize: "0.9rem",
-                    color: "#374151",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                  }}
-                >
-                  ‹
-                </button>
-                <span className="db-badge" style={{ whiteSpace: "nowrap" }}>
-                  {weekLabel}
-                </span>
-                <button
-                  onClick={() => setWeekOffset((o) => o + 1)}
-                  style={{
-                    width: 28,
-                    height: 28,
-                    borderRadius: 7,
-                    border: "1px solid #e2e8f0",
-                    background: "#fff",
-                    cursor: "pointer",
-                    fontWeight: 700,
-                    fontSize: "0.9rem",
-                    color: "#374151",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                  }}
-                >
-                  ›
-                </button>
-                {weekOffset !== 0 && (
-                  <button
-                    onClick={() => setWeekOffset(0)}
-                    style={{
-                      fontSize: "0.72rem",
-                      fontWeight: 600,
-                      color: "#4f46e5",
-                      background: "none",
-                      border: "none",
-                      cursor: "pointer",
-                      padding: "0 4px",
-                    }}
-                  >
-                    Hôm nay
-                  </button>
-                )}
-              </>
-            )}
-          </div>
-        </div>
-        {loading ? (
-          <p style={{ textAlign: "center", padding: "28px 0", color: "#64748b" }}>
-            Đang tải thời khóa biểu...
-          </p>
-        ) : error ? (
-          <div style={{ textAlign: "center", padding: "20px 0", color: "#b91c1c" }}>
-            <p>{error}</p>
-            <button className="db-badge" onClick={onRetry}>Thử lại</button>
-          </div>
-        ) : semesterOptions.length === 0 ? (
-          <p style={{ textAlign: "center", padding: "28px 0", color: "#64748b" }}>
-            Chưa có lịch học cho các học phần đã đăng ký.
-          </p>
-        ) : (
-          <div className="db-schedule-grid">
-            {dayColumns.map((day) => {
-              const isToday =
-                weekOffset === 0 && day.date === dateKey(new Date());
-              return (
-                <div
-                  key={day.date}
-                  className={`db-day-col ${isToday ? "today" : ""}`}
-                >
-                  <div className="db-day-header">
-                    <span className="db-day-name">{day.day}</span>
-                    <span className="db-day-name">
-                      {day.date.slice(8)}/{day.date.slice(5, 7)}
-                    </span>
-                    {isToday && <span className="db-today-badge">Hôm nay</span>}
-                  </div>
-                  <div className="db-sessions">
-                    {day.sessions.length === 0 ? (
-                      <div className="db-no-class">Không có lịch</div>
-                    ) : (
-                      day.sessions.map((s) => {
-                        const col = typeColor[s.type] ?? "#3b4fd8";
-                        return (
-                          <div
-                            key={s.id}
-                            className="db-session"
-                            style={{
-                              borderLeftColor: col,
-                              background: col + "11",
-                            }}
-                          >
-                            <p
-                              className="db-session-time"
-                              style={{
-                                display: "flex",
-                                alignItems: "center",
-                                justifyContent: "space-between",
-                                gap: 6,
-                              }}
-                            >
-                              <span>
-                                {s.startTime}–{s.endTime}
-                              </span>
-                              <span
-                                style={{
-                                  padding: "2px 6px",
-                                  borderRadius: 999,
-                                  background:
-                                    s.shift === "Tối"
-                                      ? "#ede9fe"
-                                      : s.shift === "Chiều"
-                                        ? "#ffedd5"
-                                        : "#dbeafe",
-                                  color:
-                                    s.shift === "Tối"
-                                      ? "#6d28d9"
-                                      : s.shift === "Chiều"
-                                        ? "#c2410c"
-                                        : "#1d4ed8",
-                                  fontSize: "0.65rem",
-                                  fontWeight: 700,
-                                  whiteSpace: "nowrap",
-                                }}
-                              >
-                                {s.shift}
-                              </span>
-                            </p>
-                            <p className="db-session-name">{s.courseName}</p>
-                            <div className="db-session-meta">
-                              <span className="db-session-room">
-                                📍 {s.room} · {s.class}
-                              </span>
-                              <span
-                                className="db-session-type"
-                                style={{ background: col + "22", color: col }}
-                              >
-                                {typeLabel[s.type]}
-                              </span>
-                            </div>
-                          </div>
-                        );
-                      })
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-const scoreClass = (v: number) => (v >= 8 ? "good" : v >= 5 ? "ok" : "bad");
 function downloadCSV(filename: string, rows: string[][], headers: string[]) {
   const bom = "﻿";
   const content = [headers, ...rows]
@@ -788,35 +614,46 @@ function GradesResultsPage({
 }) {
   const [selectedCode, setSelectedCode] = useState<string | null>(null);
   const [expandedSemester, setExpandedSemester] = useState<string | null>(null);
+  const [yearFilter, setYearFilter] = useState("all");
+  const [courseSearch, setCourseSearch] = useState("");
+  const [resultFilter, setResultFilter] = useState<"all" | "passed" | "failed" | "pending">("all");
   const semesters = data?.semesters ?? [];
+  const academicYearOf = (semester: StudentGradeSemester) => semester.code.match(/^(\d{4}-\d{4})/)?.[1] ?? semester.code.split("-").slice(0, 2).join("-");
+  const years = Array.from(new Set(semesters.map(academicYearOf))).filter(Boolean);
+  const yearSemesters = yearFilter === "all" ? semesters : semesters.filter((semester) => academicYearOf(semester) === yearFilter);
   const selectedSemester =
-    semesters.find((semester) => semester.code === selectedCode) ??
-    semesters.find((semester) => semester.code === data?.currentSemesterCode) ??
-    semesters[semesters.length - 1];
+    yearSemesters.find((semester) => semester.code === selectedCode) ??
+    yearSemesters.find((semester) => semester.code === data?.currentSemesterCode) ??
+    yearSemesters[yearSemesters.length - 1];
+  const visibleCourses = selectedSemester?.courses.filter((course) => {
+    const query = courseSearch.trim().toLocaleLowerCase("vi-VN");
+    const matchesSearch = !query || `${course.code} ${course.name}`.toLocaleLowerCase("vi-VN").includes(query);
+    const matchesResult = resultFilter === "all" || (resultFilter === "pending" ? !coursePassed(course) && !courseFailed(course) : resultFilter === "passed" ? coursePassed(course) : courseFailed(course));
+    return matchesSearch && matchesResult;
+  }) ?? [];
   const history = semesters.filter(
-    (semester) => semester.code !== selectedSemester?.code,
+    (semester) => semester.code !== selectedSemester?.code && (yearFilter === "all" || academicYearOf(semester) === yearFilter),
   );
 
-  const downloadSemester = (semester: StudentGradeSemester) => {
-    const rows = semester.courses.map((course) => [
+  const downloadSemester = (semester: StudentGradeSemester, courses = semester.courses) => {
+    const rows = courses.map((course) => [
       course.code,
       course.name,
       String(course.credits),
-      course.midterm == null ? "—" : String(course.midterm),
-      course.final == null ? "—" : String(course.final),
       course.total == null ? "—" : String(course.total),
-      course.letter ?? "—",
+      course.gradePoint == null ? "—" : String(course.gradePoint),
+      coursePassed(course) ? "Đạt" : courseFailed(course) ? "Chưa đạt" : "Chưa có điểm",
     ]);
     downloadCSV(
       `KetQua_${semester.name.replace(/[^\w-]+/g, "_")}.csv`,
       rows,
-      ["Mã môn", "Tên môn", "TC", "Giữa kỳ", "Cuối kỳ", "Tổng kết", "Điểm chữ"],
+      ["Mã môn", "Tên môn", "Tín chỉ", "Tổng kết hệ 10", "Điểm hệ 4", "Kết quả"],
     );
   };
 
   const renderCourseRows = (courses: StudentGradeCourse[]) =>
     courses.map((course) => {
-      const failed = course.total != null && course.total < 4;
+      const failed = courseFailed(course);
       return (
         <tr
           key={course.id}
@@ -853,24 +690,6 @@ function GradesResultsPage({
           </td>
           <td>{course.credits}</td>
           <td>
-            {course.midterm == null ? (
-              <span className="db-score na">Chưa có</span>
-            ) : (
-              <span className={`db-score ${scoreClass(course.midterm)}`}>
-                {course.midterm}
-              </span>
-            )}
-          </td>
-          <td>
-            {course.final == null ? (
-              <span className="db-score na">Chưa có</span>
-            ) : (
-              <span className={`db-score ${scoreClass(course.final)}`}>
-                {course.final}
-              </span>
-            )}
-          </td>
-          <td>
             {course.total == null ? (
               <span className="db-score na">Chưa có</span>
             ) : (
@@ -879,27 +698,8 @@ function GradesResultsPage({
               </span>
             )}
           </td>
-          <td>
-            {course.letter == null ? (
-              <span className="db-score na">—</span>
-            ) : (
-              <span
-                style={{
-                  fontWeight: 700,
-                  fontSize: "0.82rem",
-                  color: failed
-                    ? "#ef4444"
-                    : course.total != null && course.total >= 8.5
-                      ? "#10b981"
-                      : course.total != null && course.total >= 7
-                        ? "#3b4fd8"
-                        : "#f59e0b",
-                }}
-              >
-                {course.letter}
-              </span>
-            )}
-          </td>
+          <td>{course.gradePoint == null ? <span className="db-score na">—</span> : <span className={`db-score ${course.gradePoint >= 2 ? "good" : "ok"}`}>{course.gradePoint.toFixed(1)}</span>}</td>
+          <td><span className={`db-status-pill ${!coursePassed(course) && !failed ? "ongoing" : failed ? "danger" : "good"}`}>{!coursePassed(course) && !failed ? "Chưa có điểm" : failed ? "Chưa đạt" : "Đạt"}</span></td>
         </tr>
       );
     });
@@ -930,7 +730,7 @@ function GradesResultsPage({
       <div className="db-page">
         <div className="db-card">
           <p style={{ textAlign: "center", padding: "28px 0", color: "#64748b" }}>
-            Chưa có dữ liệu đăng ký học phần và kết quả học tập.
+            Chưa có kết quả học tập để hiển thị.
           </p>
         </div>
       </div>
@@ -943,9 +743,7 @@ function GradesResultsPage({
     selectedSemester.endDate &&
     selectedSemester.startDate <= today &&
     today <= selectedSemester.endDate;
-  const failedCourses = selectedSemester.courses.filter(
-    (course) => course.total != null && course.total < 4,
-  );
+  const failedCourses = selectedSemester.courses.filter(courseFailed);
 
   return (
     <div className="db-page">
@@ -955,6 +753,10 @@ function GradesResultsPage({
             Kết quả học tập — {selectedSemester.name}
           </h3>
           <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            <select aria-label="Lọc theo năm học" value={yearFilter} onChange={(event) => { setYearFilter(event.target.value); setSelectedCode(null); }} style={{ fontSize: "0.78rem", border: "1px solid #e2e8f0", borderRadius: 8, padding: "5px 10px", color: "#374151", background: "#fff" }}>
+              <option value="all">Tất cả năm học</option>
+              {years.map((year) => <option key={year} value={year}>{year}</option>)}
+            </select>
             <select
               value={selectedSemester.code}
               onChange={(event) => setSelectedCode(event.target.value)}
@@ -968,7 +770,7 @@ function GradesResultsPage({
                 background: "#fff",
               }}
             >
-              {[...semesters].reverse().map((semester) => (
+              {[...yearSemesters].reverse().map((semester) => (
                 <option key={semester.code} value={semester.code}>
                   {semester.name}
                 </option>
@@ -978,7 +780,16 @@ function GradesResultsPage({
               {isInProgress ? "Đang diễn ra" : "Kết quả học kỳ"}
             </span>
             <button
-              onClick={() => downloadSemester(selectedSemester)}
+              type="button"
+              onClick={onRetry}
+              disabled={loading}
+              aria-label="Tải lại kết quả học tập từ API"
+              style={{ padding: "5px 10px", borderRadius: 8, border: "1px solid #e2e8f0", background: "#fff", cursor: loading ? "wait" : "pointer", fontSize: "0.78rem", fontWeight: 600, color: "#374151" }}
+            >
+              {loading ? "Đang tải…" : "↻ Làm mới"}
+            </button>
+            <button
+              onClick={() => downloadSemester(selectedSemester, visibleCourses)}
               style={{
                 display: "flex",
                 alignItems: "center",
@@ -993,7 +804,7 @@ function GradesResultsPage({
                 color: "#374151",
               }}
             >
-              ↓ Tải file điểm
+              ↓ Xuất kết quả đang lọc
             </button>
           </div>
         </div>
@@ -1015,8 +826,14 @@ function GradesResultsPage({
             Tín chỉ đạt: {selectedSemester.earnedCredits}/{selectedSemester.credits}
           </span>
           <span className="db-badge">
-            {selectedSemester.courses.length} học phần
+            {selectedSemester.courses.length} học phần · đang hiển thị {visibleCourses.length}
           </span>
+        </div>
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", padding: "0 16px 14px" }}>
+          <input aria-label="Tìm môn học" value={courseSearch} onChange={(event) => setCourseSearch(event.target.value)} placeholder="Tìm theo mã hoặc tên môn" style={{ minHeight: 36, minWidth: 220, border: "1px solid #e2e8f0", borderRadius: 8, padding: "6px 10px", fontFamily: "Inter, sans-serif", fontSize: "0.82rem" }} />
+          <select aria-label="Lọc trạng thái kết quả" value={resultFilter} onChange={(event) => setResultFilter(event.target.value as typeof resultFilter)} style={{ minHeight: 36, border: "1px solid #e2e8f0", borderRadius: 8, padding: "6px 10px", background: "#fff", fontFamily: "Inter, sans-serif", fontSize: "0.82rem" }}>
+            <option value="all">Tất cả kết quả</option><option value="passed">Đã đạt</option><option value="failed">Chưa đạt</option><option value="pending">Chưa có điểm</option>
+          </select>
         </div>
         <div className="db-table-wrap">
           <table className="db-table">
@@ -1025,26 +842,25 @@ function GradesResultsPage({
                 <th>Mã môn</th>
                 <th>Tên môn học</th>
                 <th>TC</th>
-                <th>Giữa kỳ</th>
-                <th>Cuối kỳ</th>
-                <th>Tổng kết</th>
-                <th>Điểm chữ</th>
+                <th>Tổng kết hệ 10</th>
+                <th>Điểm hệ 4</th>
+                <th>Kết quả</th>
               </tr>
             </thead>
             <tbody>
-              {selectedSemester.courses.length ? (
-                renderCourseRows(selectedSemester.courses)
+              {visibleCourses.length ? (
+                renderCourseRows(visibleCourses)
               ) : (
                 <tr>
                   <td
-                    colSpan={7}
+                    colSpan={6}
                     style={{
                       padding: 24,
                       textAlign: "center",
                       color: "#64748b",
                     }}
-                  >
-                    Chưa có học phần hoặc kết quả trong học kỳ này.
+                    >
+                    Không có môn học phù hợp với bộ lọc.
                   </td>
                 </tr>
               )}
@@ -1085,8 +901,9 @@ function GradesResultsPage({
               padding: "0 16px 16px",
             }}
           >
-            {[...history].reverse().map((semester) => {
+            {[...history].reverse().map((semester, historyIndex) => {
               const isOpen = expandedSemester === semester.code;
+              const detailsId = `grade-history-details-${historyIndex}`;
               const rank =
                 semester.gpa == null
                   ? "Chưa có điểm"
@@ -1107,6 +924,9 @@ function GradesResultsPage({
                   }}
                 >
                   <button
+                    type="button"
+                    aria-expanded={isOpen}
+                    aria-controls={detailsId}
                     onClick={() =>
                       setExpandedSemester(isOpen ? null : semester.code)
                     }
@@ -1140,11 +960,11 @@ function GradesResultsPage({
                       {semester.gpa?.toFixed(2) ?? "—"}
                     </span>
                     <span className="db-status-pill ongoing">{rank}</span>
-                    <span style={{ fontSize: "0.75rem", color: "#94a3b8" }}>
-                      {isOpen ? "▲" : "▼"}
+                    <span className="db-grade-history-toggle" aria-hidden="true">
+                      {isOpen ? "Thu gọn ▲" : "Xem chi tiết ▼"}
                     </span>
                   </button>
-                  {isOpen && (
+                  <div id={detailsId} className="db-grade-history-details" hidden={!isOpen}>
                     <div className="db-table-wrap">
                       <div
                         style={{
@@ -1175,16 +995,15 @@ function GradesResultsPage({
                             <th>Mã môn</th>
                             <th>Tên môn học</th>
                             <th>TC</th>
-                            <th>Giữa kỳ</th>
-                            <th>Cuối kỳ</th>
-                            <th>Tổng kết</th>
-                            <th>Điểm chữ</th>
+                            <th>Tổng kết hệ 10</th>
+                            <th>Điểm hệ 4</th>
+                            <th>Kết quả</th>
                           </tr>
                         </thead>
                         <tbody>{renderCourseRows(semester.courses)}</tbody>
                       </table>
                     </div>
-                  )}
+                  </div>
                 </div>
               );
             })}
@@ -1223,41 +1042,34 @@ function WarningsPage({
       setError("");
       try {
         const baseUrl = `http://${window.location.hostname}:5000/api/sinhvien/${encodeURIComponent(studentId)}`;
-        const [warningResponse, reminderResponse] = await Promise.all([
-          fetch(`${baseUrl}/canhbao`, { cache: "no-store" }),
+        const [reminderResponse, warningResponse] = await Promise.all([
           fetch(`${baseUrl}/nhacnho`, { cache: "no-store" }),
+          fetch(`${baseUrl}/canhbao-hocvu`, { cache: "no-store" }),
         ]);
-        const [warningData, reminderData] = await Promise.all([
-          warningResponse.json().catch(() => null),
+        const [reminderData, warningResult] = await Promise.all([
           reminderResponse.json().catch(() => null),
+          warningResponse.json().catch(() => null),
         ]);
-        if (!warningResponse.ok || !Array.isArray(warningData)) {
-          throw new Error(
-            warningData?.message ||
-              `Không thể tải cảnh báo học vụ (HTTP ${warningResponse.status}).`,
-          );
-        }
         if (!reminderResponse.ok || !Array.isArray(reminderData)) {
           throw new Error(
             reminderData?.message ||
               `Không thể tải thông báo học vụ (HTTP ${reminderResponse.status}).`,
           );
         }
-        const warningItems: StudentWarningItem[] = warningData.map(
-          (item: {
-            MaCanhBao: number;
-            MucDo: number;
-            GhiChu: string | null;
-            NgayCanhBao: string;
-          }) => {
+        if (!warningResponse.ok || warningResult?.success !== true || !Array.isArray(warningResult.warnings)) {
+          throw new Error(warningResult?.message || `Không thể tải cảnh báo đã lưu (HTTP ${warningResponse.status}).`);
+        }
+        const warningItems: StudentWarningItem[] = warningResult.warnings.map(
+          (item: { MaCanhBao: number; MucDo: number; NguyenNhan?: string | null; TrangThaiXuLy?: string; GhiChuXuLy?: string | null; NgayCanhBao?: string; NgayCapNhat?: string }, index: number) => {
             const level = Number(item.MucDo);
+            const workflowLabel = item.TrangThaiXuLy === "improved" ? "Đã cải thiện" : item.TrangThaiXuLy === "supporting" ? "Đang được hỗ trợ" : item.TrangThaiXuLy === "contacted" ? "Admin đã liên hệ" : "Đang chờ xử lý";
             return {
-              id: `academic-warning-${item.MaCanhBao}`,
+              id: `academic-warning-${item.MaCanhBao ?? `${studentId}-${index}`}`,
               type: "danger",
               icon: "⚠️",
               title: `Cảnh báo học vụ mức ${level}`,
-              desc: "Vui lòng liên hệ cố vấn học tập để được hỗ trợ.",
-              note: String(item.GhiChu ?? "").trim() || null,
+              desc: `Trạng thái: ${workflowLabel}. Vui lòng liên hệ cố vấn học tập nếu cần hỗ trợ.`,
+              note: String(item.GhiChuXuLy || item.NguyenNhan || "").trim() || null,
               course: null,
               time: item.NgayCanhBao
                 ? new Date(item.NgayCanhBao).toLocaleString("vi-VN")
@@ -1265,7 +1077,9 @@ function WarningsPage({
             };
           },
         );
-        const reminderItems = (reminderData as ReminderNotification[]).map((item) => ({
+        const reminderItems = (reminderData as ReminderNotification[])
+          .filter((item) => !item.title.startsWith("Cảnh báo học vụ"))
+          .map((item) => ({
           id: `reminder-${item.id}`,
           type: "warning" as const,
           icon:
@@ -1281,7 +1095,7 @@ function WarningsPage({
             ? new Date(item.happenedAt).toLocaleString("vi-VN")
             : "",
           isRead: item.isRead,
-        }));
+          }));
         const items = [...warningItems, ...reminderItems].sort((a, b) =>
           (b.time ?? "").localeCompare(a.time ?? ""),
         );
@@ -1564,8 +1378,256 @@ function dateValueForInput(value: string) {
     : "";
 }
 
+function AcademicAdvisorCard({
+  studentId,
+  account,
+  data,
+  loading,
+  error,
+  onRetry,
+}: {
+  studentId: string;
+  account?: StudentAccount;
+  data: StudentGradeData | null;
+  loading: boolean;
+  error: string | null;
+  onRetry: () => void;
+}) {
+  const [goal, setGoal] = useState({ gpa: "" });
+  const [savedGoalGpa, setSavedGoalGpa] = useState("");
+  const [goalHistory, setGoalHistory] = useState<any[]>([]);
+  const [goalUpdatedAt, setGoalUpdatedAt] = useState("");
+  const [editingGoal, setEditingGoal] = useState(true);
+  const [goalLoading, setGoalLoading] = useState(true);
+  const [goalSaving, setGoalSaving] = useState(false);
+  const [programCourses, setProgramCourses] = useState<any[]>([]);
+  const [apiListedCredits, setApiListedCredits] = useState<number | null>(null);
+  const [degreeCreditSource, setDegreeCreditSource] = useState("Tạm áp dụng chuẩn tốt nghiệp 130 TC của hệ thống.");
+  const [plannedCourseScores, setPlannedCourseScores] = useState<Record<string, string>>({});
+  const [courseSearch, setCourseSearch] = useState("");
+  const [goalMessage, setGoalMessage] = useState("");
+  const [programCredits, setProgramCredits] = useState<number | null>(130);
+  const [programCreditsLoading, setProgramCreditsLoading] = useState(true);
+  const semesters = data?.semesters ?? [];
+  useEffect(() => {
+    let cancelled = false;
+    setGoalLoading(true);
+    fetch(`http://${window.location.hostname}:5000/api/sinhvien/${encodeURIComponent(studentId)}/muc-tieu-hoc-tap`, { cache: "no-store" })
+      .then(async (response) => {
+        const result = await response.json().catch(() => null);
+        if (!response.ok || !result?.success) throw new Error(result?.message || "Không tải được mục tiêu.");
+        if (!cancelled) {
+          const value = String(result.goal?.gpa ?? "");
+          setGoal({ gpa: value });
+          setSavedGoalGpa(value);
+          setGoalUpdatedAt(String(result.goal?.updatedAt ?? result.goal?.createdAt ?? ""));
+          setGoalHistory(Array.isArray(result.history) ? result.history : result.goal ? [result.goal] : []);
+          setEditingGoal(!value);
+        }
+      })
+      .catch((loadError) => { if (!cancelled) setGoalMessage(loadError instanceof Error ? loadError.message : "Không tải được mục tiêu từ máy chủ."); })
+      .finally(() => { if (!cancelled) setGoalLoading(false); });
+    return () => { cancelled = true; };
+  }, [studentId]);
+  useEffect(() => {
+    let cancelled = false;
+    const loadProgramCredits = async () => {
+      setProgramCreditsLoading(true);
+      // Curriculum endpoint returns a course list, not the official graduation-credit
+      // threshold. Keep the system's 130-credit reference unless the API supplies metadata.
+      setProgramCredits(130);
+      setDegreeCreditSource("Tạm áp dụng chuẩn tốt nghiệp 130 TC của hệ thống.");
+      try {
+        if (!account?.id) throw new Error("Chưa xác định được chương trình đào tạo.");
+        const base = `http://${window.location.hostname}:5000/api/academia`;
+        const classIds = curriculumClassCandidates(account);
+        const rosterResults = await Promise.allSettled(classIds.map(async (classCode) => {
+          const response = await fetch(`${base}/sinhvien-theo-lop`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ Id: classCode }) });
+          const result = await response.json().catch(() => ({}));
+          if (!response.ok) throw new Error(result.message || "Không tải được thông tin lớp từ API.");
+          const rows = Array.isArray(result.body) ? result.body : Array.isArray(result.data) ? result.data : [];
+          const student = rows.find((row: any) => String(row.StudentID ?? row.StudentId ?? row.MSSV ?? "").trim() === account.id.trim());
+          return student ? { classCode, student } : null;
+        }));
+        const match = rosterResults.find((entry): entry is PromiseFulfilledResult<{ classCode: string; student: any } | null> => entry.status === "fulfilled" && entry.value !== null)?.value;
+        if (!match) throw new Error("API chưa xác định được chương trình đào tạo của bạn.");
+        const cohort = Number(/ITK(\d{2})/.exec(match.classCode)?.[1] ?? 0);
+        const programId = String(match.student.StudyProgramID ?? match.student.StudyProgramId ?? (cohort ? `CQ${cohort - 24}CT` : "")).trim();
+        if (!programId) throw new Error("API chưa trả mã chương trình đào tạo.");
+        const response = await fetch(`${base}/hoc-phan-theo-chuong-trinh`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ p1: programId }) });
+        const result = await response.json().catch(() => ({}));
+        const list = result.body?.tbStudyPrograms;
+        if (!response.ok || !Array.isArray(list)) throw new Error(result.message || "API chưa trả danh sách học phần chương trình.");
+        const unique = new Map<string, any>();
+        list.forEach((course: any) => {
+          const code = String(course.CurriculumID ?? course.MaHP ?? course.StudyUnitID ?? "").trim().toLocaleUpperCase("vi-VN");
+          if (code) unique.set(code, course);
+        });
+        const total = Array.from(unique.values()).reduce((sum, course) => sum + (Number(course.STC ?? course.Credits ?? course.SoTinChi) || 0), 0);
+        if (!total) throw new Error("Chưa tính được tổng tín chỉ các học phần API trả về.");
+        const metadataCredits = [result.body?.SoTinChiTotNghiep, result.body?.TongTinChiTotNghiep, result.body?.GraduationCredits, result.body?.TotalGraduationCredits]
+          .map((value) => Number(value)).find((value) => Number.isFinite(value) && value > 0);
+        if (!cancelled) {
+          setProgramCourses(Array.from(unique.values()));
+          setApiListedCredits(total);
+          // The API response currently lists curriculum courses but does not expose the graduation threshold.
+          // Use the 130 TC requirement already shown for this program elsewhere; never sum the API list as that threshold.
+          setProgramCredits(metadataCredits ?? 130);
+          setDegreeCreditSource(metadataCredits != null ? "Theo thông tin tổng tín chỉ tốt nghiệp API trả về." : "Áp dụng chuẩn 130 TC trên hệ thống; tổng 84 TC chỉ là danh sách học phần API liệt kê.");
+        }
+      } catch (loadError) {
+        if (!cancelled) setGoalMessage(loadError instanceof Error ? loadError.message : "Không tải được tổng tín chỉ chương trình.");
+      } finally { if (!cancelled) setProgramCreditsLoading(false); }
+    };
+    void loadProgramCredits();
+    return () => { cancelled = true; };
+  }, [account?.id, account?.classCode, account?.class]);
+  const earnedCredits = (() => {
+    const passedCourses = new Map<string, StudentGradeCourse>();
+    for (const semester of semesters) {
+      for (const course of semester.courses) {
+        if (coursePassed(course) && course.code) {
+          const previousPass = passedCourses.get(course.code);
+          if (!previousPass || course.credits > previousPass.credits) passedCourses.set(course.code, course);
+        }
+      }
+    }
+    return Array.from(passedCourses.values()).reduce((sum, course) => sum + course.credits, 0);
+  })();
+  const targetGpa = Number(goal.gpa);
+  const currentGpa = data?.cumulativeGpa ?? null;
+  const remainingCredits = programCredits != null ? Math.max(0, programCredits - earnedCredits) : null;
+  const requiredGpa = goal.gpa && programCredits != null && currentGpa != null && remainingCredits != null && remainingCredits > 0
+    ? (targetGpa * programCredits - currentGpa * earnedCredits) / remainingCredits
+    : null;
+  const maxReachableGpa = programCredits != null && currentGpa != null && remainingCredits != null && programCredits > 0
+    ? remainingCredits === 0 ? currentGpa : (currentGpa * earnedCredits + 4 * remainingCredits) / programCredits
+    : null;
+  const gpaSuggestion = maxReachableGpa != null
+    ? [3.6, 3.2, 2.5, 2.2, 2.0].find((value) => value <= maxReachableGpa && value > (currentGpa ?? 0)) ?? Math.max(0, Math.floor(maxReachableGpa * 10) / 10)
+    : null;
+  const latestSemester = semesters.find((semester) => semester.code === data?.currentSemesterCode) ?? semesters[semesters.length - 1] ?? null;
+  const noGrades = !data || data.cumulativeGpa == null;
+  const atRiskCourses = latestSemester?.courses.filter(courseFailed) ?? [];
+  const passedCourseCodes = new Set(semesters.flatMap((semester) => semester.courses.filter(coursePassed).map((course) => course.code.trim().toLocaleUpperCase("vi-VN"))));
+  const planCandidates = programCourses.filter((course) => {
+    const code = String(course.CurriculumID ?? course.MaHP ?? course.StudyUnitID ?? "").trim().toLocaleUpperCase("vi-VN");
+    const name = plainApiText(course.CurriculumName ?? course.TenHP ?? course.CurriculumNamePrint);
+    return code && !passedCourseCodes.has(code) && normalizeVietnamese(`${code} ${name}`).includes(normalizeVietnamese(courseSearch.trim()));
+  }).slice(0, 18);
+  const selectedPlan = programCourses.filter((course) => plannedCourseScores[String(course.CurriculumID ?? course.MaHP ?? course.StudyUnitID).trim()]);
+  const plannedCredits = selectedPlan.reduce((sum, course) => sum + (Number(course.STC ?? course.Credits ?? course.SoTinChi) || 0), 0);
+  const plannedWeightedPoints = selectedPlan.reduce((sum, course) => {
+    const code = String(course.CurriculumID ?? course.MaHP ?? course.StudyUnitID).trim();
+    return sum + Number(plannedCourseScores[code]) * (Number(course.STC ?? course.Credits ?? course.SoTinChi) || 0);
+  }, 0);
+  const projectedGpa = currentGpa != null && plannedCredits > 0 && earnedCredits + plannedCredits > 0
+    ? (currentGpa * earnedCredits + plannedWeightedPoints) / (earnedCredits + plannedCredits)
+    : null;
+  const targetStatus = currentGpa != null && goal.gpa && currentGpa >= targetGpa
+    ? "achieved"
+    : maxReachableGpa != null && goal.gpa && targetGpa > maxReachableGpa
+      ? "impossible"
+      : requiredGpa != null && requiredGpa > 3.5
+        ? "hard"
+        : "reachable";
+  const gpaTrendPoints = semesters.flatMap((semester, index) => semester.gpa == null ? [] : [{ semester, index }]);
+  const trendChartWidth = Math.max(520, 56 + Math.max(0, gpaTrendPoints.length - 1) * 126);
+  const trendCoordinates = gpaTrendPoints.map(({ semester }, index) => ({
+    semester,
+    x: gpaTrendPoints.length < 2 ? trendChartWidth / 2 : 28 + index * ((trendChartWidth - 56) / (gpaTrendPoints.length - 1)),
+    y: 126 - (Math.max(0, Math.min(4, semester.gpa ?? 0)) / 4) * 100,
+  }));
+  const trendPath = trendCoordinates.map((point, index) => `${index === 0 ? "M" : "L"}${point.x},${point.y}`).join(" ");
+  const targetLineY = goal.gpa && targetGpa >= 0 && targetGpa <= 4 ? 126 - targetGpa / 4 * 100 : null;
+  const formatGoalDate = (value: string | null | undefined) => {
+    const date = value ? new Date(value) : null;
+    return date && Number.isFinite(date.getTime()) ? date.toLocaleDateString("vi-VN") : "";
+  };
+
+  const saveGoal = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!goal.gpa || !Number.isFinite(targetGpa) || targetGpa < 0 || targetGpa > 4) {
+      setGoalMessage("GPA mục tiêu phải từ 0 đến 4.");
+      return;
+    }
+    setGoalSaving(true);
+    try {
+      const response = await fetch(`http://${window.location.hostname}:5000/api/sinhvien/${encodeURIComponent(studentId)}/muc-tieu-hoc-tap`, {
+        method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ gpa: goal.gpa, credits: null }),
+      });
+      const result = await response.json().catch(() => null);
+      if (!response.ok || !result?.success) throw new Error(result?.message || "Không lưu được mục tiêu.");
+      const persistedGoal = String(result.goal?.gpa ?? goal.gpa);
+      setGoal({ gpa: persistedGoal });
+      setSavedGoalGpa(persistedGoal);
+      setGoalUpdatedAt(String(result.goal?.updatedAt ?? new Date().toISOString()));
+      setGoalHistory(Array.isArray(result.history) ? result.history : [{ ...result.goal, gpa: persistedGoal }]);
+      setEditingGoal(false);
+      setGoalMessage("Đã lưu mục tiêu lên máy chủ.");
+    } catch (saveError) {
+      setGoalMessage(saveError instanceof Error ? saveError.message : "Không lưu được mục tiêu lên máy chủ.");
+    } finally { setGoalSaving(false); }
+  };
+
+  return <div className="db-page db-advisor-page">
+    <section className="db-advisor-heading"><div><span className="db-overview-kicker">LỘ TRÌNH CÁ NHÂN</span><h2>Mục tiêu học tập</h2><p>Đặt đích GPA, kiểm tra khả năng đạt, mô phỏng kỳ tới và theo dõi tiến độ.</p></div><span className="db-advisor-spark" aria-hidden="true">✦</span></section>
+    {loading ? <div className="db-advisor-state">Đang tải kết quả học tập…</div> : error ? <div className="db-advisor-error" role="alert"><span>{error}</span><button className="db-btn-outline" type="button" onClick={onRetry}>Tải lại kết quả</button></div> : !data || semesters.length === 0 ? <div className="db-advisor-state">API chưa có kết quả học tập để phân tích.</div> : <>
+      <section className="db-advisor-metrics">
+        <article><span>GPA tích lũy hiện tại</span><strong>{currentGpa?.toFixed(2) ?? "—"}<small> / 4.00</small></strong><small>{latestSemester ? "Tính đến " + latestSemester.name : "Chưa có kỳ học"}</small></article>
+        <article><span>Tiến độ tín chỉ tốt nghiệp</span><strong>{earnedCredits}<small> / {programCredits ?? "—"} TC</small></strong><small>{remainingCredits == null ? "Đang xác định chuẩn tốt nghiệp…" : "Còn " + remainingCredits + " TC · " + Math.min(100, Math.round(earnedCredits / (programCredits || 1) * 100)) + "%"}</small></article>
+      </section>
+      {earnedCredits >= (programCredits ?? Infinity) && currentGpa != null && currentGpa < 2 && <div className="db-advisor-compute-note is-risk"><b>Đủ tín chỉ, chưa đạt điều kiện GPA:</b> Bạn đã tích lũy {earnedCredits} TC nhưng GPA {currentGpa.toFixed(2)} còn dưới 2.00.</div>}
+      <section className="db-advisor-step">
+        <header><span className="db-advisor-step-number">01</span><div><h3>Mục tiêu của tôi</h3><p>Chọn mục tiêu theo xếp loại hoặc nhập một mức GPA khác.</p></div></header>
+        {goalLoading ? <div className="db-advisor-state">Đang tải mục tiêu đã lưu…</div> : savedGoalGpa && !editingGoal ? <div className="db-advisor-saved-goal"><div><span>MỤC TIÊU ĐANG THEO DÕI</span><strong>GPA tích lũy ≥ {Number(savedGoalGpa).toFixed(1)}</strong><small>{goalUpdatedAt ? "Cập nhật " + formatGoalDate(goalUpdatedAt) : "Đã lưu vào tài khoản"}</small></div><button type="button" className="db-advisor-save secondary" onClick={() => { setGoal({ gpa: savedGoalGpa }); setEditingGoal(true); }}>Sửa mục tiêu</button></div> : <form className="db-advisor-goal-form" onSubmit={saveGoal}>
+          <div className="db-advisor-presets" role="group" aria-label="Chọn mục tiêu GPA nhanh">
+            {[{ value: "2.0", label: "Thoát ngưỡng cảnh báo", note: "GPA ≥ 2.0" }, { value: "2.5", label: "Đạt loại Khá", note: "GPA ≥ 2.5" }, { value: "3.2", label: "Đạt loại Giỏi", note: "GPA ≥ 3.2" }, { value: "3.6", label: "Đạt loại Xuất sắc", note: "GPA ≥ 3.6" }].map((preset) => <button type="button" key={preset.value} className={goal.gpa === preset.value ? "selected" : ""} onClick={() => { setGoal({ gpa: preset.value }); setGoalMessage(""); }}><strong>{preset.label}</strong><span>{preset.note}</span></button>)}
+          </div>
+          <div className="db-advisor-goal-entry"><label><span>Mục tiêu khác (thang 4.0)</span><input aria-label="GPA mục tiêu tùy chỉnh" type="number" min="0" max="4" step="0.1" placeholder="VD 3.0" value={goal.gpa} onChange={(event) => { setGoal({ gpa: event.target.value }); setGoalMessage(""); }} /></label><button className="db-advisor-save" type="submit" disabled={goalSaving || goalLoading}>{goalSaving ? "Đang lưu…" : "Lưu mục tiêu"}</button></div>
+          <small className="db-advisor-feedback" role="status">{goalMessage || "Khá: 2.5–3.19 · Giỏi: 3.2–3.59 · Xuất sắc: từ 3.6."}</small>
+        </form>}
+      </section>
+      <section className="db-advisor-step">
+        <header><span className="db-advisor-step-number">02</span><div><h3>Có đạt được không?</h3><p>Ước tính dựa trên GPA hiện tại, tín chỉ đã tích lũy và chuẩn tốt nghiệp.</p></div></header>
+        {goal.gpa ? <>
+          <div className="db-advisor-feasibility-grid"><article><span>GPA cần trung bình ở {remainingCredits ?? "—"} TC còn lại</span><strong className={requiredGpa != null && requiredGpa > 4 ? "is-risk" : ""}>{requiredGpa == null ? (remainingCredits === 0 ? "Không còn TC" : "—") : requiredGpa.toFixed(2) + " / 4.00"}</strong></article><article><span>GPA tối đa nếu phần còn lại đạt 4.0</span><strong>{maxReachableGpa == null ? "—" : maxReachableGpa.toFixed(2) + " / 4.00"}</strong></article><article className={"db-advisor-verdict " + targetStatus}><span>Kết luận cho mục tiêu {targetGpa.toFixed(1)}</span><strong>{targetStatus === "achieved" ? "Đã đạt" : targetStatus === "impossible" ? "Không thể đạt" : targetStatus === "hard" ? "Khó, cần nỗ lực cao" : "Có thể đạt"}</strong></article></div>
+          {programCreditsLoading ? <div className="db-advisor-compute-note">Đang xác định chuẩn tín chỉ tốt nghiệp…</div> : <div className={"db-advisor-compute-note " + (targetStatus === "impossible" ? "is-risk" : "")}>
+            {targetStatus === "achieved" ? "Bạn đã đạt GPA mục tiêu " + targetGpa.toFixed(1) + "." : remainingCredits === 0 ? "Đã đủ " + programCredits + " tín chỉ tốt nghiệp, nhưng GPA hiện tại " + (currentGpa?.toFixed(2) ?? "—") + " chưa đạt mục tiêu " + targetGpa.toFixed(1) + "; không còn tín chỉ để kéo GPA lên." : targetStatus === "impossible" ? <>Để đạt {targetGpa.toFixed(1)}, bạn cần GPA {requiredGpa?.toFixed(2)}/4 ở phần còn lại, vượt mức tối đa 4.0. {gpaSuggestion != null && <>Mục tiêu gần nhất có thể cân nhắc: <button type="button" className="db-advisor-inline-action" onClick={() => { setGoal({ gpa: gpaSuggestion.toFixed(1) }); setEditingGoal(true); }}>{gpaSuggestion.toFixed(1)}</button>.</>}</> : targetStatus === "hard" ? "Mục tiêu khả thi nhưng cần trung bình " + requiredGpa?.toFixed(2) + "/4 ở các tín chỉ còn lại." : "Cần trung bình khoảng " + requiredGpa?.toFixed(2) + "/4 ở các tín chỉ còn lại để đạt mục tiêu."}
+          </div>}
+          <div className="db-advisor-credit-progress"><div className="db-advisor-credit-copy"><span><b>{earnedCredits}/{programCredits ?? "—"} TC</b> · còn {remainingCredits ?? "—"} TC</span><span>{programCredits ? Math.min(100, Math.round(earnedCredits / programCredits * 100)) + "%" : "—"}</span></div><div className="db-advisor-credit-track"><i style={{ width: (programCredits ? Math.min(100, earnedCredits / programCredits * 100) : 0) + "%" }} /></div><small>{degreeCreditSource}{apiListedCredits != null ? " API đang liệt kê " + apiListedCredits + " TC học phần." : ""}</small></div>
+        </> : <div className="db-advisor-state">Chọn hoặc lưu mục tiêu GPA để xem mức cần đạt và khả năng hoàn thành.</div>}
+      </section>
+      <section className="db-advisor-step">
+        <header><span className="db-advisor-step-number">03</span><div><h3>Kế hoạch kỳ tới</h3><p>Chọn học phần dự định học và thử mức điểm để xem GPA tích lũy ước tính.</p></div></header>
+        <div className="db-advisor-plan-toolbar"><input aria-label="Tìm học phần mô phỏng" value={courseSearch} onChange={(event) => setCourseSearch(event.target.value)} placeholder="Tìm mã hoặc tên học phần…"/><span>{selectedPlan.length} học phần đã chọn · {plannedCredits} TC</span></div>
+        {programCourses.length ? <div className="db-advisor-plan-list">{planCandidates.map((course) => {
+          const code = String(course.CurriculumID ?? course.MaHP ?? course.StudyUnitID ?? "").trim();
+          const name = plainApiText(course.CurriculumName ?? course.TenHP ?? course.CurriculumNamePrint) || "Học phần";
+          const credits = Number(course.STC ?? course.Credits ?? course.SoTinChi) || 0;
+          return <label className="db-advisor-plan-row" key={code}><span><input type="checkbox" checked={Boolean(plannedCourseScores[code])} onChange={(event) => setPlannedCourseScores((current) => { const next = { ...current }; if (event.target.checked) next[code] = "3"; else delete next[code]; return next; })}/><span><b>{code}</b><small>{name} · {credits} TC</small></span></span><select aria-label={"Điểm dự kiến môn " + code} value={plannedCourseScores[code] ?? ""} disabled={!plannedCourseScores[code]} onChange={(event) => setPlannedCourseScores((current) => ({ ...current, [code]: event.target.value }))}><option value="">Chọn điểm</option><option value="4">A · 4.0</option><option value="3.5">B+ · 3.5</option><option value="3">B · 3.0</option><option value="2.5">C+ · 2.5</option><option value="2">C · 2.0</option><option value="1">D · 1.0</option><option value="0">F · 0.0</option></select></label>;
+        })}{planCandidates.length === 0 && <div className="db-advisor-state">Không còn học phần phù hợp để mô phỏng.</div>}</div> : <div className="db-advisor-state">{programCreditsLoading ? "Đang tải học phần từ chương trình đào tạo…" : "Không tải được danh sách học phần từ API."}</div>}
+        <div className="db-advisor-projection"><span>GPA tích lũy dự kiến sau các môn đã chọn</span><strong>{projectedGpa == null ? "Chọn môn và mức điểm" : projectedGpa.toFixed(2) + " / 4.00"}</strong><small>Phép tính mô phỏng tại trình duyệt; không cập nhật điểm chính thức.</small></div>
+      </section>
+      <section className="db-advisor-step">
+        <header><span className="db-advisor-step-number">04</span><div><h3>Theo dõi tiến độ</h3><p>So sánh GPA từng kỳ với mục tiêu và xem lại các lần đã đặt.</p></div></header>
+        <div className="db-advisor-tracking-grid"><div className="db-advisor-chart-card"><div className="db-advisor-chart-legend"><span><i/>GPA học kỳ</span>{goal.gpa && <span className="target"><i/>Mục tiêu {targetGpa.toFixed(1)}</span>}</div>{trendCoordinates.length ? <svg className="db-advisor-chart" width={trendChartWidth} viewBox={`0 0 ${trendChartWidth} 170`} role="img" aria-label="Biểu đồ GPA theo học kỳ và đường mục tiêu"><line x1="24" y1="126" x2={trendChartWidth - 24} y2="126"/><line x1="24" y1="76" x2={trendChartWidth - 24} y2="76"/><line x1="24" y1="26" x2={trendChartWidth - 24} y2="26"/>{targetLineY != null && <line className="target-line" x1="24" y1={targetLineY} x2={trendChartWidth - 24} y2={targetLineY}/>}<polyline className="gpa-line" points={trendCoordinates.map((point) => point.x + "," + point.y).join(" ")}/>{trendCoordinates.map((point) => <g key={point.semester.code}><circle className="gpa-point" cx={point.x} cy={point.y} r="4"/><text x={point.x} y="151" textAnchor="middle">{point.semester.name}</text></g>)}</svg> : <div className="db-advisor-state">Chưa có GPA theo học kỳ để vẽ biểu đồ.</div>}</div>
+          {goal.gpa && <div className="db-advisor-milestone"><span>MỐC THAM KHẢO CHO MỖI KỲ</span><strong>{requiredGpa != null && remainingCredits ? requiredGpa > 4 ? "Không khả thi (> 4.0)" : "GPA kỳ ≈ " + requiredGpa.toFixed(2) : "Chưa tính được"}</strong><small>{requiredGpa != null && requiredGpa > 4 ? "Mức trung bình cần đạt vượt thang GPA 4.0." : "Ước tính nếu học 12–15 TC/kỳ và duy trì đều mức điểm cần đạt."}</small></div>}</div>
+        <div className="db-advisor-history"><strong>Lịch sử mục tiêu</strong>{goalHistory.length ? goalHistory.slice(0, 5).map((item, index) => {
+          const value = Number(item.gpa);
+          const isCurrent = index === 0;
+          const achieved = currentGpa != null && Number.isFinite(value) && currentGpa >= value;
+          return <div key={item.id ?? String(item.gpa) + "-" + String(item.updatedAt) + "-" + index}><span><b>GPA ≥ {Number.isFinite(value) ? value.toFixed(1) : "—"}</b><small>{formatGoalDate(item.createdAt || item.updatedAt)}</small></span><em className={achieved ? "achieved" : isCurrent ? "tracking" : "changed"}>{achieved ? "Đã đạt theo GPA hiện tại" : isCurrent ? "Đang theo dõi" : "Đã đổi mục tiêu"}</em></div>;
+        }) : <small>Chưa có mục tiêu nào được lưu.</small>}</div>
+      </section>
+      {atRiskCourses.length > 0 && <div className="db-advisor-compute-note is-risk"><b>Cảnh báo sớm:</b> {atRiskCourses.length} môn ở {latestSemester?.name} có điểm tổng kết dưới 4.0. Hãy cân nhắc ưu tiên các học phần này trong kế hoạch.</div>}
+    </>}
+  </div>;
+}
+
 function ProfilePage({ STUDENT }: { STUDENT: StudentInfo }) {
-  const [modal, setModal] = useState<"none" | "pw" | "info">("none");
+  const [modal, setModal] = useState<"none" | "pw" | "info" | "download">("none");
+  const [settingsExpanded, setSettingsExpanded] = useState(false);
   const [profile, setProfile] = useState<StudentProfileData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -1574,7 +1636,7 @@ function ProfilePage({ STUDENT }: { STUDENT: StudentInfo }) {
     name: "",
     email: "",
     dob: "",
-    gender: "Nam",
+    gender: "",
     currentPassword: "",
   });
   const [pw, setPw] = useState({ current: "", next: "", confirm: "" });
@@ -1582,6 +1644,19 @@ function ProfilePage({ STUDENT }: { STUDENT: StudentInfo }) {
   const [savingInfo, setSavingInfo] = useState(false);
   const [savingPassword, setSavingPassword] = useState(false);
   const [toast, setToast] = useState("");
+  const preferenceKey = `student-profile-preferences-v1:${STUDENT.id}`;
+  const [preferences, setPreferences] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(preferenceKey) || "{}");
+      return { emailNotifications: saved.emailNotifications === true, language: saved.language === "en" ? "en" as const : "vi" as const };
+    } catch {
+      return { emailNotifications: false, language: "vi" as const };
+    }
+  });
+
+  useEffect(() => {
+    try { localStorage.setItem(preferenceKey, JSON.stringify(preferences)); } catch { /* Preferences stay usable if browser storage is disabled. */ }
+  }, [preferenceKey, preferences]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -1601,7 +1676,29 @@ function ProfilePage({ STUDENT }: { STUDENT: StudentInfo }) {
         if (!response.ok || result.success !== true || !result.profile) {
           throw new Error(result.message || "Không thể tải hồ sơ sinh viên.");
         }
-        setProfile(result.profile);
+        let loadedProfile = result.profile;
+        try {
+          const contextResponse = await fetch(
+            `http://${window.location.hostname}:5000/api/academia/student-context/${encodeURIComponent(STUDENT.id)}`,
+            { cache: "no-store", signal: controller.signal },
+          );
+          if (contextResponse.ok) {
+            const context = await contextResponse.json() as {
+              classCode?: string;
+              classId?: string;
+              student?: { ClassName?: string; TenLop?: string };
+            };
+            const classCode = String(context.classCode ?? context.classId ?? "").trim();
+            const className = String(context.student?.ClassName ?? context.student?.TenLop ?? "").trim();
+            if (classCode || className) {
+              loadedProfile = { ...loadedProfile, classCode, className: className || classCode };
+            }
+          }
+        } catch (classError) {
+          if (controller.signal.aborted) throw classError;
+          // Keep the profile available even if the training API is temporarily offline.
+        }
+        if (!controller.signal.aborted) setProfile(loadedProfile);
       } catch (reason) {
         if (!controller.signal.aborted) {
           setProfile(null);
@@ -1629,8 +1726,52 @@ function ProfilePage({ STUDENT }: { STUDENT: StudentInfo }) {
     setTimeout(() => setToast(""), 3000);
   };
 
+  const downloadStudentDocument = (format: "doc" | "xls" | "pdf") => {
+    const escapeHtml = (value: string) => value.replace(/[&<>\"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" })[char] || char);
+    const english = preferences.language === "en";
+    const rows: [string, string][] = english ? [
+      ["Full name", profile.name], ["Student ID", STUDENT.id],
+      ["Email", profile.email || "Not provided"], ["Date of birth", formatVietnameseDate(profile.dateOfBirth) || "Not provided"],
+      ["Gender", profile.gender || "Not provided"], ["Status", profile.status || "Not provided"],
+    ] : [
+      ["Họ và tên", profile.name], ["Mã số sinh viên", STUDENT.id],
+      ["Email", profile.email || "Chưa cập nhật"], ["Ngày sinh", formatVietnameseDate(profile.dateOfBirth) || "Chưa cập nhật"],
+      ["Giới tính", profile.gender || "Chưa cập nhật"], ["Trạng thái", profile.status || "Chưa cập nhật"],
+    ];
+    const title = english ? "STUDENT PROFILE" : "HỒ SƠ SINH VIÊN";
+    const html = `<!doctype html><html lang="${english ? "en" : "vi"}"><head><meta charset="utf-8"><title>${title}</title><style>
+      @page{size:A4;margin:22mm}*{box-sizing:border-box}body{font-family:Arial,sans-serif;color:#172033;font-size:14px;line-height:1.6}header{text-align:center;margin:0 0 34px}header p{margin:0;color:#596579;font-size:12px;letter-spacing:.08em}h1{font-size:22px;margin:10px 0 0;letter-spacing:.04em}.statement{margin:0 0 22px}table{width:100%;border-collapse:collapse}td{padding:11px 12px;border:1px solid #d9dfeb}td:first-child{width:34%;font-weight:700;background:#f4f6fb}.foot{margin-top:42px;text-align:right;color:#596579}.seal{height:70px} @media print{body{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
+      </style></head><body><header><p>${english ? "ACADEMIC PROGRESS TRACKING SYSTEM" : "HỆ THỐNG THEO DÕI TIẾN ĐỘ HỌC TẬP"}</p><h1>${title}</h1></header><table>${rows.map(([label, value]) => `<tr><td>${escapeHtml(label)}</td><td>${escapeHtml(value)}</td></tr>`).join("")}</table><p class="foot">${english ? "Generated:" : "Ngày xuất:"} ${new Date().toLocaleDateString(english ? "en-US" : "vi-VN")}</p></body></html>`;
+    setModal("none");
+    if (format === "pdf") {
+      const popup = window.open("", "_blank", "width=900,height=720");
+      if (!popup) {
+        showToast("Trình duyệt đang chặn cửa sổ in. Hãy cho phép pop-up rồi thử lại.");
+        return;
+      }
+      popup.document.open();
+      popup.document.write(html);
+      popup.document.close();
+      popup.focus();
+      window.setTimeout(() => popup.print(), 300);
+      return;
+    }
+    const mime = format === "doc" ? "application/msword;charset=utf-8" : "application/vnd.ms-excel;charset=utf-8";
+    const blob = new Blob(["\ufeff", html], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `Ho_so_sinh_vien.${format}`;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
   const handleSaveInfo = async () => {
     if (!profile || savingInfo) return;
+    if (!editInfo.currentPassword) {
+      setPwErr("Nhập mật khẩu hiện tại để xác nhận thay đổi.");
+      return;
+    }
     setSavingInfo(true);
     setPwErr("");
     try {
@@ -1640,8 +1781,10 @@ function ProfilePage({ STUDENT }: { STUDENT: StudentInfo }) {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            HoTen: editInfo.name,
-            Email: editInfo.email,
+            // Keep the existing profile values in the request for compatibility
+            // with a backend process that has not been restarted yet.
+            HoTen: profile.name,
+            Email: profile.email,
             NgaySinh: editInfo.dob,
             GioiTinh: editInfo.gender,
             MatKhauHienTai: editInfo.currentPassword,
@@ -1655,9 +1798,13 @@ function ProfilePage({ STUDENT }: { STUDENT: StudentInfo }) {
       if (!response.ok || result.success !== true) {
         throw new Error(result.message || "Không thể cập nhật hồ sơ.");
       }
+      setProfile((current) => current ? {
+        ...current,
+        dateOfBirth: editInfo.dob,
+        gender: editInfo.gender,
+      } : current);
       setModal("none");
       showToast(result.message || "Cập nhật hồ sơ thành công.");
-      setReload((value) => value + 1);
     } catch (reason) {
       setPwErr(
         reason instanceof Error
@@ -1671,8 +1818,20 @@ function ProfilePage({ STUDENT }: { STUDENT: StudentInfo }) {
 
   const handleChangePw = async () => {
     if (savingPassword) return;
+    if (!pw.current) {
+      setPwErr("Nhập mật khẩu hiện tại.");
+      return;
+    }
     if (pw.next.length < 6) {
       setPwErr("Mật khẩu mới phải có ít nhất 6 ký tự.");
+      return;
+    }
+    if (pw.next.length > 255) {
+      setPwErr("Mật khẩu mới không được vượt quá 255 ký tự.");
+      return;
+    }
+    if (pw.next === pw.current) {
+      setPwErr("Mật khẩu mới phải khác mật khẩu hiện tại.");
       return;
     }
     if (pw.next !== pw.confirm) {
@@ -1715,23 +1874,6 @@ function ProfilePage({ STUDENT }: { STUDENT: StudentInfo }) {
     }
   };
 
-  const fields: [string, string][] = [
-    ["Họ và tên", profile?.name ?? ""],
-    ["MSSV", STUDENT.id],
-    [
-      "Ngày sinh",
-      profile ? formatVietnameseDate(profile.dateOfBirth) : "",
-    ],
-    ["Giới tính", profile?.gender ?? ""],
-    ["Lớp", profile?.className || profile?.classCode || ""],
-    ["Khoa", profile?.faculty ?? ""],
-    ["Ngành", profile?.major ?? ""],
-    ["Khóa học", profile?.cohort ?? ""],
-    ["Năm học", profile ? `Năm ${profile.year}` : ""],
-    ["Email", profile?.email ?? ""],
-    ["Trạng thái", profile?.status ?? ""],
-  ];
-
   if (loading) {
     return (
       <div className="db-page">
@@ -1761,128 +1903,74 @@ function ProfilePage({ STUDENT }: { STUDENT: StudentInfo }) {
     );
   }
 
-  const academicStanding =
-    profile.academic.gpa >= 3.6
-      ? "Xuất sắc"
-      : profile.academic.gpa >= 3.2
-        ? "Giỏi"
-        : profile.academic.gpa >= 2.5
-          ? "Khá"
-          : profile.academic.gpa > 0
-            ? "Trung bình"
-            : "Chưa có điểm";
+  const fields: [string, string][] = [
+    ["Họ và tên", profile.name],
+    ["MSSV", STUDENT.id],
+    ["Lớp", profile.className || profile.classCode],
+    ["Ngày sinh", formatVietnameseDate(profile.dateOfBirth)],
+    ["Giới tính", profile.gender],
+    ["Email", profile.email],
+    ["Trạng thái", profile.status],
+  ];
+  const academicStanding = profile.academic.gpa >= 3.6
+    ? "Xuất sắc"
+    : profile.academic.gpa >= 3.2
+      ? "Giỏi"
+      : profile.academic.gpa >= 2.5
+        ? "Khá"
+        : profile.academic.gpa > 0 ? "Trung bình" : "Chưa có điểm";
 
   return (
     <div className="db-page">
       <div className="db-two-col">
         <div className="db-card">
-          <div className="db-card-header">
-            <h3 className="db-card-title">Thông tin cá nhân</h3>
-          </div>
+          <div className="db-card-header"><h3 className="db-card-title">Thông tin cá nhân</h3></div>
           <div className="db-profile-avatar-wrap">
             <div className="db-profile-avatar">{makeAvatar(profile.name)}</div>
-            <div>
-              <p className="db-profile-name">{profile.name}</p>
-              <p className="db-profile-id">MSSV: {STUDENT.id}</p>
-            </div>
+            <div><p className="db-profile-name">{profile.name}</p><p className="db-profile-id">MSSV: {STUDENT.id}</p></div>
           </div>
           <div className="db-profile-fields">
-            {fields.map(([label, value]) => (
-              <div key={label} className="db-profile-row">
-                <span className="db-profile-label">{label}</span>
-                <span className="db-profile-value">{value || "—"}</span>
-              </div>
-            ))}
+            {fields.map(([label, value]) => <div key={label} className="db-profile-row"><span className="db-profile-label">{label}</span><span className="db-profile-value">{value || "—"}</span></div>)}
           </div>
+          <button className="db-btn-outline db-profile-download-button" type="button" onClick={() => setModal("download")}>⇩ Tải thông tin cá nhân</button>
         </div>
 
         <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
           <div className="db-card">
-            <div className="db-card-header">
-              <h3 className="db-card-title">Thành tích học tập</h3>
-            </div>
+            <div className="db-card-header"><h3 className="db-card-title">Thành tích học tập</h3></div>
             <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
               {[
-                {
-                  label: "GPA hiện tại",
-                  value: `${profile.academic.gpa.toFixed(2)} / 4.0`,
-                  color: "#3b4fd8",
-                },
-                {
-                  label: "Tín chỉ tích lũy",
-                  value: `${profile.academic.earnedCredits} TC`,
-                  color: "#06b6d4",
-                },
-                {
-                  label: "Xếp loại học lực",
-                  value: academicStanding,
-                  color: "#10b981",
-                },
-                {
-                  label: "Điểm danh",
-                  value:
-                    profile.academic.attendance == null
-                      ? "Chưa có dữ liệu"
-                      : `${profile.academic.attendance.toFixed(1)}%`,
-                  color: "#8b5cf6",
-                },
-              ].map((item) => (
-                <div
-                  key={item.label}
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                  }}
-                >
-                  <span style={{ fontSize: "0.85rem", color: "#64748b" }}>
-                    {item.label}
-                  </span>
-                  <span
-                    style={{
-                      fontSize: "0.9rem",
-                      fontWeight: 700,
-                      color: item.color,
-                    }}
-                  >
-                    {item.value}
-                  </span>
-                </div>
-              ))}
+                { label: "GPA hiện tại", value: `${profile.academic.gpa.toFixed(2)} / 4.0`, color: "#3b4fd8" },
+                { label: "Tín chỉ tích lũy", value: `${profile.academic.earnedCredits} TC`, color: "#06b6d4" },
+                { label: "Xếp loại học lực", value: academicStanding, color: "#10b981" },
+                { label: "Điểm danh", value: profile.academic.attendance == null ? "Chưa có dữ liệu" : `${profile.academic.attendance.toFixed(1)}%`, color: "#8b5cf6" },
+              ].map((item) => <div key={item.label} style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}><span style={{ fontSize: "0.85rem", color: "#64748b" }}>{item.label}</span><span style={{ fontSize: "0.9rem", fontWeight: 700, color: item.color }}>{item.value}</span></div>)}
             </div>
           </div>
 
           <div className="db-card">
-            <div className="db-card-header">
-              <h3 className="db-card-title">Bảo mật tài khoản</h3>
-            </div>
+            <div className="db-card-header"><h3 className="db-card-title">Bảo mật tài khoản</h3></div>
             <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-              <button
-                className="db-btn-outline"
-                onClick={() => {
-                  setPw({ current: "", next: "", confirm: "" });
-                  setPwErr("");
-                  setModal("pw");
-                }}
-              >
-                🔒 Đổi mật khẩu
+              <button className="db-btn-outline" type="button" onClick={() => { setPw({ current: "", next: "", confirm: "" }); setPwErr(""); setModal("pw"); }}>🔒 Đổi mật khẩu</button>
+              <button className="db-btn-outline" type="button" onClick={() => { setEditInfo({ name: profile.name, email: profile.email, dob: dateValueForInput(profile.dateOfBirth), gender: profile.gender || "", currentPassword: "" }); setPwErr(""); setModal("info"); }}>✏️ Cập nhật thông tin</button>
+            </div>
+            <div className="db-profile-settings">
+              <button className="db-btn-outline db-profile-settings-toggle" type="button" aria-expanded={settingsExpanded} onClick={() => setSettingsExpanded((expanded) => !expanded)}>
+                <span>⚙️ Cài đặt cá nhân</span><span className={`db-profile-settings-chevron${settingsExpanded ? " is-open" : ""}`}>⌄</span>
               </button>
-              <button
-                className="db-btn-outline"
-                onClick={() => {
-                  setEditInfo({
-                    name: profile.name,
-                    email: profile.email,
-                    dob: dateValueForInput(profile.dateOfBirth),
-                    gender: profile.gender || "Nam",
-                    currentPassword: "",
-                  });
-                  setPwErr("");
-                  setModal("info");
-                }}
-              >
-                ✏️ Cập nhật thông tin
-              </button>
+              {settingsExpanded && <div className="db-profile-settings-panel">
+                <div className="db-profile-setting-row">
+                  <span><strong>Thông báo qua email</strong><small>Lưu lựa chọn nhận cập nhật qua email</small></span>
+                  <button className={`db-profile-switch${preferences.emailNotifications ? " is-on" : ""}`} type="button" role="switch" aria-checked={preferences.emailNotifications} aria-label="Nhận thông báo qua email" onClick={() => setPreferences((current) => ({ ...current, emailNotifications: !current.emailNotifications }))}><span /></button>
+                </div>
+                <label className="db-profile-setting-row">
+                  <span><strong>Ngôn ngữ ưu tiên</strong><small>Ngôn ngữ lưu cho hồ sơ và tài liệu xuất</small></span>
+                  <select value={preferences.language} onChange={(event) => setPreferences((current) => ({ ...current, language: event.target.value === "en" ? "en" : "vi" }))}>
+                    <option value="vi">Tiếng Việt</option><option value="en">English</option>
+                  </select>
+                </label>
+                <p className="db-profile-setting-note">Tùy chọn được lưu trên trình duyệt này. Gửi email chưa được tích hợp.</p>
+              </div>}
             </div>
           </div>
         </div>
@@ -1922,6 +2010,10 @@ function ProfilePage({ STUDENT }: { STUDENT: StudentInfo }) {
                     </label>
                     <input
                       type="password"
+                      autoComplete={k === "current" ? "current-password" : "new-password"}
+                      required
+                      maxLength={255}
+                      minLength={k === "next" ? 6 : undefined}
                       value={pw[k]}
                       onChange={(e) => {
                         setPwErr("");
@@ -1933,7 +2025,7 @@ function ProfilePage({ STUDENT }: { STUDENT: StudentInfo }) {
                   </div>
                 ))}
                 {pwErr && (
-                  <p
+                  <p role="alert"
                     style={{
                       margin: 0,
                       fontSize: "0.78rem",
@@ -1986,34 +2078,35 @@ function ProfilePage({ STUDENT }: { STUDENT: StudentInfo }) {
               <div className="ad-form-grid">
                 <div className="ad-form-field">
                   <label>
-                    Họ và tên <span style={{ color: "#ef4444" }}>*</span>
+                    Họ và tên <span className="db-readonly-hint">Chỉ xem</span>
                   </label>
                   <input
                     type="text"
                     value={editInfo.name}
-                    onChange={(e) =>
-                      setEditInfo((p) => ({ ...p, name: e.target.value }))
-                    }
+                    readOnly
                     className="ad-form-input"
                   />
                 </div>
                 <div className="ad-form-field">
                   <label>
-                    Email <span style={{ color: "#ef4444" }}>*</span>
+                    Email <span className="db-readonly-hint">Chỉ xem</span>
                   </label>
                   <input
                     type="email"
                     value={editInfo.email}
-                    onChange={(e) =>
-                      setEditInfo((p) => ({ ...p, email: e.target.value }))
-                    }
+                    readOnly
                     className="ad-form-input"
                   />
+                </div>
+                <div className="ad-form-field">
+                  <label>Mã số sinh viên <span className="db-readonly-hint">Chỉ xem</span></label>
+                  <input type="text" value={STUDENT.id} readOnly className="ad-form-input" />
                 </div>
                 <div className="ad-form-field">
                   <label>Ngày sinh</label>
                   <input
                     type="date"
+                    max={new Date().toISOString().slice(0, 10)}
                     value={editInfo.dob}
                     onChange={(e) =>
                       setEditInfo((p) => ({ ...p, dob: e.target.value }))
@@ -2028,46 +2121,18 @@ function ProfilePage({ STUDENT }: { STUDENT: StudentInfo }) {
                 <div className="ad-form-field">
                   <label>Giới tính</label>
                   <select
-                    value={editInfo.gender ?? "Nam"}
-                    onChange={(e) =>
-                      setEditInfo((p) => ({ ...p, gender: e.target.value }))
-                    }
+                    value={editInfo.gender}
+                    onChange={(e) => {
+                      setPwErr("");
+                      setEditInfo((p) => ({ ...p, gender: e.target.value }));
+                    }}
                     className="ad-form-input"
                   >
-                    <option>Nam</option>
-                    <option>Nữ</option>
-                    <option>Khác</option>
+                    <option value="">Chưa cập nhật</option>
+                    <option value="Nam">Nam</option>
+                    <option value="Nữ">Nữ</option>
+                    <option value="Khác">Khác</option>
                   </select>
-                </div>
-                <div className="ad-form-field">
-                  <label>MSSV</label>
-                  <input
-                    type="text"
-                    value={STUDENT.id}
-                    readOnly
-                    className="ad-form-input"
-                    disabled
-                  />
-                </div>
-                <div className="ad-form-field">
-                  <label>Khoa</label>
-                  <input
-                    type="text"
-                    value={profile.faculty}
-                    readOnly
-                    className="ad-form-input"
-                    disabled
-                  />
-                </div>
-                <div className="ad-form-field">
-                  <label>Ngành</label>
-                  <input
-                    type="text"
-                    value={profile.major}
-                    readOnly
-                    className="ad-form-input"
-                    disabled
-                  />
                 </div>
                 <div className="ad-form-field">
                   <label>
@@ -2110,8 +2175,7 @@ function ProfilePage({ STUDENT }: { STUDENT: StudentInfo }) {
                   color: "#94a3b8",
                 }}
               >
-                MSSV, lớp, khoa và ngành do bộ phận hành chính quản lý. Việc
-                cập nhật thông tin cần xác nhận mật khẩu hiện tại.
+                Chỉ ngày sinh và giới tính được cập nhật. Nhập mật khẩu hiện tại để xác nhận thay đổi.
               </p>
             </div>
             <div className="ad-modal-footer">
@@ -2133,1275 +2197,22 @@ function ProfilePage({ STUDENT }: { STUDENT: StudentInfo }) {
         </div>
       )}
 
-      {toast && (
-        <div
-          style={{
-            position: "fixed",
-            bottom: 24,
-            right: 24,
-            background: "#1e293b",
-            color: "#fff",
-            padding: "12px 20px",
-            borderRadius: 10,
-            fontSize: "0.85rem",
-            fontWeight: 600,
-            zIndex: 9999,
-          }}
-        >
-          {toast}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function ExamPage({ studentId }: { studentId: string }) {
-  const [exams, setExams] = useState<ExamEntry[]>([]);
-  const [semesters, setSemesters] = useState<[string, string][]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [reload, setReload] = useState(0);
-  const [semTab, setSemTab] = useState("all");
-  const [search, setSearch] = useState("");
-  const formatColor: Record<string, string> = {
-    "Tự luận": "#4f46e5",
-    "Trắc nghiệm": "#0891b2",
-    "Thực hành": "#10b981",
-  };
-
-  useEffect(() => {
-    const controller = new AbortController();
-    const loadExams = async () => {
-      setLoading(true);
-      setError("");
-      try {
-        const response = await fetch(
-          `http://${window.location.hostname}:5000/api/sinhvien/${encodeURIComponent(studentId)}/lichthi`,
-          { cache: "no-store", signal: controller.signal },
-        );
-        const result = (await response.json()) as {
-          success?: boolean;
-          message?: string;
-          exams?: Record<string, unknown>[];
-          semesters?: { code: string; name: string }[];
-        };
-        if (
-          !response.ok ||
-          result.success !== true ||
-          !Array.isArray(result.exams) ||
-          !Array.isArray(result.semesters)
-        ) {
-          throw new Error(result.message || "Không thể tải lịch thi.");
-        }
-        setSemesters(
-          result.semesters
-            .map((semester) => [
-              String(semester.code ?? "").trim(),
-              String(semester.name ?? "").trim(),
-            ] as [string, string])
-            .filter(([code, name]) => code && name),
-        );
-        setExams(
-          result.exams.map((row) => ({
-            id: String(row.id ?? ""),
-            maLhp: row.maLhp == null ? undefined : Number(row.maLhp),
-            semesterCode: String(row.semesterCode ?? "").trim(),
-            courseCode: String(row.courseCode ?? "").trim(),
-            courseName: String(row.courseName ?? "").trim(),
-            class: String(row.class ?? "").trim(),
-            date: String(row.date ?? "").trim(),
-            day: String(row.day ?? "").trim(),
-            startTime: String(row.startTime ?? "").trim(),
-            endTime: String(row.endTime ?? "").trim(),
-            room: String(row.room ?? "").trim(),
-            format:
-              row.format === "trac_nghiem" ||
-              row.format === "thuc_hanh" ||
-              row.format === "tu_luan"
-                ? row.format
-                : "tu_luan",
-            semester: String(row.semester ?? "").trim(),
-            note: String(row.note ?? "").trim(),
-          })),
-        );
-      } catch (reason) {
-        if (!controller.signal.aborted) {
-          console.error("Lỗi tải lịch thi của sinh viên:", reason);
-          setExams([]);
-          setSemesters([]);
-          setError(
-            reason instanceof Error
-              ? reason.message
-              : "Không thể tải lịch thi của sinh viên.",
-          );
-        }
-      } finally {
-        if (!controller.signal.aborted) setLoading(false);
-      }
-    };
-
-    if (!studentId) {
-      setExams([]);
-      setSemesters([]);
-      setError("Không xác định được mã sinh viên để tải lịch thi.");
-      setLoading(false);
-    } else {
-      void loadExams();
-    }
-    return () => controller.abort();
-  }, [studentId, reload]);
-
-  const filtered = exams.filter(
-    (e) =>
-      (semTab === "all" ||
-        (e.semesterCode || e.semester) === semTab) &&
-      `${e.courseName} ${e.courseCode} ${e.room}`
-        .toLowerCase()
-        .includes(search.toLowerCase()),
-  );
-  const formatLabel: Record<ExamEntry["format"], string> = {
-    trac_nghiem: "Trắc nghiệm",
-    tu_luan: "Tự luận",
-    thuc_hanh: "Thực hành",
-  };
-  const formatDate = (date: string) => {
-    const [year, month, day] = date.split("-");
-    return year && month && day ? `${day}/${month}/${year}` : date;
-  };
-
-  return (
-    <div className="db-page">
-      <div style={{ marginBottom: 16 }}>
-        <select
-          aria-label="Lọc lịch thi theo học kỳ"
-          value={semTab}
-          onChange={(event) => {
-            setSemTab(event.target.value);
-            setSearch("");
-          }}
-          style={{
-            minWidth: 190,
-            padding: "9px 12px",
-            border: "1px solid #e2e8f0",
-            borderRadius: 8,
-            background: "#fff",
-            color: "#334155",
-            fontSize: "0.85rem",
-            fontWeight: 600,
-            cursor: "pointer",
-          }}
-        >
-          <option value="all">Tất cả học kỳ</option>
-          {semesters.map(([id, label]) => (
-            <option key={id} value={id}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      <div className="db-card">
-        <div className="db-card-header">
-          <h3 className="db-card-title">
-            Lịch thi
-            {semTab !== "all"
-              ? ` — ${semesters.find(([id]) => id === semTab)?.[1] ?? ""}`
-              : ""}
-          </h3>
-          <span className="db-badge">{filtered.length} môn</span>
-        </div>
-        <div style={{ marginBottom: 14 }}>
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="🔍 Tìm theo tên môn, mã môn, phòng thi..."
-            style={{
-              width: "100%",
-              padding: "8px 14px",
-              borderRadius: 8,
-              border: "1px solid #e2e8f0",
-              fontSize: "0.83rem",
-              outline: "none",
-              boxSizing: "border-box",
-            }}
-          />
-        </div>
-        {loading ? (
-          <div
-            role="status"
-            style={{
-              textAlign: "center",
-              padding: "28px 0",
-              color: "#94a3b8",
-              fontSize: "0.88rem",
-            }}
-          >
-            Đang tải lịch thi...
-          </div>
-        ) : error ? (
-          <div
-            role="alert"
-            style={{
-              textAlign: "center",
-              padding: "28px 0",
-              color: "#b91c1c",
-              fontSize: "0.88rem",
-            }}
-          >
-            <p>{error}</p>
-            <button
-              type="button"
-              className="ad-btn-outline"
-              onClick={() => setReload((value) => value + 1)}
-            >
-              Thử tải lại
-            </button>
-          </div>
-        ) : filtered.length === 0 ? (
-          <div
-            style={{
-              textAlign: "center",
-              padding: "28px 0",
-              color: "#94a3b8",
-              fontSize: "0.88rem",
-            }}
-          >
-            {exams.length === 0
-              ? "Chưa có lịch thi cho các lớp học phần bạn đã đăng ký."
-              : "Không tìm thấy lịch thi phù hợp."}
-          </div>
-        ) : (
-          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-            {filtered.map((e, i) => {
-              const label = formatLabel[e.format];
-              const color = formatColor[label];
-              return (
-              <div
-                key={e.id}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 14,
-                  padding: "14px 18px",
-                  borderRadius: 12,
-                  background: "#f8f9ff",
-                  border: "1px solid #e8eaff",
-                  borderLeft: `4px solid ${color}`,
-                }}
-              >
-                <div
-                  style={{
-                    minWidth: 36,
-                    height: 36,
-                    borderRadius: 9,
-                    background: color + "18",
-                    color,
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    fontWeight: 800,
-                    fontSize: "0.82rem",
-                  }}
-                >
-                  {i + 1}
-                </div>
-                <div style={{ flex: 1 }}>
-                  <p
-                    style={{
-                      fontWeight: 700,
-                      fontSize: "0.88rem",
-                      color: "#0f172a",
-                      margin: "0 0 3px",
-                    }}
-                  >
-                    {e.courseName}
-                  </p>
-                  <p
-                    style={{ fontSize: "0.74rem", color: "#64748b", margin: 0 }}
-                  >
-                    <span className="db-code" style={{ fontSize: "0.72rem" }}>
-                      {e.courseCode}
-                    </span>{" "}
-                    · {e.class} · 📍 {e.room}
-                  </p>
-                </div>
-                <div style={{ textAlign: "right", flexShrink: 0 }}>
-                  <p
-                    style={{
-                      fontWeight: 700,
-                      fontSize: "0.85rem",
-                      color: "#0f172a",
-                      margin: "0 0 2px",
-                    }}
-                  >
-                    {e.day}, {formatDate(e.date)}
-                  </p>
-                  <p
-                    style={{ fontSize: "0.78rem", color: "#64748b", margin: 0 }}
-                  >
-                    🕐 {e.startTime}–{e.endTime}
-                  </p>
-                </div>
-                <span
-                  style={{
-                    fontSize: "0.72rem",
-                    fontWeight: 700,
-                    background: color + "20",
-                    color,
-                    borderRadius: 6,
-                    padding: "4px 10px",
-                    whiteSpace: "nowrap",
-                  }}
-                >
-                  {label}
-                </span>
+      {modal === "download" && (
+        <div className="ad-modal-bg" onClick={() => setModal("none")}>
+          <div className="ad-modal ad-modal-sm db-profile-export-modal" onClick={(event) => event.stopPropagation()}>
+            <div className="ad-modal-header">
+              <div><h3 style={{ margin: 0 }}>Tải thông tin cá nhân</h3><p style={{ margin: "5px 0 0", color: "#64748b", fontSize: ".82rem" }}>Chọn định dạng tệp</p></div>
+              <button className="ad-modal-close" type="button" onClick={() => setModal("none")} aria-label="Đóng">✕</button>
+            </div>
+            <div className="ad-modal-body">
+              <div className="db-profile-export-options">
+                <button type="button" className="db-profile-export-option" onClick={() => downloadStudentDocument("doc")}><span className="db-profile-export-icon word">W</span><span><strong>Microsoft Word</strong><small>Tài liệu (.doc)</small></span></button>
+                <button type="button" className="db-profile-export-option" onClick={() => downloadStudentDocument("xls")}><span className="db-profile-export-icon excel">X</span><span><strong>Microsoft Excel</strong><small>Bảng tính (.xls)</small></span></button>
+                <button type="button" className="db-profile-export-option" onClick={() => downloadStudentDocument("pdf")}><span className="db-profile-export-icon pdf">PDF</span><span><strong>PDF</strong><small>In hoặc lưu thành PDF</small></span></button>
               </div>
-            )})}
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-type RegistrationCourse = {
-  maLhp: number;
-  courseCode: string;
-  courseName: string;
-  credits: number;
-  semesterCode: string;
-  semester: string;
-  note: string;
-  slots: number;
-  enrolled: number;
-  teacher: string;
-  time: string;
-  room: string;
-};
-
-type ImprovementCourse = StudentGradeCourse & {
-  semesterName: string;
-  nextSemesterCode: string;
-  nextSemesterName: string;
-};
-
-function RegisterPage({ studentId }: { studentId: string }) {
-  const [tab, setTab] = useState<"register" | "improvement" | "result">(
-    "register",
-  );
-  const [availableCourses, setAvailableCourses] = useState<RegistrationCourse[]>([]);
-  const [registeredCourses, setRegisteredCourses] = useState<RegistrationCourse[]>([]);
-  const [improvementCourses, setImprovementCourses] = useState<ImprovementCourse[]>([]);
-  const [improvementLoading, setImprovementLoading] = useState(true);
-  const [improvementError, setImprovementError] = useState("");
-  const [warningLevel, setWarningLevel] = useState<number | null>(null);
-  const [warningError, setWarningError] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [reload, setReload] = useState(0);
-  const [busyCourseId, setBusyCourseId] = useState<number | null>(null);
-  const [toast, setToast] = useState("");
-  const [search, setSearch] = useState("");
-
-  const showToast = (msg: string) => {
-    setToast(msg);
-    setTimeout(() => setToast(""), 3000);
-  };
-
-  useEffect(() => {
-    const controller = new AbortController();
-    const loadRegistrationData = async () => {
-      setLoading(true);
-      setError("");
-      try {
-        const baseUrl = `http://${window.location.hostname}:5000`;
-        const [availableResponse, registeredResponse] = await Promise.all([
-          fetch(
-            `${baseUrl}/api/sinhvien/${encodeURIComponent(studentId)}/hocphan-mo`,
-            { cache: "no-store", signal: controller.signal },
-          ),
-          fetch(`${baseUrl}/api/dangky/${encodeURIComponent(studentId)}`, {
-            cache: "no-store",
-            signal: controller.signal,
-          }),
-        ]);
-        const availableData = await availableResponse.json();
-        const registeredData = await registeredResponse.json();
-        if (
-          !availableResponse.ok ||
-          availableData.success !== true ||
-          !Array.isArray(availableData.courses)
-        ) {
-          throw new Error(
-            availableData.message || "Không thể tải học phần đang mở.",
-          );
-        }
-        if (!registeredResponse.ok || !Array.isArray(registeredData)) {
-          throw new Error(
-            registeredData.message || "Không thể tải kết quả đăng ký.",
-          );
-        }
-        const mapCourse = (row: Record<string, unknown>): RegistrationCourse => ({
-          maLhp: Number(row.maLhp ?? row.MaLHP),
-          courseCode: String(row.courseCode ?? row.MaMon ?? "").trim(),
-          courseName: String(row.courseName ?? row.TenMonHoc ?? "").trim(),
-          credits: Number(row.credits ?? row.SoTinChi ?? 0),
-          semesterCode: String(row.semesterCode ?? row.MaHocKy ?? "").trim(),
-          semester: String(row.semester ?? row.TenHocKy ?? row.MaHocKy ?? "").trim(),
-          note: String(row.note ?? row.GhiChu ?? "").trim(),
-          slots: Number(row.slots ?? row.SoSVToiDa ?? 0),
-          enrolled: Number(row.enrolled ?? 0),
-          teacher: String(row.teacher ?? row.TenGV ?? "").trim() || "Chưa phân công",
-          time: String(row.time ?? row.LichHoc ?? "").trim() || "Chưa xếp lịch",
-          room: String(row.room ?? row.PhongHoc ?? "").trim() || "Chưa xếp phòng",
-        });
-        setAvailableCourses(availableData.courses.map(mapCourse));
-        setRegisteredCourses(registeredData.map(mapCourse));
-      } catch (reason) {
-        if (!controller.signal.aborted) {
-          console.error("Lỗi tải đăng ký học phần:", reason);
-          setAvailableCourses([]);
-          setRegisteredCourses([]);
-          setError(
-            reason instanceof Error
-              ? reason.message
-              : "Không thể tải dữ liệu đăng ký học phần.",
-          );
-        }
-      } finally {
-        if (!controller.signal.aborted) setLoading(false);
-      }
-    };
-
-    if (!studentId) {
-      setAvailableCourses([]);
-      setRegisteredCourses([]);
-      setError("Không xác định được mã sinh viên.");
-      setLoading(false);
-    } else {
-      void loadRegistrationData();
-    }
-    return () => controller.abort();
-  }, [studentId, reload]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    const loadImprovementCourses = async () => {
-      setImprovementLoading(true);
-      setImprovementError("");
-      if (!studentId) {
-        setImprovementCourses([]);
-        setImprovementError("Không xác định được mã sinh viên.");
-        setImprovementLoading(false);
-        return;
-      }
-
-      try {
-        const baseUrl = `http://${window.location.hostname}:5000`;
-        const response = await fetch(
-          `${baseUrl}/api/sinhvien/${encodeURIComponent(studentId)}/ketqua-hoc-tap`,
-          { cache: "no-store", signal: controller.signal },
-        );
-        const result = await response.json().catch(() => null);
-        if (
-          !response.ok ||
-          result?.success !== true ||
-          !Array.isArray(result.semesters)
-        ) {
-          throw new Error(
-            result?.message ||
-              `Không thể tải kết quả học tập (HTTP ${response.status}).`,
-          );
-        }
-
-        const semesters = result.semesters as StudentGradeSemester[];
-        const currentSemesterCode = String(
-          result.currentSemesterCode ?? "",
-        ).trim();
-        const currentSemesterIndex = semesters.findIndex(
-          (semester) => semester.code === currentSemesterCode,
-        );
-        const nextSemester =
-          currentSemesterIndex >= 0
-            ? semesters[currentSemesterIndex + 1]
-            : undefined;
-        const latestAttemptByCourse = new Map<
-          string,
-          { course: StudentGradeCourse; semesterIndex: number }
-        >();
-        semesters.forEach((semester, semesterIndex) => {
-          for (const course of semester.courses) {
-            const letter = course.letter?.trim().toUpperCase() ?? "";
-            const hasFinalGrade = course.total !== null || Boolean(letter);
-            if (hasFinalGrade) {
-              const needsImprovement =
-                (course.total !== null && course.total < 4) ||
-                ["C+", "C", "D+", "D", "F"].includes(letter);
-              if (needsImprovement) {
-                latestAttemptByCourse.set(course.code, {
-                  course,
-                  semesterIndex,
-                });
-              } else {
-                latestAttemptByCourse.delete(course.code);
-              }
-            }
-          }
-        });
-        setImprovementCourses(
-          nextSemester
-            ? Array.from(latestAttemptByCourse.values())
-                .filter(
-                  ({ semesterIndex }) =>
-                    semesterIndex < currentSemesterIndex + 1,
-                )
-                .map(({ course, semesterIndex }) => ({
-                  ...course,
-                  semesterName: semesters[semesterIndex].name,
-                  nextSemesterCode: nextSemester.code,
-                  nextSemesterName: nextSemester.name,
-                }))
-            : [],
-        );
-      } catch (reason) {
-        if (!controller.signal.aborted) {
-          console.error("Lỗi tải danh sách học phần cải thiện:", reason);
-          setImprovementCourses([]);
-          setImprovementError(
-            reason instanceof Error
-              ? reason.message
-              : "Không thể tải danh sách học phần cải thiện.",
-          );
-        }
-      } finally {
-        if (!controller.signal.aborted) setImprovementLoading(false);
-      }
-    };
-
-    void loadImprovementCourses();
-    return () => controller.abort();
-  }, [studentId, reload]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    const loadWarningLevel = async () => {
-      setWarningLevel(null);
-      setWarningError("");
-      if (!studentId) {
-        setWarningLevel(null);
-        return;
-      }
-
-      try {
-        const baseUrl = `http://${window.location.hostname}:5000`;
-        const response = await fetch(
-          `${baseUrl}/api/sinhvien/${encodeURIComponent(studentId)}/canhbao`,
-          { cache: "no-store", signal: controller.signal },
-        );
-        const data = await response.json().catch(() => null);
-        if (!response.ok || !Array.isArray(data)) {
-          throw new Error(
-            data?.message ||
-              `Không thể tải mức cảnh báo học vụ (HTTP ${response.status}).`,
-          );
-        }
-        const currentLevel = data.reduce(
-          (highest: number, item: { MucDo?: unknown }) =>
-            Math.max(highest, Number(item.MucDo) || 0),
-          0,
-        );
-        setWarningLevel(currentLevel);
-      } catch (reason) {
-        if (!controller.signal.aborted) {
-          console.error("Lỗi tải mức cảnh báo khi đăng ký học phần:", reason);
-          setWarningLevel(null);
-          setWarningError(
-            reason instanceof Error
-              ? reason.message
-              : "Không thể kiểm tra mức cảnh báo học vụ.",
-          );
-        }
-      }
-    };
-
-    void loadWarningLevel();
-    return () => controller.abort();
-  }, [studentId, reload]);
-
-  const registeredIds = new Set(registeredCourses.map((course) => course.maLhp));
-  const studiedCourseCodes = new Set(
-    registeredCourses.map((course) => course.courseCode),
-  );
-  const registeredCoursesBySemester = Array.from(
-    registeredCourses.reduce((groups, course) => {
-      const semesterCode = course.semesterCode || course.semester;
-      const semesterName = course.semester || "Chưa xác định học kỳ";
-      const key = semesterCode || semesterName;
-      const group = groups.get(key) ?? {
-        name: semesterName,
-        courses: [] as RegistrationCourse[],
-      };
-      group.courses.push(course);
-      groups.set(key, group);
-      return groups;
-    }, new Map<string, { name: string; courses: RegistrationCourse[] }>()),
-  );
-  const availableImprovementCourses = improvementCourses.filter((course) =>
-    availableCourses.some(
-      (section) =>
-        section.courseCode === course.code &&
-        section.semesterCode === course.nextSemesterCode,
-    ),
-  );
-  const totalCredits = registeredCourses.reduce(
-    (sum, course) => sum + course.credits,
-    0,
-  );
-
-  const toggle = async (course: RegistrationCourse, isRegistered: boolean) => {
-    if (!isRegistered && course.enrolled >= course.slots) {
-      showToast("Lớp học phần này đã đầy, không thể đăng ký.");
-      return;
-    }
-    setBusyCourseId(course.maLhp);
-    try {
-      const baseUrl = `http://${window.location.hostname}:5000`;
-      const response = await fetch(
-        isRegistered
-          ? `${baseUrl}/api/dangky/${encodeURIComponent(studentId)}/${course.maLhp}`
-          : `${baseUrl}/api/dangky`,
-        isRegistered
-          ? { method: "DELETE" }
-          : {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ MSSV: studentId, MaLHP: course.maLhp }),
-            },
-      );
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        if (response.status === 409) {
-          setReload((value) => value + 1);
-        }
-        throw new Error(
-          result.message || "Không thể cập nhật đăng ký học phần.",
-        );
-      }
-      showToast(
-        result.message ||
-          (isRegistered ? "Đã hủy đăng ký học phần." : "Đăng ký thành công."),
-      );
-      setReload((value) => value + 1);
-    } catch (reason) {
-      console.error("Lỗi cập nhật đăng ký học phần:", reason);
-      showToast(
-        reason instanceof Error
-          ? reason.message
-          : "Không thể cập nhật đăng ký học phần.",
-      );
-    } finally {
-      setBusyCourseId(null);
-    }
-  };
-
-  const registrationCourses = availableCourses.filter(
-    (course) => !studiedCourseCodes.has(course.courseCode),
-  );
-  const filtered = registrationCourses.filter(
-    (course) =>
-      course.courseName.toLowerCase().includes(search.toLowerCase()) ||
-      course.courseCode.toLowerCase().includes(search.toLowerCase()) ||
-      course.teacher.toLowerCase().includes(search.toLowerCase()),
-  );
-
-  return (
-    <div className="db-page">
-      {/* SubTabs */}
-      <div
-        style={{
-          display: "flex",
-          gap: 4,
-          background: "#f0f0ff",
-          borderRadius: 10,
-          padding: 4,
-          width: "fit-content",
-          marginBottom: 20,
-        }}
-      >
-        {(
-          [
-            ["register", "Đăng ký học phần"],
-            ["improvement", "Học phần cải thiện"],
-            ["result", "Xem kết quả đăng ký"],
-          ] as const
-        ).map(([id, label]) => (
-          <button
-            key={id}
-            onClick={() => setTab(id)}
-            style={{
-              padding: "7px 18px",
-              fontSize: "0.82rem",
-              fontWeight: 600,
-              borderRadius: 7,
-              border: "none",
-              cursor: "pointer",
-              background: tab === id ? "#4f46e5" : "transparent",
-              color: tab === id ? "#fff" : "#64748b",
-              transition: "all 0.15s",
-            }}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-
-      {tab === "register" && warningLevel === 2 && (
-        <div
-          role="alert"
-          style={{
-            marginBottom: 16,
-            padding: "12px 16px",
-            border: "1px solid #fecaca",
-            borderLeft: "4px solid #dc2626",
-            borderRadius: 10,
-            background: "#fef2f2",
-            color: "#b91c1c",
-            fontSize: "0.86rem",
-            fontWeight: 600,
-          }}
-        >
-          Bạn đang ở mức cảnh báo học vụ 2. Bạn chỉ được đăng ký tối đa 2 học
-          phần trong mỗi học kỳ.
-        </div>
-      )}
-      {tab === "register" && warningError && (
-        <div
-          role="alert"
-          style={{
-            marginBottom: 16,
-            padding: "12px 16px",
-            border: "1px solid #fecaca",
-            borderLeft: "4px solid #dc2626",
-            borderRadius: 10,
-            background: "#fef2f2",
-            color: "#b91c1c",
-            fontSize: "0.86rem",
-          }}
-        >
-          Không thể kiểm tra giới hạn đăng ký theo mức cảnh báo: {warningError}{" "}
-          <button
-            type="button"
-            onClick={() => setReload((value) => value + 1)}
-            style={{
-              marginLeft: 6,
-              border: "none",
-              background: "none",
-              color: "#991b1b",
-              fontWeight: 700,
-              textDecoration: "underline",
-              cursor: "pointer",
-            }}
-          >
-            Thử lại
-          </button>
-        </div>
-      )}
-
-      {tab === "register" && (
-        <div className="db-card">
-          <div className="db-card-header">
-            <h3 className="db-card-title">
-              Danh sách học phần đang mở thuộc khoa của bạn
-            </h3>
-            <span
-              className="db-badge"
-              style={{ background: "#ede9fe", color: "#4f46e5" }}
-            >
-              Đã đăng ký: {registeredCourses.length} lớp · {totalCredits} TC
-            </span>
-          </div>
-          <div style={{ marginBottom: 12 }}>
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="🔍 Tìm theo tên môn, mã môn, giảng viên..."
-              style={{
-                width: "100%",
-                padding: "8px 14px",
-                borderRadius: 8,
-                border: "1px solid #e2e8f0",
-                fontSize: "0.83rem",
-                outline: "none",
-                boxSizing: "border-box",
-              }}
-            />
-          </div>
-          {loading ? (
-            <p role="status" style={{ padding: 24, textAlign: "center", color: "#64748b" }}>
-              Đang tải học phần từ cơ sở dữ liệu...
-            </p>
-          ) : error ? (
-            <div role="alert" style={{ padding: 24, textAlign: "center", color: "#b91c1c" }}>
-              <p>{error}</p>
-              <button
-                type="button"
-                className="ad-btn-outline"
-                onClick={() => setReload((value) => value + 1)}
-              >
-                Thử tải lại
-              </button>
             </div>
-          ) : filtered.length === 0 ? (
-            <p style={{ padding: 24, textAlign: "center", color: "#64748b" }}>
-              {registrationCourses.length
-                ? "Không tìm thấy học phần phù hợp."
-                : availableCourses.length
-                  ? "Các học phần đang mở đều là môn bạn đã từng học."
-                  : "Hiện không có học phần nào đang mở thuộc khoa của bạn."}
-            </p>
-          ) : (
-          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-            {filtered.map((c) => {
-              const full = c.enrolled >= c.slots;
-              const isReg = registeredIds.has(c.maLhp);
-              return (
-                <div
-                  key={c.maLhp}
-                  style={{
-                    display: "flex",
-                    alignItems: "flex-start",
-                    gap: 14,
-                    padding: "14px 18px",
-                    borderRadius: 12,
-                    background: isReg ? "#f5f3ff" : "#f8fafc",
-                    border: `1px solid ${isReg ? "#c4b5fd" : "#e2e8f0"}`,
-                    minWidth: 0,
-                  }}
-                >
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div
-                      style={{
-                        display: "flex",
-                        flexWrap: "wrap",
-                        alignItems: "center",
-                        gap: 8,
-                        marginBottom: 3,
-                      }}
-                    >
-                      <span
-                        style={{
-                          fontWeight: 700,
-                          fontSize: "0.88rem",
-                          color: "#0f172a",
-                        }}
-                      >
-                        {c.courseName}
-                      </span>
-                      <span className="db-code" style={{ fontSize: "0.72rem" }}>
-                        {c.courseCode}
-                      </span>
-                      <span style={{ fontSize: "0.72rem", color: "#64748b" }}>
-                        LHP {c.maLhp} · {c.semester}
-                      </span>
-                      <span
-                        style={{
-                          fontSize: "0.72rem",
-                          fontWeight: 700,
-                          background: "#ede9fe",
-                          color: "#4f46e5",
-                          borderRadius: 5,
-                          padding: "1px 7px",
-                        }}
-                      >
-                        {c.credits} TC
-                      </span>
-                    </div>
-                    <p
-                      style={{
-                        fontSize: "0.74rem",
-                        color: "#64748b",
-                        margin: "6px 0 0",
-                      }}
-                    >
-                      👤 {c.teacher} · 📍 {c.room}
-                    </p>
-                    {c.note && (
-                      <p
-                        style={{
-                          fontSize: "0.74rem",
-                          color: "#64748b",
-                          margin: "5px 0 0",
-                          whiteSpace: "pre-wrap",
-                        }}
-                      >
-                        <strong>Ghi chú:</strong> {c.note}
-                      </p>
-                    )}
-                  </div>
-                  <div style={{ textAlign: "right", flexShrink: 0 }}>
-                    <p
-                      style={{
-                        fontSize: "0.75rem",
-                        color: full ? "#ef4444" : "#10b981",
-                        fontWeight: 700,
-                        margin: "0 0 6px",
-                      }}
-                    >
-                      {c.enrolled}/{c.slots} {full ? "(Đầy)" : "chỗ"}
-                    </p>
-                    <button
-                      onClick={() => void toggle(c, isReg)}
-                      disabled={busyCourseId === c.maLhp || (full && !isReg)}
-                      style={{
-                        padding: "5px 14px",
-                        borderRadius: 7,
-                        border: "none",
-                        cursor: full && !isReg ? "not-allowed" : "pointer",
-                        fontWeight: 700,
-                        fontSize: "0.78rem",
-                        background: isReg
-                          ? "#ef444415"
-                          : full
-                            ? "#f1f5f9"
-                            : "#4f46e5",
-                        color: isReg ? "#ef4444" : full ? "#94a3b8" : "#fff",
-                      }}
-                    >
-                      {busyCourseId === c.maLhp
-                        ? "Đang xử lý..."
-                        : isReg
-                          ? "Hủy đăng ký"
-                          : "Đăng ký"}
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
+            <div className="ad-modal-footer db-profile-export-footer"><button className="ad-btn-outline" type="button" onClick={() => setModal("none")}>Hủy</button></div>
           </div>
-          )}
-        </div>
-      )}
-
-      {tab === "improvement" && (
-        <div className="db-card">
-          <div className="db-card-header">
-            <h3 className="db-card-title">
-              Học phần chưa đạt / cần cải thiện trong học kỳ kế tiếp
-            </h3>
-            <span className="db-badge">
-              {availableImprovementCourses.length} môn
-            </span>
-          </div>
-          <p style={{ margin: "-6px 0 16px", color: "#64748b", fontSize: "0.8rem" }}>
-            Hiển thị môn chưa đạt hoặc có điểm C/D với lớp đang mở trong học kỳ
-            kế tiếp để bạn đăng ký học lại hoặc cải thiện điểm.
-          </p>
-          {loading || improvementLoading ? (
-            <p role="status" style={{ padding: 24, textAlign: "center", color: "#64748b" }}>
-              Đang tải danh sách học phần cải thiện...
-            </p>
-          ) : improvementError || error ? (
-            <div role="alert" style={{ padding: 24, textAlign: "center", color: "#b91c1c" }}>
-              <p>{improvementError || error}</p>
-              <button
-                type="button"
-                className="ad-btn-outline"
-                onClick={() => setReload((value) => value + 1)}
-              >
-                Thử tải lại
-              </button>
-            </div>
-          ) : availableImprovementCourses.length === 0 ? (
-            <p style={{ padding: 24, textAlign: "center", color: "#64748b" }}>
-              Hiện không có môn chưa đạt nào được mở trong học kỳ kế tiếp.
-            </p>
-          ) : (
-            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-              {availableImprovementCourses.map((course) => {
-                const openSections = availableCourses.filter(
-                  (section) =>
-                    section.courseCode === course.code &&
-                    section.semesterCode === course.nextSemesterCode,
-                );
-                return (
-                  <div
-                    key={course.code}
-                    style={{
-                      padding: "14px 18px",
-                      border: "1px solid #e2e8f0",
-                      borderRadius: 12,
-                      background: "#f8fafc",
-                    }}
-                  >
-                    <div
-                      style={{
-                        display: "flex",
-                        flexWrap: "wrap",
-                        alignItems: "center",
-                        gap: 8,
-                      }}
-                    >
-                      <strong style={{ color: "#0f172a", fontSize: "0.88rem" }}>
-                        {course.name}
-                      </strong>
-                      <span className="db-code" style={{ fontSize: "0.72rem" }}>
-                        {course.code}
-                      </span>
-                      <span className="db-badge db-badge-red">
-                        Điểm {course.letter ?? course.total ?? "chưa đạt"}
-                      </span>
-                      <span style={{ color: "#64748b", fontSize: "0.74rem" }}>
-                        Chưa đạt ở {course.semesterName} · Có thể học lại ở{" "}
-                        {course.nextSemesterName}
-                      </span>
-                    </div>
-                    <div style={{ display: "grid", gap: 8, marginTop: 12 }}>
-                      {openSections.map((section) => {
-                          const isRegistered = registeredIds.has(section.maLhp);
-                          const isFull = section.enrolled >= section.slots;
-                          return (
-                            <div
-                              key={section.maLhp}
-                              style={{
-                                display: "flex",
-                                flexWrap: "wrap",
-                                justifyContent: "space-between",
-                                alignItems: "center",
-                                gap: 10,
-                                padding: "10px 12px",
-                                borderRadius: 8,
-                                background: "#fff",
-                                border: "1px solid #e2e8f0",
-                              }}
-                            >
-                              <span style={{ color: "#475569", fontSize: "0.78rem" }}>
-                                LHP {section.maLhp} · {section.semester} ·{" "}
-                                {section.enrolled}/{section.slots} chỗ ·{" "}
-                                {section.teacher}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => void toggle(section, isRegistered)}
-                                disabled={
-                                  busyCourseId === section.maLhp ||
-                                  (isFull && !isRegistered)
-                                }
-                                style={{
-                                  padding: "5px 14px",
-                                  borderRadius: 7,
-                                  border: "none",
-                                  cursor:
-                                    isFull && !isRegistered
-                                      ? "not-allowed"
-                                      : "pointer",
-                                  fontWeight: 700,
-                                  fontSize: "0.78rem",
-                                  background: isRegistered
-                                    ? "#ef444415"
-                                    : isFull
-                                      ? "#f1f5f9"
-                                      : "#4f46e5",
-                                  color: isRegistered
-                                    ? "#ef4444"
-                                    : isFull
-                                      ? "#94a3b8"
-                                      : "#fff",
-                                }}
-                              >
-                                {busyCourseId === section.maLhp
-                                  ? "Đang xử lý..."
-                                  : isRegistered
-                                    ? "Hủy đăng ký"
-                                    : isFull
-                                      ? "Lớp đã đầy"
-                                      : "Đăng ký"}
-                              </button>
-                            </div>
-                          );
-                      })}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      )}
-
-      {tab === "result" && (
-        <div className="db-card">
-          <div className="db-card-header">
-            <h3 className="db-card-title">Kết quả đăng ký học phần</h3>
-            <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-              <span
-                className="db-badge"
-                style={{
-                  background: registeredCourses.length > 0 ? "#d1fae5" : "#f1f5f9",
-                  color: registeredCourses.length > 0 ? "#059669" : "#94a3b8",
-                }}
-              >
-                {registeredCourses.length} lớp · {totalCredits} tín chỉ
-              </span>
-              {registeredCourses.length > 0 && (
-                <button
-                  onClick={() => {
-                    const rows = registeredCourses.map((c, i) => [
-                      String(i + 1),
-                      c.semester,
-                      String(c.maLhp),
-                      c.courseCode,
-                      c.courseName,
-                      String(c.credits),
-                      c.teacher,
-                      c.room,
-                      "Đã đăng ký",
-                    ]);
-                    downloadCSV("DangKyHocPhan.csv", rows, [
-                      "#",
-                      "Học kỳ",
-                      "Mã lớp học phần",
-                      "Mã môn",
-                      "Tên môn học",
-                      "TC",
-                      "Giảng viên",
-                      "Phòng",
-                      "Trạng thái",
-                    ]);
-                  }}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 5,
-                    padding: "5px 12px",
-                    borderRadius: 8,
-                    border: "1px solid #e2e8f0",
-                    background: "#fff",
-                    cursor: "pointer",
-                    fontSize: "0.78rem",
-                    fontWeight: 600,
-                    color: "#374151",
-                  }}
-                >
-                  ↓ Tải file
-                </button>
-              )}
-            </div>
-          </div>
-          {loading ? (
-            <p role="status" style={{ padding: 24, textAlign: "center", color: "#64748b" }}>
-              Đang tải kết quả đăng ký...
-            </p>
-          ) : error ? (
-            <p role="alert" style={{ padding: 24, textAlign: "center", color: "#b91c1c" }}>
-              {error}
-            </p>
-          ) : registeredCourses.length === 0 ? (
-            <div
-              style={{
-                textAlign: "center",
-                padding: "36px 0",
-                color: "#94a3b8",
-              }}
-            >
-              <div style={{ fontSize: "2rem", marginBottom: 8 }}>📋</div>
-              <p style={{ fontSize: "0.88rem" }}>
-                Bạn chưa đăng ký học phần nào. Vào tab "Đăng ký học phần" để
-                đăng ký.
-              </p>
-            </div>
-          ) : (
-            <div style={{ display: "grid", gap: 20 }}>
-              {registeredCoursesBySemester.map(([semesterKey, semester]) => (
-                <section key={semesterKey}>
-                  <div
-                    style={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                      gap: 12,
-                      marginBottom: 8,
-                    }}
-                  >
-                    <h4
-                      style={{
-                        margin: 0,
-                        color: "#334155",
-                        fontSize: "0.88rem",
-                        fontWeight: 700,
-                      }}
-                    >
-                      {semester.name}
-                    </h4>
-                    <span className="db-badge">
-                      {semester.courses.length} lớp ·{" "}
-                      {semester.courses.reduce(
-                        (sum, course) => sum + course.credits,
-                        0,
-                      )}{" "}
-                      tín chỉ
-                    </span>
-                  </div>
-                  <div className="db-table-wrap">
-                    <table className="db-table">
-                      <thead>
-                        <tr>
-                          <th>#</th>
-                          <th>Mã lớp HP</th>
-                          <th>Mã môn</th>
-                          <th>Tên môn học</th>
-                          <th>TC</th>
-                          <th>Giảng viên</th>
-                          <th>Phòng</th>
-                          <th>Trạng thái</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {semester.courses.map((course, index) => (
-                          <tr key={course.maLhp}>
-                            <td style={{ color: "#94a3b8" }}>{index + 1}</td>
-                            <td>
-                              <span className="db-code">{course.maLhp}</span>
-                            </td>
-                            <td>
-                              <span className="db-code">
-                                {course.courseCode}
-                              </span>
-                            </td>
-                            <td style={{ fontWeight: 600, color: "#0f172a" }}>
-                              {course.courseName}
-                            </td>
-                            <td
-                              style={{ fontWeight: 700, color: "#4f46e5" }}
-                            >
-                              {course.credits}
-                            </td>
-                            <td
-                              style={{ fontSize: "0.8rem", color: "#64748b" }}
-                            >
-                              {course.teacher}
-                            </td>
-                            <td>
-                              <span
-                                className="db-code"
-                                style={{ background: "#f0f0ff" }}
-                              >
-                                {course.room}
-                              </span>
-                            </td>
-                            <td>
-                              <span className="db-status-pill ongoing">
-                                Đã đăng ký
-                              </span>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </section>
-              ))}
-            </div>
-          )}
         </div>
       )}
 
@@ -3440,13 +2251,6 @@ export default function Dashboard({
   const [nav, setNav] = useState<NavItem>("study");
   const [sideOpen, setSideOpen] = useState(false);
   const [showNotif, setShowNotif] = useState(false);
-  const [scheduleSessions, setScheduleSessions] = useState<
-    StudentScheduleSession[]
-  >([]);
-  const [scheduleSemesters, setScheduleSemesters] = useState<string[]>([]);
-  const [scheduleLoading, setScheduleLoading] = useState(Boolean(account?.id));
-  const [scheduleError, setScheduleError] = useState<string | null>(null);
-  const [scheduleReload, setScheduleReload] = useState(0);
   const [gradeData, setGradeData] = useState<StudentGradeData | null>(null);
   const [gradeLoading, setGradeLoading] = useState(Boolean(account?.id));
   const [gradeError, setGradeError] = useState<string | null>(null);
@@ -3458,8 +2262,11 @@ export default function Dashboard({
   );
   const [notificationsError, setNotificationsError] = useState("");
   const [notificationsReload, setNotificationsReload] = useState(0);
+  const [markingNotificationsRead, setMarkingNotificationsRead] = useState(false);
+  const [studentName, setStudentName] = useState(account?.name ?? "Sinh viên");
 
-  const STUDENT = buildStudent(account);
+  useEffect(() => setStudentName(account?.name ?? "Sinh viên"), [account?.id, account?.name]);
+  const STUDENT = { ...buildStudent(account), name: studentName };
   const unreadNotificationCount = notifications.filter(
     (notification) => !notification.isRead,
   ).length;
@@ -3493,7 +2300,10 @@ export default function Dashboard({
         ) {
           throw new Error(result.message || "Không thể tải thông báo.");
         }
-        setNotifications(result.notifications);
+        const merged = result.notifications
+          .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+          .slice(0, 50);
+        setNotifications(merged);
       } catch (error) {
         if (!controller.signal.aborted) {
           console.error("Lỗi tải thông báo sinh viên:", error);
@@ -3516,15 +2326,53 @@ export default function Dashboard({
     };
   }, [account?.id, notificationsReload]);
 
+  const markAllNotificationsRead = async () => {
+    if (!account?.id || unreadNotificationCount === 0 || markingNotificationsRead) return;
+    setMarkingNotificationsRead(true);
+    setNotificationsError("");
+    try {
+      const response = await fetch(
+        `http://${window.location.hostname}:5000/api/sinhvien/${encodeURIComponent(account.id)}/thongbao/doc-tat-ca`,
+        { method: "PATCH" },
+      );
+      const result = (await response.json()) as { success?: boolean; message?: string };
+      if (!response.ok || result.success !== true) {
+        throw new Error(result.message || "Không thể đánh dấu thông báo đã đọc.");
+      }
+      let localWarningRead: Record<string, boolean> = {};
+      try { localWarningRead = JSON.parse(localStorage.getItem("student-warning-notification-read-v1") || "{}"); } catch { /* Rebuild read status if local cache is invalid. */ }
+      setNotifications((current) => {
+        const updated = current.map((item) => ({ ...item, isRead: true }));
+        for (const item of updated) if (item.source === "local-warning") localWarningRead[String(item.id)] = true;
+        localStorage.setItem("student-warning-notification-read-v1", JSON.stringify(localWarningRead));
+        return updated;
+      });
+    } catch (error) {
+      setNotificationsError(error instanceof Error ? error.message : "Không thể cập nhật thông báo.");
+    } finally {
+      setMarkingNotificationsRead(false);
+    }
+  };
+
   const openNotification = async (notification: StudentNotification) => {
-    setNav(notification.target);
+    const target = NAV_ITEMS.find((item) => item.id === notification.target);
+    setNav(target?.id ?? "study");
     setShowNotif(false);
     if (notification.isRead) return;
+
+    if (notification.source === "local-warning") {
+      let localWarningRead: Record<string, boolean> = {};
+      try { localWarningRead = JSON.parse(localStorage.getItem("student-warning-notification-read-v1") || "{}"); } catch { /* Rebuild read status if local cache is invalid. */ }
+      localWarningRead[String(notification.id)] = true;
+      localStorage.setItem("student-warning-notification-read-v1", JSON.stringify(localWarningRead));
+      setNotifications((current) => current.map((item) => item.id === notification.id && item.source === notification.source ? { ...item, isRead: true } : item));
+      return;
+    }
 
     try {
       const response = await fetch(
         `http://${window.location.hostname}:5000/api/sinhvien/${encodeURIComponent(STUDENT.id)}/thongbao/${notification.id}/doc`,
-        { method: "PATCH" },
+        { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ source: notification.source ?? "activity" }) },
       );
       const result = (await response.json()) as {
         success?: boolean;
@@ -3535,7 +2383,7 @@ export default function Dashboard({
       }
       setNotifications((current) =>
         current.map((item) =>
-          item.id === notification.id ? { ...item, isRead: true } : item,
+          item.id === notification.id && item.source === notification.source ? { ...item, isRead: true } : item,
         ),
       );
       setNotificationsError("");
@@ -3548,62 +2396,6 @@ export default function Dashboard({
       );
     }
   };
-
-  useEffect(() => {
-    if (!account?.id) {
-      setScheduleSessions([]);
-      setScheduleSemesters([]);
-      setScheduleLoading(false);
-      setScheduleError("Không xác định được mã sinh viên để tải lịch học.");
-      return;
-    }
-
-    const controller = new AbortController();
-    setScheduleLoading(true);
-    setScheduleError(null);
-
-    const loadSchedule = async () => {
-      try {
-        const response = await fetch(
-          `http://${window.location.hostname}:5000/api/sinhvien/${encodeURIComponent(account.id)}/lichhoc`,
-          { signal: controller.signal },
-        );
-        const result = (await response.json()) as {
-          success?: boolean;
-          message?: string;
-          sessions?: StudentScheduleSession[];
-          semesters?: string[];
-        };
-        if (
-          !response.ok ||
-          result.success !== true ||
-          !result.sessions ||
-          !Array.isArray(result.semesters)
-        ) {
-          throw new Error(result.message || "Không thể tải lịch học.");
-        }
-        setScheduleSessions(result.sessions);
-        setScheduleSemesters(result.semesters);
-      } catch (error) {
-        if (!controller.signal.aborted) {
-          setScheduleSessions([]);
-          setScheduleSemesters([]);
-          setScheduleError(
-            error instanceof Error
-              ? error.message
-              : "Đã xảy ra lỗi khi tải lịch học.",
-          );
-        }
-      } finally {
-        if (!controller.signal.aborted) {
-          setScheduleLoading(false);
-        }
-      }
-    };
-
-    void loadSchedule();
-    return () => controller.abort();
-  }, [account?.id, scheduleReload]);
 
   useEffect(() => {
     if (!account?.id) {
@@ -3621,7 +2413,7 @@ export default function Dashboard({
       try {
         const response = await fetch(
           `http://${window.location.hostname}:5000/api/sinhvien/${encodeURIComponent(account.id)}/ketqua-hoc-tap`,
-          { signal: controller.signal },
+          { cache: "no-store", signal: controller.signal },
         );
         const result = (await response.json()) as {
           success?: boolean;
@@ -3636,13 +2428,23 @@ export default function Dashboard({
           result.success !== true ||
           !Array.isArray(result.semesters)
         ) {
-          throw new Error(result.message || "Không thể tải kết quả học tập.");
+          const apiMessage = String(result.message ?? "").trim();
+          if (/^Không thể tải kết quả học tập của sinh viên\.?$/i.test(apiMessage)) {
+            throw new Error("Backend cổng 5000 đang chạy phiên bản cũ. Hãy khởi động lại server/server.cjs để tải bảng điểm từ API đào tạo.");
+          }
+          throw new Error(apiMessage || `Không thể tải kết quả học tập (HTTP ${response.status}).`);
         }
         setGradeData({
           studentId: result.studentId ?? account.id,
           currentSemesterCode: result.currentSemesterCode ?? null,
           cumulativeGpa: result.cumulativeGpa ?? null,
-          semesters: result.semesters,
+          semesters: result.semesters.map((semester) => ({
+            ...semester,
+            courses: (semester.courses ?? []).map((course) => ({
+              ...course,
+              name: plainApiText(course.name),
+            })),
+          })),
         });
       } catch (error) {
         if (!controller.signal.aborted) {
@@ -3666,11 +2468,11 @@ export default function Dashboard({
 
   const pageTitle: Record<NavItem, string> = {
     study: "Học tập",
-    exam: "Lịch thi",
-    register: "Đăng ký học phần",
-    schedule: "Lịch học",
+    progress: "Tiến độ chương trình",
+    notifications: "Thông báo",
     grades: "Kết quả học tập",
     warnings: "Cảnh báo học vụ",
+    advisor: "Mục tiêu học tập",
     profile: "Hồ sơ sinh viên",
   };
 
@@ -3784,6 +2586,10 @@ export default function Dashboard({
             <DashboardThemeToggle theme={theme} onToggle={toggleTheme} />
             <button
               className="db-icon-btn"
+              type="button"
+              aria-label={`Thông báo, ${unreadNotificationCount} chưa đọc`}
+              aria-expanded={showNotif}
+              aria-controls="student-notification-menu"
               onClick={() => setShowNotif((v) => !v)}
             >
               <svg
@@ -3810,6 +2616,7 @@ export default function Dashboard({
                   style={{ position: "fixed", inset: 0, zIndex: 998 }}
                 />
                 <div
+                  id="student-notification-menu"
                   className="db-notification-menu"
                   style={{
                     position: "absolute",
@@ -3887,7 +2694,7 @@ export default function Dashboard({
                     ) : (
                       notifications.map((notification, index) => (
                         <button
-                          key={notification.id}
+                          key={`${notification.source ?? "activity"}:${notification.id}`}
                           type="button"
                           onClick={() => void openNotification(notification)}
                           style={{
@@ -3961,6 +2768,7 @@ export default function Dashboard({
                       ))
                     )}
                   </div>
+                  <button className="db-notification-view-all" type="button" onClick={() => { setShowNotif(false); setNav("notifications"); }}>Mở trung tâm thông báo <span aria-hidden="true">→</span></button>
                 </div>
               </>
             )}
@@ -3971,21 +2779,18 @@ export default function Dashboard({
         {/* Page content */}
         <main className="db-content">
           {nav === "study" && (
-            <StudyPage
-              STUDENT={STUDENT}
-              sessions={scheduleSessions}
-              loading={scheduleLoading}
-              error={scheduleError}
-              onRetry={() => setScheduleReload((value) => value + 1)}
-            />
+            <StudyPage STUDENT={STUDENT} data={gradeData} loading={gradeLoading} error={gradeError} notifications={notifications} onOpenNotifications={() => setNav("notifications")} onOpenGrades={() => setNav("grades")} />
           )}
-          {nav === "schedule" && (
-            <SchedulePage
-              sessions={scheduleSessions}
-              availableSemesters={scheduleSemesters}
-              loading={scheduleLoading}
-              error={scheduleError}
-              onRetry={() => setScheduleReload((value) => value + 1)}
+          {nav === "progress" && <CurriculumProgressPage account={account} />}
+          {nav === "notifications" && (
+            <NotificationsPage
+              notifications={notifications}
+              loading={notificationsLoading}
+              error={notificationsError}
+              onOpen={(notification) => void openNotification(notification)}
+              onRetry={() => setNotificationsReload((value) => value + 1)}
+              onMarkAllRead={() => void markAllNotificationsRead()}
+              markingAll={markingNotificationsRead}
             />
           )}
           {nav === "grades" && (
@@ -4002,11 +2807,8 @@ export default function Dashboard({
               onCountChange={setWarningCount}
             />
           )}
+          {nav === "advisor" && <AcademicAdvisorCard studentId={STUDENT.id} account={account} data={gradeData} loading={gradeLoading} error={gradeError} onRetry={() => setGradeReload((value) => value + 1)} />}
           {nav === "profile" && <ProfilePage STUDENT={STUDENT} />}
-          {nav === "exam" && <ExamPage studentId={STUDENT.id} />}
-          {nav === "register" && (
-            <RegisterPage studentId={account?.id ?? ""} />
-          )}
         </main>
       </div>
     </div>

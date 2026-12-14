@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "5cc7c42c-cc2c-405b-a85b-23eb90b43741",
+  "status": "current",
+  "command": "deliver",
+  "type": "architecture",
+  "input": "D:\\ĐỒ ÁN CƠ SỞ\\Trang đăng nhập sinh viên\\.archify\\architecture-system-overview-20261215-0111\\candidate.json",
+  "output": "D:\\ĐỒ ÁN CƠ SỞ\\Trang đăng nhập sinh viên\\.archify\\architecture-system-overview-20261215-0111\\overview.html",
+  "specification": {
+    "sha256": "038215b219cc4192e44133dfb36b40c2a83d71f122d738d79a362c147b8b55e8",
+    "bytes": 4241
+  },
+  "artifact": {
+    "sha256": "c4e8619056426f2fde033cb0183599c912592090b23221b47d4efd65a1956c5d",
+    "bytes": 938300
+  }
+}

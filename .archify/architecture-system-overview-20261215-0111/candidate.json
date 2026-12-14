@@ -1,0 +1,127 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Kiến trúc hệ thống theo dõi tiến độ học tập",
+    "locale": "vi",
+    "translations": {
+      "page.title": "Sơ đồ {title}",
+      "diagram.description.architecture": "Sơ đồ kiến trúc hệ thống.",
+      "node.focus": "Tập trung vào {label}",
+      "node.focus.detail": "Tập trung vào {label}, {detail}",
+      "node.context.architecture": "Thành phần kiến trúc",
+      "legend.title": "Chú giải",
+      "legend.architecture.frontend": "Giao diện web",
+      "legend.architecture.backend": "Dịch vụ backend",
+      "legend.architecture.database": "Cơ sở dữ liệu",
+      "legend.architecture.external": "Hệ thống bên ngoài",
+      "viewer.toolbar.actions": "Thao tác sơ đồ",
+      "viewer.theme.toggle.title": "Đổi giao diện (T)",
+      "viewer.theme.toggle": "Đổi giao diện sáng/tối",
+      "viewer.theme.dark": "Tối",
+      "viewer.theme.light": "Sáng",
+      "viewer.motion.live": "Chuyển động",
+      "viewer.motion.still": "Tĩnh",
+      "viewer.present.enter": "Mở chế độ trình bày",
+      "viewer.present.enter.title": "Chế độ trình bày (F)"
+    },
+    "quality_profile": "showcase",
+    "output": ".archify/architecture-system-overview-20261215-0111/overview.html"
+  },
+  "layout": {
+    "mode": "auto"
+  },
+  "components": [
+    {
+      "id": "people",
+      "type": "external",
+      "label": "Người dùng",
+      "sublabel": "Sinh viên · Quản trị viên",
+      "icon": "person"
+    },
+    {
+      "id": "webapp",
+      "type": "frontend",
+      "label": "Ứng dụng web",
+      "sublabel": "React · Vite :8443",
+      "explanation": "Một ứng dụng có khu vực sinh viên và quản trị viên; điều hướng và hiển thị dữ liệu trên trình duyệt."
+    },
+    {
+      "id": "backend",
+      "type": "backend",
+      "label": "REST API nội bộ",
+      "sublabel": "Node.js · Express :5000",
+      "explanation": "Xử lý đăng nhập, nghiệp vụ ứng dụng, truy vấn SQL và làm trung gian gọi API đào tạo."
+    },
+    {
+      "id": "training",
+      "type": "external",
+      "label": "API đào tạo DLU",
+      "sublabel": "Sinh viên · Bảng điểm · CTĐT",
+      "explanation": "Nguồn dữ liệu học tập do hệ thống đào tạo cung cấp; backend gửi yêu cầu và nhận JSON."
+    },
+    {
+      "id": "sqlserver",
+      "type": "database",
+      "label": "SQL Server",
+      "sublabel": "DB ứng dụng · Windows Auth",
+      "explanation": "Lưu tài khoản và dữ liệu do ứng dụng quản lý như thông báo, cảnh báo và mục tiêu học tập."
+    }
+  ],
+  "connections": [
+    {
+      "id": "user-to-web",
+      "from": "people",
+      "to": "webapp",
+      "label": "HTTP :8443",
+      "variant": "emphasis"
+    },
+    {
+      "id": "web-to-api",
+      "from": "webapp",
+      "to": "backend",
+      "label": "REST · JSON :5000"
+    },
+    {
+      "id": "api-to-web",
+      "from": "backend",
+      "to": "webapp",
+      "label": "JSON response"
+    },
+    {
+      "id": "api-to-training",
+      "from": "backend",
+      "to": "training",
+      "label": "HTTPS · truy vấn học tập"
+    },
+    {
+      "id": "training-to-api",
+      "from": "training",
+      "to": "backend",
+      "label": "JSON đào tạo"
+    },
+    {
+      "id": "api-to-db",
+      "from": "backend",
+      "to": "sqlserver",
+      "label": "SQL · đọc/ghi"
+    },
+    {
+      "id": "db-to-api",
+      "from": "sqlserver",
+      "to": "backend",
+      "label": "Kết quả truy vấn"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "violet",
+      "title": "Quyền sở hữu dữ liệu",
+      "items": [
+        "API đào tạo cung cấp dữ liệu sinh viên và kết quả học tập để tra cứu.",
+        "SQL Server giữ dữ liệu tài khoản và các nghiệp vụ do website quản lý.",
+        "Backend kết nối hai nguồn; trình duyệt không gọi trực tiếp SQL Server."
+      ]
+    }
+  ]
+}

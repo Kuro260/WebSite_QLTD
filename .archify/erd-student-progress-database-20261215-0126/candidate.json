@@ -1,0 +1,179 @@
+{
+  "schema_version": 1,
+  "diagram_type": "erd",
+  "meta": {
+    "title": "ERD cơ sở dữ liệu hệ thống theo dõi tiến độ học tập",
+    "locale": "vi",
+    "quality_profile": "standard",
+    "output": ".archify/erd-student-progress-database-20261215-0126/student-progress-erd.html",
+    "translations": {
+      "diagram.description.erd": "Sơ đồ thực thể và quan hệ của cơ sở dữ liệu.",
+      "legend.title": "Chú giải",
+      "legend.erd.pk": "Khóa chính",
+      "legend.erd.fk": "Khóa ngoại",
+      "legend.erd.uk": "Khóa duy nhất",
+      "legend.erd.one": "Một",
+      "legend.erd.many": "Nhiều",
+      "legend.erd.optional": "Không bắt buộc",
+      "viewer.theme.toggle.title": "Đổi giao diện (T)",
+      "viewer.theme.toggle": "Đổi giao diện sáng/tối",
+      "viewer.theme.dark": "Tối",
+      "viewer.theme.light": "Sáng",
+      "viewer.motion.live": "Chuyển động",
+      "viewer.motion.still": "Tĩnh"
+    }
+  },
+  "layout": { "mode": "grid", "gapX": 42, "gapY": 34 },
+  "entities": [
+    {
+      "id": "quantrivien", "label": "QUANTRIVIEN", "tag": "Tài khoản", "row": 0, "col": 0,
+      "attributes": [
+        { "name": "MaAdmin", "type": "int IDENTITY", "key": "pk" },
+        { "name": "HoTen", "type": "nvarchar(100) NOT NULL" },
+        { "name": "TenTaiKhoan", "type": "varchar(50) NOT NULL", "key": "uk" },
+        { "name": "MatKhau", "type": "varchar(255) NOT NULL" },
+        { "name": "VaiTro", "type": "varchar(20) NOT NULL" },
+        { "name": "NgayTao", "type": "datetime2(7) NOT NULL" }
+      ]
+    },
+    {
+      "id": "sinhvien", "label": "SINHVIEN", "tag": "Tài khoản", "row": 1, "col": 0,
+      "attributes": [
+        { "name": "MSSV", "type": "char(10) NOT NULL", "key": "pk" },
+        { "name": "Ho", "type": "nvarchar(50) NULL" },
+        { "name": "TenLot", "type": "nvarchar(100) NULL" },
+        { "name": "Ten", "type": "nvarchar(50) NULL" },
+        { "name": "HoTen", "type": "nvarchar(100) NOT NULL" },
+        { "name": "GioiTinh", "type": "nvarchar(10) NULL" },
+        { "name": "Email", "type": "varchar(100) NOT NULL", "key": "uk" },
+        { "name": "NgaySinh", "type": "date NULL" },
+        { "name": "MatKhau", "type": "varchar(255) NOT NULL" },
+        { "name": "TrangThai", "type": "nvarchar(20) NOT NULL" },
+        { "name": "NgayTao", "type": "datetime2(7) NOT NULL" }
+      ]
+    },
+    {
+      "id": "kichbanhoctap", "label": "KICHBANHOCTAP", "tag": "Mục tiêu học tập", "row": 0, "col": 1,
+      "attributes": [
+        { "name": "MaKichBan", "type": "bigint IDENTITY", "key": "pk" },
+        { "name": "MSSV", "type": "char(10) NOT NULL", "key": "fk", "references": "sinhvien.MSSV" },
+        { "name": "TenKichBan", "type": "nvarchar(100) NOT NULL" },
+        { "name": "MaHocKyAPI", "type": "varchar(30) NULL" },
+        { "name": "GpaMucTieu", "type": "decimal(3,2) NULL" },
+        { "name": "TinChiMucTieu", "type": "int NULL" },
+        { "name": "GhiChu", "type": "nvarchar(500) NULL" },
+        { "name": "NgayTao", "type": "datetime2(7) NOT NULL" },
+        { "name": "NgayCapNhat", "type": "datetime2(7) NOT NULL" }
+      ]
+    },
+    {
+      "id": "kichbanhocphan", "label": "KICHBANHOCTAP_HOCPHAN", "tag": "Mục tiêu học tập", "row": 1, "col": 1,
+      "attributes": [
+        { "name": "MaDong", "type": "bigint IDENTITY", "key": "pk" },
+        { "name": "MaKichBan", "type": "bigint NOT NULL", "key": ["fk", "uk"], "references": "kichbanhoctap.MaKichBan" },
+        { "name": "MaHocKyAPI", "type": "varchar(30) NOT NULL", "key": "uk" },
+        { "name": "MaHocPhanAPI", "type": "varchar(50) NOT NULL", "key": "uk" },
+        { "name": "DiemDuKien", "type": "decimal(4,2) NOT NULL" }
+      ]
+    },
+    {
+      "id": "thongbao", "label": "THONGBAO", "tag": "Thông báo & nhật ký", "row": 0, "col": 2,
+      "attributes": [
+        { "name": "MaThongBao", "type": "int IDENTITY", "key": "pk" },
+        { "name": "TieuDe", "type": "nvarchar(200) NOT NULL" },
+        { "name": "NoiDung", "type": "nvarchar(2000) NULL" },
+        { "name": "LoaiThongBao", "type": "varchar(30) NOT NULL" },
+        { "name": "NguoiGuiRole", "type": "varchar(20) NOT NULL" },
+        { "name": "MaAdminGui", "type": "int NULL", "key": "fk", "references": "quantrivien.MaAdmin" },
+        { "name": "DuongDan", "type": "nvarchar(500) NULL" },
+        { "name": "NgayTao", "type": "datetime2(7) NOT NULL" }
+      ]
+    },
+    {
+      "id": "thongbaonguoinhan", "label": "THONGBAO_NGUOINHAN", "tag": "Thông báo & nhật ký", "row": 1, "col": 2,
+      "attributes": [
+        { "name": "MaNguoiNhan", "type": "bigint IDENTITY", "key": "pk" },
+        { "name": "MaThongBao", "type": "int NOT NULL", "key": ["fk", "uk"], "references": "thongbao.MaThongBao" },
+        { "name": "MSSVNhan", "type": "char(10) NOT NULL", "key": ["fk", "uk"], "references": "sinhvien.MSSV" },
+        { "name": "DaDoc", "type": "bit NOT NULL" },
+        { "name": "NgayDoc", "type": "datetime2(7) NULL" }
+      ]
+    },
+    {
+      "id": "nhatkyhoatdong", "label": "NHATKYHOATDONG", "tag": "Thông báo & nhật ký", "row": 2, "col": 2,
+      "attributes": [
+        { "name": "MaNhatKy", "type": "int IDENTITY", "key": "pk" },
+        { "name": "MaAdmin", "type": "int NULL", "key": "fk", "references": "quantrivien.MaAdmin" },
+        { "name": "MSSV", "type": "char(10) NULL", "key": "fk", "references": "sinhvien.MSSV" },
+        { "name": "LoaiHoatDong", "type": "varchar(30) NOT NULL" },
+        { "name": "TieuDe", "type": "nvarchar(200) NOT NULL" },
+        { "name": "NoiDung", "type": "nvarchar(1000) NULL" },
+        { "name": "DaDoc", "type": "bit NOT NULL" },
+        { "name": "NgayTao", "type": "datetime2(7) NOT NULL" }
+      ]
+    },
+    {
+      "id": "canhbaohocvu", "label": "CANHBAO_HOCVU", "tag": "Cảnh báo học vụ", "row": 0, "col": 3,
+      "attributes": [
+        { "name": "MaCanhBao", "type": "bigint IDENTITY", "key": "pk" },
+        { "name": "MSSV", "type": "char(10) NOT NULL", "key": ["fk", "uk"], "references": "sinhvien.MSSV" },
+        { "name": "NamHoc", "type": "varchar(9) NOT NULL", "key": "uk" },
+        { "name": "HocKy", "type": "varchar(10) NOT NULL", "key": "uk" },
+        { "name": "MaLopAPI", "type": "varchar(20) NULL" },
+        { "name": "MucDo", "type": "tinyint NOT NULL", "key": "uk" },
+        { "name": "GPA", "type": "decimal(4,2) NULL" },
+        { "name": "NguyenNhan", "type": "nvarchar(1000) NOT NULL" },
+        { "name": "Nguon", "type": "varchar(20) NOT NULL" },
+        { "name": "TrangThaiXuLy", "type": "varchar(20) NOT NULL" },
+        { "name": "GhiChuXuLy", "type": "nvarchar(2000) NULL" },
+        { "name": "MaAdminXuLy", "type": "int NULL", "key": "fk", "references": "quantrivien.MaAdmin" },
+        { "name": "NgayCanhBao", "type": "datetime2(7) NOT NULL" },
+        { "name": "NgayCapNhat", "type": "datetime2(7) NOT NULL" }
+      ]
+    },
+    {
+      "id": "canhbaolichsu", "label": "CANHBAO_HOCVU_LICHSU", "tag": "Cảnh báo học vụ", "row": 1, "col": 3,
+      "attributes": [
+        { "name": "MaLichSu", "type": "bigint IDENTITY", "key": "pk" },
+        { "name": "MaCanhBao", "type": "bigint NOT NULL", "key": "fk", "references": "canhbaohocvu.MaCanhBao" },
+        { "name": "MaAdmin", "type": "int NULL", "key": "fk", "references": "quantrivien.MaAdmin" },
+        { "name": "TrangThaiXuLy", "type": "varchar(20) NOT NULL" },
+        { "name": "GhiChu", "type": "nvarchar(2000) NULL" },
+        { "name": "NgayTao", "type": "datetime2(7) NOT NULL" }
+      ]
+    }
+  ],
+  "relationships": [
+    { "id": "goal-student", "from": "kichbanhoctap", "to": "sinhvien", "label": "mục tiêu của", "fromCardinality": "many", "fromOptional": true, "toCardinality": "one", "identifying": false, "variant": "dashed" },
+    { "id": "goal-course", "from": "kichbanhocphan", "to": "kichbanhoctap", "label": "học phần mô phỏng", "fromCardinality": "many", "fromOptional": true, "toCardinality": "one", "identifying": false, "variant": "dashed" },
+    { "id": "notice-admin", "from": "thongbao", "to": "quantrivien", "label": "người gửi", "fromCardinality": "many", "fromOptional": true, "toCardinality": "one", "toOptional": true, "identifying": false, "variant": "dashed" },
+    { "id": "recipient-notice", "from": "thongbaonguoinhan", "to": "thongbao", "label": "người nhận", "fromCardinality": "many", "fromOptional": true, "toCardinality": "one", "identifying": false, "variant": "dashed" },
+    { "id": "recipient-student", "from": "thongbaonguoinhan", "to": "sinhvien", "label": "gửi đến", "fromCardinality": "many", "fromOptional": true, "toCardinality": "one", "identifying": false, "variant": "dashed" },
+    { "id": "warning-student", "from": "canhbaohocvu", "to": "sinhvien", "label": "cảnh báo cho", "fromCardinality": "many", "fromOptional": true, "toCardinality": "one", "identifying": false, "variant": "dashed" },
+    { "id": "warning-admin", "from": "canhbaohocvu", "to": "quantrivien", "label": "admin xử lý", "fromCardinality": "many", "fromOptional": true, "toCardinality": "one", "toOptional": true, "identifying": false, "variant": "dashed" },
+    { "id": "warning-history", "from": "canhbaolichsu", "to": "canhbaohocvu", "label": "lịch sử xử lý", "fromCardinality": "many", "fromOptional": true, "toCardinality": "one", "identifying": false, "variant": "dashed" },
+    { "id": "history-admin", "from": "canhbaolichsu", "to": "quantrivien", "label": "người cập nhật", "fromCardinality": "many", "fromOptional": true, "toCardinality": "one", "toOptional": true, "identifying": false, "variant": "dashed" },
+    { "id": "activity-admin", "from": "nhatkyhoatdong", "to": "quantrivien", "label": "admin liên quan", "fromCardinality": "many", "fromOptional": true, "toCardinality": "one", "toOptional": true, "identifying": false, "variant": "dashed" },
+    { "id": "activity-student", "from": "nhatkyhoatdong", "to": "sinhvien", "label": "sinh viên liên quan", "fromCardinality": "many", "fromOptional": true, "toCardinality": "one", "toOptional": true, "identifying": false, "variant": "dashed" }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Phạm vi lưu dữ liệu",
+      "items": [
+        "Bảng điểm, tín chỉ, môn học, lớp và học kỳ chính thức được lấy từ API đào tạo, không lưu tại DB này.",
+        "KICHBANHOCTAP và KICHBANHOCTAP_HOCPHAN lưu mục tiêu và điểm mô phỏng do sinh viên tự chọn.",
+        "CANHBAO_HOCVU và CANHBAO_HOCVU_LICHSU lưu hồ sơ cảnh báo và quá trình admin xử lý."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Quan hệ và xóa dữ liệu",
+      "items": [
+        "Thông báo, người nhận, mục tiêu, học phần mô phỏng và lịch sử cảnh báo có FK cascade theo script rebuild.",
+        "Admin xử lý cảnh báo hoặc ghi lịch sử được đặt NULL khi admin bị xóa; FK thông báo gửi từ admin dùng cascade.",
+        "Các cột UK trên nhiều trường cùng biểu diễn một ràng buộc UNIQUE kết hợp."
+      ]
+    }
+  ]
+}

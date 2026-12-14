@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "7da42ee3-34e0-45db-88b8-ecd5a920f9af",
+  "status": "current",
+  "command": "deliver",
+  "type": "erd",
+  "input": "D:\\ĐỒ ÁN CƠ SỞ\\Trang đăng nhập sinh viên\\.archify\\erd-student-progress-database-20261215-0126\\candidate.json",
+  "output": "D:\\ĐỒ ÁN CƠ SỞ\\Trang đăng nhập sinh viên\\.archify\\erd-student-progress-database-20261215-0126\\student-progress-erd.html",
+  "specification": {
+    "sha256": "3ee9501cb824309a04b39376eb9da274d2e8755a6a246ce02c82513e3832506c",
+    "bytes": 11186
+  },
+  "artifact": {
+    "sha256": "0eb3a009e25f6291dfea662238eaa06d93c1e55b088dbed5f834088fc93a04ad",
+    "bytes": 993876
+  }
+}

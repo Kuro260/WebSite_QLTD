@@ -1,0 +1,136 @@
+// Schema-only import for dbdiagram.io.
+// Source: database-rebuild-test-3-students.sql (schema section only; no seed records).
+
+Table dbo.QUANTRIVIEN {
+  MaAdmin int [pk, increment, not null]
+  HoTen nvarchar(100) [not null]
+  TenTaiKhoan varchar(50) [not null, unique]
+  MatKhau varchar(255) [not null]
+  VaiTro varchar(20) [not null, default: 'Staff Admin']
+  NgayTao datetime2(7) [not null, default: `SYSDATETIME()`]
+}
+
+Table dbo.SINHVIEN {
+  MSSV char(10) [pk, not null]
+  Ho nvarchar(50)
+  TenLot nvarchar(100)
+  Ten nvarchar(50)
+  HoTen nvarchar(100) [not null]
+  GioiTinh nvarchar(10)
+  Email varchar(100) [not null, unique]
+  NgaySinh date
+  MatKhau varchar(255) [not null]
+  TrangThai nvarchar(20) [not null, default: 'Hoạt động']
+  NgayTao datetime2(7) [not null, default: `SYSDATETIME()`]
+}
+
+Table dbo.KICHBANHOCTAP {
+  MaKichBan bigint [pk, increment, not null]
+  MSSV char(10) [not null]
+  TenKichBan nvarchar(100) [not null]
+  MaHocKyAPI varchar(30)
+  GpaMucTieu decimal(3,2)
+  TinChiMucTieu int
+  GhiChu nvarchar(500)
+  NgayTao datetime2(7) [not null, default: `SYSDATETIME()`]
+  NgayCapNhat datetime2(7) [not null, default: `SYSDATETIME()`]
+}
+
+Table dbo.KICHBANHOCTAP_HOCPHAN {
+  MaDong bigint [pk, increment, not null]
+  MaKichBan bigint [not null]
+  MaHocKyAPI varchar(30) [not null]
+  MaHocPhanAPI varchar(50) [not null]
+  DiemDuKien decimal(4,2) [not null]
+
+  indexes {
+    (MaKichBan, MaHocKyAPI, MaHocPhanAPI) [unique]
+  }
+}
+
+Table dbo.THONGBAO {
+  MaThongBao int [pk, increment, not null]
+  TieuDe nvarchar(200) [not null]
+  NoiDung nvarchar(2000)
+  LoaiThongBao varchar(30) [not null]
+  NguoiGuiRole varchar(20) [not null, default: 'Admin']
+  MaAdminGui int
+  DuongDan nvarchar(500)
+  NgayTao datetime2(7) [not null, default: `SYSDATETIME()`]
+}
+
+Table dbo.THONGBAO_NGUOINHAN {
+  MaNguoiNhan bigint [pk, increment, not null]
+  MaThongBao int [not null]
+  MSSVNhan char(10) [not null]
+  DaDoc bit [not null, default: false]
+  NgayDoc datetime2(7)
+
+  indexes {
+    (MaThongBao, MSSVNhan) [unique]
+    (MSSVNhan, DaDoc, MaNguoiNhan) [name: 'IX_THONGBAO_NGUOINHAN_MSSV_DaDoc']
+  }
+}
+
+Table dbo.CANHBAO_HOCVU {
+  MaCanhBao bigint [pk, increment, not null]
+  MSSV char(10) [not null]
+  NamHoc varchar(9) [not null]
+  HocKy varchar(10) [not null]
+  MaLopAPI varchar(20)
+  MucDo tinyint [not null]
+  GPA decimal(4,2)
+  NguyenNhan nvarchar(1000) [not null]
+  Nguon varchar(20) [not null, default: 'HeThong']
+  TrangThaiXuLy varchar(20) [not null, default: 'pending']
+  GhiChuXuLy nvarchar(2000)
+  MaAdminXuLy int
+  NgayCanhBao datetime2(7) [not null, default: `SYSDATETIME()`]
+  NgayCapNhat datetime2(7) [not null, default: `SYSDATETIME()`]
+
+  indexes {
+    (MSSV, NamHoc, HocKy, MucDo) [unique]
+    (MSSV, NamHoc, HocKy, MucDo) [name: 'IX_CANHBAO_HOCVU_MSSV_Ky']
+    (NamHoc, HocKy, TrangThaiXuLy, MucDo) [name: 'IX_CANHBAO_HOCVU_TrangThai']
+  }
+}
+
+Table dbo.CANHBAO_HOCVU_LICHSU {
+  MaLichSu bigint [pk, increment, not null]
+  MaCanhBao bigint [not null]
+  MaAdmin int
+  TrangThaiXuLy varchar(20) [not null]
+  GhiChu nvarchar(2000)
+  NgayTao datetime2(7) [not null, default: `SYSDATETIME()`]
+
+  indexes {
+    (MaCanhBao, NgayTao) [name: 'IX_CANHBAO_HOCVU_LICHSU_CanhBao']
+  }
+}
+
+Table dbo.NHATKYHOATDONG {
+  MaNhatKy int [pk, increment, not null]
+  MaAdmin int
+  MSSV char(10)
+  LoaiHoatDong varchar(30) [not null]
+  TieuDe nvarchar(200) [not null]
+  NoiDung nvarchar(1000)
+  DaDoc bit [not null, default: false]
+  NgayTao datetime2(7) [not null, default: `SYSDATETIME()`]
+
+  indexes {
+    (MSSV, NgayTao, MaNhatKy) [name: 'IX_NHATKYHOATDONG_MSSV_NgayTao']
+  }
+}
+
+Ref: dbo.KICHBANHOCTAP.MSSV > dbo.SINHVIEN.MSSV [delete: cascade]
+Ref: dbo.KICHBANHOCTAP_HOCPHAN.MaKichBan > dbo.KICHBANHOCTAP.MaKichBan [delete: cascade]
+Ref: dbo.THONGBAO.MaAdminGui > dbo.QUANTRIVIEN.MaAdmin [delete: cascade]
+Ref: dbo.THONGBAO_NGUOINHAN.MaThongBao > dbo.THONGBAO.MaThongBao [delete: cascade]
+Ref: dbo.THONGBAO_NGUOINHAN.MSSVNhan > dbo.SINHVIEN.MSSV [delete: cascade]
+Ref: dbo.CANHBAO_HOCVU.MSSV > dbo.SINHVIEN.MSSV [delete: cascade]
+Ref: dbo.CANHBAO_HOCVU.MaAdminXuLy > dbo.QUANTRIVIEN.MaAdmin [delete: set null]
+Ref: dbo.CANHBAO_HOCVU_LICHSU.MaCanhBao > dbo.CANHBAO_HOCVU.MaCanhBao [delete: cascade]
+Ref: dbo.CANHBAO_HOCVU_LICHSU.MaAdmin > dbo.QUANTRIVIEN.MaAdmin [delete: set null]
+Ref: dbo.NHATKYHOATDONG.MaAdmin > dbo.QUANTRIVIEN.MaAdmin [delete: set null]
+Ref: dbo.NHATKYHOATDONG.MSSV > dbo.SINHVIEN.MSSV [delete: cascade]

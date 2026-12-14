@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "workflow",
+  "quality": "showcase",
+  "specification": {
+    "path": "D:\\ĐỒ ÁN CƠ SỞ\\Trang đăng nhập sinh viên\\.archify\\workflow-academic-warnings-20261214-232548\\candidate.json",
+    "sha256": "2c83631b8e5fad82869d1ff3056f962110558c5cc6fbbf2b1c5e61a8ccea3d7d",
+    "bytes": 7360
+  },
+  "artifact": {
+    "path": "D:\\ĐỒ ÁN CƠ SỞ\\Trang đăng nhập sinh viên\\.archify\\workflow-academic-warnings-20261214-232548\\canh-bao-hoc-vu.html",
+    "sha256": "badefdd71b763fbd193a14f8c6df988c1debb5c3bdcad54a2c2a425362c8a5c1",
+    "bytes": 947945
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "pass"
+  },
+  "diagnostics": [],
+  "diagnosticSummary": {
+    "total": 0,
+    "shown": 0,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "D:\\ĐỒ ÁN CƠ SỞ\\Trang đăng nhập sinh viên\\.archify\\workflow-academic-warnings-20261214-232548\\canh-bao-hoc-vu.finalize.json",
+    "summaryReceipt": "D:\\ĐỒ ÁN CƠ SỞ\\Trang đăng nhập sinh viên\\.archify\\workflow-academic-warnings-20261214-232548\\canh-bao-hoc-vu.finalize-summary.json",
+    "browserCheckReceipt": "D:\\ĐỒ ÁN CƠ SỞ\\Trang đăng nhập sinh viên\\.archify\\workflow-academic-warnings-20261214-232548\\canh-bao-hoc-vu.browser-check.json"
+  },
+  "repositoryReferences": {
+    "status": "verified",
+    "revision": "1e12edefe9231e1761b3c5563668fd676bdc9b75",
+    "count": 14
+  },
+  "update": {
+    "status": "current",
+    "installedVersion": "3.3.5",
+    "availableVersion": "3.3.5",
+    "releaseNotes": null,
+    "checkedAt": "2026-12-14T16:31:01.779Z",
+    "source": "network",
+    "noticeRequired": false,
+    "noticeText": null
+  },
+  "visualReview": "not-requested",
+  "durationMs": 11778,
+  "browserCheck": {
+    "requested": true,
+    "ran": true
+  }
+}

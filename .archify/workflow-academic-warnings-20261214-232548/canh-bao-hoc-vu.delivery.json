@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "4df4a3b6-dcc0-4df8-8631-46b4e73598e1",
+  "status": "current",
+  "command": "deliver",
+  "type": "workflow",
+  "input": "D:\\ĐỒ ÁN CƠ SỞ\\Trang đăng nhập sinh viên\\.archify\\workflow-academic-warnings-20261214-232548\\candidate.json",
+  "output": "D:\\ĐỒ ÁN CƠ SỞ\\Trang đăng nhập sinh viên\\.archify\\workflow-academic-warnings-20261214-232548\\canh-bao-hoc-vu.html",
+  "specification": {
+    "sha256": "2c83631b8e5fad82869d1ff3056f962110558c5cc6fbbf2b1c5e61a8ccea3d7d",
+    "bytes": 7360
+  },
+  "artifact": {
+    "sha256": "badefdd71b763fbd193a14f8c6df988c1debb5c3bdcad54a2c2a425362c8a5c1",
+    "bytes": 947945
+  }
+}

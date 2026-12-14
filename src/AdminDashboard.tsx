@@ -6,6 +6,7 @@ import {
   useEffect,
   useId,
 } from "react";
+import type { FormEvent } from "react";
 import {
   BarChart,
   Bar,
@@ -20,6 +21,8 @@ import {
   Line,
   CartesianGrid,
   Legend,
+  ReferenceLine,
+  LabelList,
 } from "recharts";
 import "./admin-dashboard.css";
 import "./dashboard-theme.css";
@@ -67,7 +70,7 @@ type NavItem =
   | "overview"
   | "students"
   | "warnings"
-  | "teachers"
+  | "announcements"
   | "courses"
   | "schedule"
   | "stats"
@@ -106,20 +109,6 @@ type Props = {
   onAddStudent: (s: StudentAccount) => void;
   onUpdateStudent: (s: StudentAccount) => Promise<boolean> | void;
   onDeleteStudent: (id: string) => void;
-  onAddTeacher: (t: TeacherAccount) => Promise<any> | void;
-  onUpdateTeacher: (t: TeacherAccount) => Promise<any> | void;
-  onDeleteTeacher: (id: string) => Promise<any> | void;
-  teachingAssignments?: any[];
-  onAddAssignment?: (data: {
-    MaGV: string;
-    MaMon: string;
-    MaLHP?: number;
-    VaiTro?: string;
-  }) => Promise<{ success: boolean; message?: string }>;
-  onDeleteAssignment?: (
-    maLhp: number,
-    maGv: string,
-  ) => Promise<{ success: boolean; message?: string }>;
   onAddCourse: (
     c: Course,
   ) => void | Promise<{ success: boolean; message?: string }>;
@@ -210,7 +199,6 @@ type Props = {
   currentAdminId: string;
   onLogout: () => void | Promise<void>;
   onViewStudentDashboard: () => void;
-  onViewTeacherDashboard: () => void;
 };
 
 const NAV: { id: NavItem; label: string; icon: string }[] = [
@@ -230,14 +218,9 @@ const NAV: { id: NavItem; label: string; icon: string }[] = [
     icon: "M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z",
   },
   {
-    id: "teachers",
-    label: "Quản lý giảng viên",
-    icon: "M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z",
-  },
-  {
-    id: "academia",
-    label: "Khoa · Ngành · Lớp",
-    icon: "M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-2 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4",
+    id: "announcements",
+    label: "Gửi thông báo",
+    icon: "M4 4h16v12H5.17L4 17.17V4zm4 4h8m-8 4h5",
   },
   {
     id: "courses",
@@ -245,13 +228,8 @@ const NAV: { id: NavItem; label: string; icon: string }[] = [
     icon: "M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253",
   },
   {
-    id: "schedule",
-    label: "Quản lý lịch học",
-    icon: "M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z",
-  },
-  {
     id: "grades",
-    label: "Sửa điểm",
+    label: "Theo dõi kết quả học tập",
     icon: "M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01",
   },
   {
@@ -286,6 +264,119 @@ function Icon({ path, size = 18 }: { path: string; size?: number }) {
       <path d={path} />
     </svg>
   );
+}
+
+function StudentAnnouncementsPage({ students, initialStudent }: { students: StudentAccount[]; initialStudent?: StudentAccount | null }) {
+  const [title, setTitle] = useState("");
+  const [content, setContent] = useState("");
+  const [type, setType] = useState<"ThongBao" | "CanhBao">("ThongBao");
+  const [recipientMode, setRecipientMode] = useState<"all" | "individual">(initialStudent ? "individual" : "all");
+  const [studentQuery, setStudentQuery] = useState(initialStudent ? `${initialStudent.name} · ${initialStudent.id}` : "");
+  const [selectedStudentId, setSelectedStudentId] = useState(initialStudent?.id.trim() ?? "");
+  const [sending, setSending] = useState(false);
+  const [feedback, setFeedback] = useState<{ kind: "success" | "error"; text: string } | null>(null);
+  const recipientStudents = initialStudent && !students.some((student) => student.id.trim() === initialStudent.id.trim())
+    ? [initialStudent, ...students]
+    : students;
+  const selectedStudent = recipientStudents.find((student) => student.id.trim() === selectedStudentId);
+  const selectedStudentHasAccount = students.some((student) => student.id.trim() === selectedStudentId);
+  const matchingStudents = recipientStudents
+    .filter((student) => {
+      const query = studentQuery.trim().toLocaleLowerCase("vi-VN");
+      return !query || [student.name, student.id, student.email, student.class]
+        .some((value) => String(value ?? "").toLocaleLowerCase("vi-VN").includes(query));
+    })
+    .slice(0, 8);
+
+  const send = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (sending) return;
+    setSending(true);
+    setFeedback(null);
+    try {
+      const response = await fetch(`http://${window.location.hostname}:5000/api/admin/thongbao/sinhvien`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
+        body: JSON.stringify({
+          TieuDe: title.trim(),
+          NoiDung: content.trim(),
+          LoaiThongBao: type,
+          ...(recipientMode === "individual" ? { MSSV: selectedStudentId } : {}),
+        }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || result.success !== true) throw new Error(result.message || `Gửi thông báo thất bại (HTTP ${response.status}).`);
+      const recipientCount = Number(result.recipientCount) || 0;
+      setFeedback({
+        kind: "success",
+        text: recipientMode === "individual"
+          ? `Đã gửi thông báo riêng đến ${selectedStudent?.name ?? selectedStudentId} (${selectedStudentId}).`
+          : `Đã gửi thông báo đến ${recipientCount} sinh viên.`,
+      });
+      setTitle("");
+      setContent("");
+      setStudentQuery("");
+      setSelectedStudentId("");
+    } catch (error) {
+      setFeedback({ kind: "error", text: error instanceof Error ? error.message : "Không thể gửi thông báo." });
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return <div className="ad-page ad-announcement-page">
+    <section className="ad-announcement-card">
+      <header className="ad-announcement-header">
+        <div className="ad-announcement-mark" aria-hidden="true"><Icon path="M18 8a6 6 0 00-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12a2 2 0 004 0" size={22} /></div>
+        <div><span className="ad-announcement-eyebrow">HỘP THƯ SINH VIÊN</span><h2>Soạn thông báo</h2><p>Gửi thông tin đến toàn trường hoặc chọn một sinh viên cụ thể.</p></div>
+      </header>
+
+      <form onSubmit={(event) => void send(event)} className="ad-announcement-form">
+        <fieldset className="ad-recipient-fieldset">
+          <legend>Người nhận</legend>
+          <div className="ad-recipient-switch" role="group" aria-label="Chọn phạm vi người nhận">
+            <button type="button" className={recipientMode === "all" ? "is-active" : ""} aria-pressed={recipientMode === "all"} onClick={() => { setRecipientMode("all"); setSelectedStudentId(""); }}>
+              <Icon path="M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2m12-13a4 4 0 11-8 0 4 4 0 018 0zm2 5a4 4 0 014 4v2m-1-15a4 4 0 010 8" size={18} />
+              <span><strong>Thông báo chung</strong><small>Tất cả sinh viên</small></span>
+            </button>
+            <button type="button" className={recipientMode === "individual" ? "is-active" : ""} aria-pressed={recipientMode === "individual"} onClick={() => setRecipientMode("individual")}>
+              <Icon path="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2m8-10a4 4 0 100-8 4 4 0 000 8z" size={18} />
+              <span><strong>Gửi riêng</strong><small>Chọn một sinh viên</small></span>
+            </button>
+          </div>
+
+          {recipientMode === "all" ? (
+            <div className="ad-recipient-summary"><span className="ad-recipient-summary-icon"><Icon path="M5 12h14m-7-7 7 7-7 7" size={17} /></span><span><strong>Toàn bộ sinh viên</strong><small>Thông báo sẽ xuất hiện trong hộp thư của tất cả sinh viên đang có trong hệ thống.</small></span><b>{students.length} SV</b></div>
+          ) : (
+            <div className="ad-student-picker">
+              <label htmlFor="announcement-student-search">Tìm sinh viên</label>
+              <div className="ad-student-search"><Icon path="M21 21l-4.35-4.35m1.35-5.65a7 7 0 11-14 0 7 7 0 0114 0z" size={18} /><input id="announcement-student-search" value={studentQuery} onChange={(event) => { setStudentQuery(event.target.value); setSelectedStudentId(""); }} placeholder="Nhập MSSV, họ tên hoặc email" autoComplete="off" /></div>
+              {selectedStudent ? (
+                <>
+                  <div className="ad-selected-student"><span className="ad-selected-avatar">{selectedStudent.name.trim().charAt(0).toLocaleUpperCase("vi-VN") || "S"}</span><span><strong>{selectedStudent.name}</strong><small>{selectedStudent.id} · {selectedStudent.class || "Chưa có lớp"}</small></span><button type="button" aria-label="Bỏ chọn sinh viên" onClick={() => { setSelectedStudentId(""); setStudentQuery(""); }}><Icon path="M18 6 6 18M6 6l12 12" size={17} /></button></div>
+                  {!selectedStudentHasAccount && <div className="ad-student-account-hint" role="status">Sinh viên này có trong API đào tạo nhưng chưa có tài khoản trong DB, nên hiện chưa thể nhận thông báo trong hệ thống.</div>}
+                </>
+              ) : (
+                <div className="ad-student-results" role="listbox" aria-label="Kết quả tìm sinh viên">
+                  {matchingStudents.length ? matchingStudents.map((student) => <button type="button" role="option" aria-selected="false" key={student.id} onClick={() => { setSelectedStudentId(student.id.trim()); setStudentQuery(`${student.name} · ${student.id}`); }}><span className="ad-student-result-avatar">{student.name.trim().charAt(0).toLocaleUpperCase("vi-VN") || "S"}</span><span><strong>{student.name}</strong><small>{student.id} · {student.class || "Chưa có lớp"}</small></span><Icon path="M9 18l6-6-6-6" size={17} /></button>) : <p>Không tìm thấy sinh viên phù hợp.</p>}
+                </div>
+              )}
+              <small className="ad-field-hint">Thông báo chỉ được gửi đến MSSV đã chọn.</small>
+            </div>
+          )}
+        </fieldset>
+
+        <div className="ad-announcement-fields">
+          <label className="ad-announcement-control"><span>Loại thông báo</span><select value={type} onChange={(event) => setType(event.target.value as "ThongBao" | "CanhBao")}><option value="ThongBao">Thông báo chung</option><option value="CanhBao">Cảnh báo học vụ</option></select></label>
+          <label className="ad-announcement-control"><span>Tiêu đề</span><input required maxLength={200} value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Ví dụ: Lịch đăng ký học phần học kỳ mới" /></label>
+          <label className="ad-announcement-control ad-announcement-content"><span>Nội dung</span><textarea required maxLength={2000} rows={5} value={content} onChange={(event) => setContent(event.target.value)} placeholder="Nhập nội dung rõ ràng để sinh viên dễ theo dõi…" /><small>{content.length}/2000 ký tự</small></label>
+        </div>
+
+        {feedback && <div className={`ad-announcement-feedback ${feedback.kind}`} role={feedback.kind === "error" ? "alert" : "status"}><Icon path={feedback.kind === "error" ? "M12 9v4m0 4h.01M10.3 3.9 1.8 18.1A1 1 0 002.7 19.5h18.6a1 1 0 00.9-1.4L13.7 3.9a2 2 0 00-3.4 0z" : "M5 12l4 4L19 6"} size={18} /><span>{feedback.text}</span></div>}
+        <footer className="ad-announcement-footer"><span><Icon path="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" size={16} /> Thông báo được lưu trong hộp thư sinh viên</span><button className="ad-btn-primary" type="submit" disabled={sending || !title.trim() || !content.trim() || (recipientMode === "individual" && (!selectedStudentId || !selectedStudentHasAccount))}><Icon path="M22 2 11 13m11-11-7 20-4-9-9-4 20-7z" size={17} />{sending ? "Đang gửi…" : recipientMode === "individual" ? "Gửi thông báo riêng" : "Gửi thông báo chung"}</button></footer>
+      </form>
+    </section>
+  </div>;
 }
 
 function StatCard({
@@ -369,13 +460,16 @@ function SubTabs({
   tabs,
   active,
   onChange,
+  className = "",
 }: {
   tabs: { id: string; label: string }[];
   active: string;
   onChange: (id: string) => void;
+  className?: string;
 }) {
   return (
     <div
+      className={className}
       style={{
         display: "flex",
         gap: 0,
@@ -621,13 +715,17 @@ const FACULTY_COLORS = [
 ];
 
 function OverviewPage({
-  students,
-  teachers,
-  courses,
-  faculties: facs,
+  academicGrades,
+  academicGradesLoading,
+  academicGradesError,
+  isMaster,
   onOpenWarningStudent,
   onNavigate,
-}: Pick<Props, "students" | "teachers" | "courses" | "faculties"> & {
+}: {
+  isMaster: boolean;
+  academicGrades: AcademicGradeRow[];
+  academicGradesLoading: boolean;
+  academicGradesError: string;
   onOpenWarningStudent: (student: StudentAccount) => void;
   onNavigate: (page: NavItem, warningTab?: "issued" | "attention") => void;
 }) {
@@ -643,6 +741,15 @@ function OverviewPage({
   >([]);
   const [activityLoading, setActivityLoading] = useState(true);
   const [activityError, setActivityError] = useState("");
+  const [apiStudentIds, setApiStudentIds] = useState<string[]>([]);
+  const [apiStudentLoading, setApiStudentLoading] = useState(true);
+  const [apiStudentError, setApiStudentError] = useState("");
+  const [apiCourseCodes, setApiCourseCodes] = useState<string[]>([]);
+  const [apiCourseLoading, setApiCourseLoading] = useState(true);
+  const [apiCourseError, setApiCourseError] = useState("");
+  const [overviewTrend, setOverviewTrend] = useState<{ term: string; gpa: number; warnings: number }[]>([]);
+  const [trendLoading, setTrendLoading] = useState(true);
+  const [systemHealth, setSystemHealth] = useState<{ onlineAdmins: number; lastSyncAt: string | null; recentError: { message: string; happenedAt: string } | null } | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -689,26 +796,146 @@ function OverviewPage({
     };
   }, []);
 
-  const warned = students.filter((s) => s.status === "warning").length;
-  const active = students.filter((s) => s.status === "active").length;
-  const studentsWithGpa = students.filter(
-    (student) => student.hasGradedCourses,
-  );
-  const avgGpa = studentsWithGpa.length
-    ? (
-        studentsWithGpa.reduce((total, student) => total + student.gpa, 0) /
-        studentsWithGpa.length
-      ).toFixed(2)
-    : "—";
-  const levelTwoWarningStudents = students.filter(
-    (student) =>
-      Number(student.warningLevel ?? 0) === 2 && student.status !== "graduated",
-  );
+  useEffect(() => {
+    const controller = new AbortController();
+    const loadApiSummary = async () => {
+      setApiStudentLoading(true);
+      setApiCourseLoading(true);
+      const studentResults = await Promise.allSettled(API_CLASS_IDS.map(async (Id) => {
+        const response = await fetch(`http://${window.location.hostname}:5000/api/academia/sinhvien-theo-lop`, {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ Id }), signal: controller.signal,
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok || result.ok === false) throw new Error(result.message || `Không tải được lớp ${Id}.`);
+        const rows = Array.isArray(result.body) ? result.body : Array.isArray(result.data) ? result.data : [];
+        return rows.map((row: any) => String(row.StudentID ?? "").trim()).filter(Boolean);
+      }));
+      if (controller.signal.aborted) return;
+      const studentSuccesses = studentResults.filter((result) => result.status === "fulfilled");
+      const studentFailures = studentResults.length - studentSuccesses.length;
+      if (studentSuccesses.length) {
+        setApiStudentIds(Array.from(new Set(studentSuccesses.flatMap((result) => result.status === "fulfilled" ? result.value : []))));
+        setApiStudentError(studentFailures ? `Một số lớp chưa tải được (${studentFailures}/${studentResults.length}).` : "");
+      } else {
+        setApiStudentIds([]);
+        setApiStudentError("Không tải được danh sách sinh viên từ API đào tạo.");
+      }
+      setApiStudentLoading(false);
+
+      const programResults = await Promise.allSettled(STUDY_PROGRAM_OPTIONS.map(async ({ id }) => {
+        const response = await fetch(`http://${window.location.hostname}:5000/api/academia/hoc-phan-theo-chuong-trinh`, {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ p1: id }), signal: controller.signal,
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok || result.ok === false) throw new Error(result.message || `Không tải được chương trình ${id}.`);
+        const rows = result.body?.tbStudyPrograms;
+        if (!Array.isArray(rows)) throw new Error(`API không trả danh sách học phần của ${id}.`);
+        return rows.map((row: any) => String(row.MaHP ?? "").trim()).filter(Boolean);
+      }));
+      if (controller.signal.aborted) return;
+      const programSuccesses = programResults.filter((result) => result.status === "fulfilled");
+      const programFailures = programResults.length - programSuccesses.length;
+      if (programSuccesses.length) {
+        setApiCourseCodes(Array.from(new Set(programSuccesses.flatMap((result) => result.status === "fulfilled" ? result.value : []))));
+        setApiCourseError(programFailures ? `Một số chương trình chưa tải được (${programFailures}/${programResults.length}).` : "");
+      } else {
+        setApiCourseCodes([]);
+        setApiCourseError("Không tải được danh mục học phần từ API đào tạo.");
+      }
+      setApiCourseLoading(false);
+    };
+    void loadApiSummary().catch((error) => {
+      if (!controller.signal.aborted) {
+        const message = error instanceof Error ? error.message : "Không tải được tổng quan API.";
+        setApiStudentError(message);
+        setApiCourseError(message);
+        setApiStudentLoading(false);
+        setApiCourseLoading(false);
+      }
+    });
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const now = new Date();
+    const yearStart = now.getMonth() >= 6 ? now.getFullYear() : now.getFullYear() - 1;
+    const currentTerm = now.getMonth() >= 6 ? 1 : now.getMonth() >= 4 ? 3 : 2;
+    const periods = Array.from({ length: 4 }, (_, index) => {
+      const absolute = yearStart * 3 + currentTerm - 1 - (3 - index);
+      const year = Math.floor(absolute / 3);
+      const term = absolute - year * 3 + 1;
+      return { yearStudy: `${year}-${year + 1}`, termId: `HK${String(term).padStart(2, "0")}` };
+    });
+    const loadTrend = async () => {
+      setTrendLoading(true);
+      try {
+        const savedHistory = JSON.parse(localStorage.getItem("academic-warning-history-v1") || "{}");
+        const points = await Promise.all(periods.map(async (period) => {
+          const responses = await Promise.allSettled(API_CLASS_IDS.map(async (Id) => {
+            const response = await fetch(`http://${window.location.hostname}:5000/api/academia/diem-theo-lop`, {
+              method: "POST", headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ Id, YearStudy: period.yearStudy, TermId: period.termId }), signal: controller.signal,
+            });
+            const result = await response.json().catch(() => ({}));
+            if (!response.ok || result.ok === false) throw new Error("Không tải được xu hướng học kỳ.");
+            return Array.isArray(result.body) ? result.body : Array.isArray(result.data) ? result.data : [];
+          }));
+          const rows = responses.flatMap((entry) => entry.status === "fulfilled" ? entry.value : []);
+          const uniqueRows = Array.from(new Map(rows.map((row: any) => [String(row.StudentID ?? ""), row])).values());
+          const gpas = uniqueRows.flatMap((row: any) => row.AverageScore4 == null || String(row.AverageScore4).trim() === "" ? [] : [Number(row.AverageScore4)]).filter(Number.isFinite);
+          const warnings = Object.values(savedHistory).filter((records: any) => Array.isArray(records) && records.some((record: any) => String(record.GhiChu ?? "").includes(period.yearStudy) && String(record.GhiChu ?? "").includes(period.termId))).length;
+          return { term: `${period.yearStudy} · HK${Number(period.termId.slice(2))}`, gpa: gpas.length ? gpas.reduce((sum, value) => sum + value, 0) / gpas.length : 0, warnings };
+        }));
+        if (!controller.signal.aborted) setOverviewTrend(points);
+      } catch {
+        if (!controller.signal.aborted) setOverviewTrend([]);
+      } finally {
+        if (!controller.signal.aborted) setTrendLoading(false);
+      }
+    };
+    void loadTrend();
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const loadHealth = async () => {
+      try {
+        const response = await fetch(`http://${window.location.hostname}:5000/api/admin/tongquan/system-health`, { cache: "no-store", headers: adminAuthHeaders() });
+        const result = await response.json();
+        if (response.ok && active) setSystemHealth(result);
+      } catch { if (active) setSystemHealth(null); }
+    };
+    void loadHealth();
+    const timer = window.setInterval(() => void loadHealth(), 30000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, []);
+
+  const apiGpas = academicGrades.flatMap((row) => {
+    const value = academicNumber(row.AverageGatherScore4);
+    return value == null ? [] : [value];
+  });
+  const averageApiGpa = apiGpas.length ? (apiGpas.reduce((sum, gpa) => sum + gpa, 0) / apiGpas.length).toFixed(2) : "—";
+  const warningStudents = mergeAcademicWarningStudents(academicGrades);
+  let savedWarningLevels: Record<string, number> = {};
+  try { savedWarningLevels = JSON.parse(localStorage.getItem("academic-warning-levels-v1") || "{}"); } catch { /* Keep dashboard usable if browser storage is unavailable. */ }
+  const levelTwoWarningStudents = warningStudents.filter((student) => {
+    if (student.status === "graduated") return false;
+    const level = Number(savedWarningLevels[student.id.trim()] ?? 0);
+    if (level === 2) return true;
+    const threshold = student.year <= 2 ? 1.4 : student.year >= 3 ? 1.8 : null;
+    return level === 0 &&
+      student.hasGradedCourses !== false && threshold !== null && student.gpa < threshold;
+  });
+  const gradesToEnter = academicGrades.filter((row) => row.AverageScore4 == null).length;
 
   const reasons = (s: StudentAccount) => {
     const r: string[] = [];
-    if ((s.warningLevel ?? 0) > 0)
-      r.push(`Đã nhận cảnh báo mức ${s.warningLevel}`);
+    if ((savedWarningLevels[s.id.trim()] ?? 0) > 0)
+      r.push(`Đã nhận cảnh báo mức ${savedWarningLevels[s.id.trim()]}`);
     if (s.hasGradedCourses && s.gpa < 2.5)
       r.push(`GPA ${s.gpa.toFixed(2)}`);
     if ((s.failedCourses ?? 0) > 0) r.push(`${s.failedCourses} môn F`);
@@ -764,7 +991,6 @@ function OverviewPage({
     if (activity.type === "CanhBao") return "warnings";
     if (activity.type === "LichHoc" || activity.type === "LichThi")
       return "schedule";
-    if (text.includes("giảng viên")) return "teachers";
     if (text.includes("quản trị viên") || text.includes("admin"))
       return "admins";
     if (
@@ -783,11 +1009,11 @@ function OverviewPage({
 
   return (
     <div className="ad-page">
-      {/* ── 5 KPI cards ── */}
+      {/* ── KPI cards from the training API ── */}
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(5, 1fr)",
+          gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))",
           gap: 16,
           marginBottom: 24,
         }}
@@ -796,40 +1022,32 @@ function OverviewPage({
           {
             label: "Tổng sinh viên",
             destination: "students" as const,
-            value: students.length,
-            sub: `${active} đang học`,
+            value: apiStudentLoading ? "…" : apiStudentError && !apiStudentIds.length ? "—" : apiStudentIds.length,
+            sub: apiStudentError || "Danh sách lớp từ API đào tạo",
             color: "#4f46e5",
             icon: "M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z",
           },
           {
-            label: "Tổng giảng viên",
-            destination: "teachers" as const,
-            value: teachers.length,
-            sub: `${teachers.filter((t) => t.status === "active").length} hoạt động`,
+            label: "GPA tích lũy trung bình",
+            destination: "stats" as const,
+            value: academicGradesLoading ? "…" : averageApiGpa,
+            sub: academicGradesError || `${apiGpas.length} sinh viên có GPA từ API điểm`,
             color: "#0891b2",
-            icon: "M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z",
+            icon: "M4 19V5m0 14h16M7 15l4-4 3 3 5-7",
           },
           {
-            label: "Tổng môn học",
+            label: "Học phần chương trình",
             destination: "courses" as const,
-            value: courses.length,
-            sub: `${courses.filter((c) => c.status === "ongoing").length} đang mở`,
+            value: apiCourseLoading ? "…" : apiCourseError && !apiCourseCodes.length ? "—" : apiCourseCodes.length,
+            sub: apiCourseError || "Mã học phần duy nhất từ các CTĐT API",
             color: "#059669",
             icon: "M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253",
           },
           {
-            label: "Tổng khoa",
-            destination: "academia" as const,
-            value: facs.length,
-            sub: "đơn vị đào tạo",
-            color: "#8b5cf6",
-            icon: "M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-2 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4",
-          },
-          {
             label: "Cần được chú ý",
             destination: "warnings" as const,
-            value: levelTwoWarningStudents.length,
-            sub: "đang ở mức cảnh báo 2",
+            value: academicGradesLoading ? "…" : academicGradesError ? "—" : levelTwoWarningStudents.length,
+            sub: academicGradesError || "Cảnh báo tính từ điểm API đào tạo",
             color: "#ef4444",
             icon: "M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z",
           },
@@ -893,6 +1111,35 @@ function OverviewPage({
         ))}
       </div>
 
+      <section className="ad-overview-panels">
+        <div className="ad-card ad-overview-todo">
+          <div className="ad-card-header"><h3 className="ad-card-title">Việc cần làm hôm nay</h3></div>
+          <button type="button" onClick={() => onNavigate("warnings", "attention")} className="ad-overview-task">
+            <span>⚠️ Cảnh báo cần admin xem xét</span><strong>{academicGradesError ? "—" : levelTwoWarningStudents.length}</strong>
+          </button>
+          <button type="button" onClick={() => onNavigate("grades")} className="ad-overview-task">
+            <span>📝 Sinh viên chưa có điểm học kỳ</span><strong>{academicGradesLoading ? "…" : academicGradesError ? "—" : gradesToEnter}</strong>
+          </button>
+        </div>
+        <div className="ad-card ad-overview-term">
+          <div className="ad-card-header"><h3 className="ad-card-title">Học kỳ hiện tại</h3><span className="ad-term-badge">{(() => { const date = new Date(); const start = date.getMonth() >= 6 ? date.getFullYear() : date.getFullYear() - 1; const term = date.getMonth() >= 6 ? 1 : date.getMonth() >= 4 ? 3 : 2; return `${start}-${start + 1} · HK${term}`; })()}</span></div>
+          <p className="ad-term-progress-label">Tiến độ nhập điểm</p>
+          <div className="ad-term-progress"><span style={{ width: `${academicGrades.length ? Math.round(((academicGrades.length - gradesToEnter) / academicGrades.length) * 100) : 0}%` }} /></div>
+          <p className="ad-term-progress-caption">{academicGradesLoading ? "Đang tải dữ liệu điểm từ API đào tạo…" : academicGrades.length ? `${academicGrades.length - gradesToEnter}/${academicGrades.length} sinh viên đã có điểm học kỳ` : "Chưa có dữ liệu học kỳ từ API đào tạo."}</p>
+          <div className="ad-term-milestones"><span>Hạn nhập điểm</span><strong>Chưa cấu hình</strong><span>Kết thúc học kỳ</span><strong>Chưa cấu hình</strong></div>
+        </div>
+      </section>
+
+      <section className="ad-card ad-overview-trend">
+        <div className="ad-card-header"><div><h3 className="ad-card-title">Xu hướng học tập theo học kỳ</h3><p className="ad-overview-caption">GPA học kỳ lấy từ API đào tạo · số cảnh báo dựa trên lịch sử ghi nhận tại trình duyệt này</p></div><button className="ad-btn-outline" onClick={() => onNavigate("stats")}>Xem thống kê</button></div>
+        {trendLoading ? <p className="ad-overview-muted">Đang tải xu hướng các học kỳ…</p> : overviewTrend.length ? <ResponsiveContainer width="100%" height={220}><LineChart data={overviewTrend} margin={{ top: 8, right: 16, left: 0, bottom: 4 }}><CartesianGrid strokeDasharray="3 3" vertical={false} /><XAxis dataKey="term" tick={{ fontSize: 11 }} /><YAxis yAxisId="gpa" domain={[0, 4]} tick={{ fontSize: 11 }} /><YAxis yAxisId="warnings" orientation="right" allowDecimals={false} tick={{ fontSize: 11 }} /><Tooltip /><Legend /><Line yAxisId="gpa" type="monotone" dataKey="gpa" name="GPA học kỳ trung bình" stroke="#4f46e5" strokeWidth={2.5} activeDot={{ r: 5 }} /><Line yAxisId="warnings" type="monotone" dataKey="warnings" name="Sinh viên có cảnh báo" stroke="#ef4444" strokeWidth={2} /></LineChart></ResponsiveContainer> : <p className="ad-overview-muted">API chưa trả dữ liệu xu hướng cho các học kỳ gần đây.</p>}
+      </section>
+
+      {isMaster && <section className="ad-card ad-overview-health">
+        <div><h3 className="ad-card-title">Sức khỏe hệ thống</h3><p className="ad-overview-caption">Thông tin phiên quản trị và lần đồng bộ API gần nhất</p></div>
+        <div className="ad-health-items"><div><span>Quản trị viên đang online</span><strong>{systemHealth?.onlineAdmins ?? "—"}</strong></div><div><span>Đồng bộ API đào tạo</span><strong>{systemHealth?.lastSyncAt ? new Date(systemHealth.lastSyncAt).toLocaleString("vi-VN") : "Chưa ghi nhận"}</strong></div><div className={systemHealth?.recentError ? "has-error" : ""}><span>Lỗi API gần đây</span><strong>{systemHealth?.recentError ? `${systemHealth.recentError.message} · ${new Date(systemHealth.recentError.happenedAt).toLocaleString("vi-VN")}` : "Không có lỗi API gần đây"}</strong></div></div>
+      </section>}
+
       {/* ── Main row: level-two warnings + activity + faculty chart ── */}
       <div
         style={{
@@ -921,7 +1168,16 @@ function OverviewPage({
               </span>
             )}
           </div>
-          {levelTwoWarningStudents.length === 0 ? (
+          {academicGradesError && (
+            <div role="alert" style={{ margin: "0 22px 12px", color: "#b91c1c", fontSize: "0.78rem" }}>
+              Không tải được điểm tích lũy từ API đào tạo: {academicGradesError}
+            </div>
+          )}
+          {academicGradesLoading ? (
+            <div role="status" style={{ textAlign: "center", padding: "40px 0", color: "#94a3b8" }}>
+              Đang đối chiếu điểm tích lũy theo lớp...
+            </div>
+          ) : levelTwoWarningStudents.length === 0 ? (
             <div
               style={{
                 textAlign: "center",
@@ -1129,27 +1385,38 @@ function OverviewPage({
 
 /* ── ACADEMIC WARNINGS PAGE ── */
 function AcademicWarningsPage({
-  students,
-  onUpdate,
-  pendingWarningChanges,
-  onPendingWarningChange,
+  academicGrades,
+  academicGradesLoading,
+  academicGradesError,
   initialSubTab,
+  onSendStudentNotice,
 }: {
-  students: StudentAccount[];
-  onUpdate: (student: StudentAccount) => Promise<boolean> | void;
-  pendingWarningChanges: Record<string, "active" | "warning">;
-  onPendingWarningChange: (
-    studentId: string,
-    status: "active" | "warning",
-  ) => void;
+  academicGrades: AcademicGradeRow[];
+  academicGradesLoading: boolean;
+  academicGradesError: string;
   initialSubTab: "issued" | "attention";
+  onSendStudentNotice: (student: StudentAccount) => void;
 }) {
   const [subTab, setSubTab] = useState<"issued" | "attention">(initialSubTab);
   const [search, setSearch] = useState("");
   const [classFilter, setClassFilter] = useState("all");
   const [level, setLevel] = useState("all");
+  const [gpaFilter, setGpaFilter] = useState("all");
+  const [attentionFilter, setAttentionFilter] = useState("all");
+  const currentDate = new Date();
+  const currentAcademicYearStart = currentDate.getMonth() >= 6 ? currentDate.getFullYear() : currentDate.getFullYear() - 1;
+  const currentAcademicYear = `${currentAcademicYearStart}-${currentAcademicYearStart + 1}`;
+  const currentAcademicTerm = currentDate.getMonth() >= 6 ? "HK01" : currentDate.getMonth() >= 4 ? "HK03" : "HK02";
+  const [warningYearStudy, setWarningYearStudy] = useState(currentAcademicYear);
+  const [warningTermId, setWarningTermId] = useState(currentAcademicTerm);
+  const [warningGradeRows, setWarningGradeRows] = useState<AcademicGradeRow[]>(academicGrades);
+  const [warningGradeLoading, setWarningGradeLoading] = useState(false);
+  const [warningGradeError, setWarningGradeError] = useState("");
+  const [warningAutoInfo, setWarningAutoInfo] = useState("");
+  const [warningPersistenceError, setWarningPersistenceError] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
-  const [selectionMode, setSelectionMode] = useState(false);
+  const [warningPage, setWarningPage] = useState(1);
+  const warningPageSize = 25;
   const [warningQueue, setWarningQueue] = useState<string[]>([]);
   const [toast, setToast] = useState("");
   const [warningMenu, setWarningMenu] = useState<{
@@ -1157,6 +1424,26 @@ function AcademicWarningsPage({
     y: number;
     student: StudentAccount;
   } | null>(null);
+  const warningMenuRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!warningMenu) return;
+
+    const closeMenuOnOutsidePointer = (event: PointerEvent) => {
+      if (!warningMenuRef.current?.contains(event.target as Node)) {
+        setWarningMenu(null);
+      }
+    };
+    const closeMenuOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setWarningMenu(null);
+    };
+
+    document.addEventListener("pointerdown", closeMenuOnOutsidePointer);
+    document.addEventListener("keydown", closeMenuOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeMenuOnOutsidePointer);
+      document.removeEventListener("keydown", closeMenuOnEscape);
+    };
+  }, [warningMenu]);
   const [warningTarget, setWarningTarget] = useState<StudentAccount | null>(
     null,
   );
@@ -1166,16 +1453,259 @@ function AcademicWarningsPage({
       GhiChu?: string | null;
       NgayCanhBao?: string;
       MaCanhBao?: number;
+      NamHoc?: string;
+      HocKy?: string;
+      GPA?: number | null;
+      MaLopAPI?: string | null;
+      TrangThaiXuLy?: string;
     }[]
   >([]);
   const [warningLoading, setWarningLoading] = useState(false);
   const [warningSaving, setWarningSaving] = useState(false);
   const [warningNote, setWarningNote] = useState("");
-  const [warningLevelOverrides, setWarningLevelOverrides] = useState<
-    Record<string, number>
-  >({});
+  const readWarningStore = <T,>(key: string, fallback: T): T => {
+    try { return JSON.parse(localStorage.getItem(key) || "null") ?? fallback; } catch { return fallback; }
+  };
+  const [warningLevelOverrides, setWarningLevelOverrides] = useState<Record<string, number>>(() => readWarningStore("academic-warning-levels-v1", {}));
+  const [warningWorkflow, setWarningWorkflow] = useState<Record<string, { status: string; note: string; updatedAt?: string }>>(() => readWarningStore("academic-warning-workflow-v1", {}));
+  const [warningMeta, setWarningMeta] = useState<Record<string, { level: number; createdAt: string }>>(() => readWarningStore("academic-warning-meta-v1", {}));
+  const [warningAudit, setWarningAudit] = useState<Record<string, { MucDo: number; GhiChu?: string | null; NgayCanhBao?: string; MaCanhBao?: number; NamHoc?: string; HocKy?: string; GPA?: number | null; MaLopAPI?: string | null; TrangThaiXuLy?: string; GhiChuXuLy?: string; NgayCapNhat?: string }[]>>(() => readWarningStore("academic-warning-history-v1", {}));
+  const [warningFailedCourseCounts, setWarningFailedCourseCounts] = useState<Record<string, number>>({});
+  const [warningTranscriptAnalysis, setWarningTranscriptAnalysis] = useState<Record<string, { failedCoursePeriods: Record<string, string[]>; failedByTerm: Record<string, number>; unavailable?: boolean }>>({});
+  const [processingTarget, setProcessingTarget] = useState<StudentAccount | null>(null);
+  const [processingStatus, setProcessingStatus] = useState("contacted");
+  const [processingNote, setProcessingNote] = useState("");
+  const [processingSaving, setProcessingSaving] = useState(false);
+  const [detailTarget, setDetailTarget] = useState<StudentAccount | null>(null);
+  const [detailRows, setDetailRows] = useState<any[]>([]);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState("");
+  const [reportDialog, setReportDialog] = useState(false);
 
   const API_BASE = `http://${window.location.hostname}:5000`;
+  const warningStudents = mergeAcademicWarningStudents(warningGradeRows);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const loadSavedWarnings = async () => {
+      setWarningPersistenceError("");
+      try {
+        const response = await fetch(`${API_BASE}/api/admin/canhbao-hocvu`, {
+          cache: "no-store", headers: adminAuthHeaders(), signal: controller.signal,
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok || result.success !== true || !Array.isArray(result.warnings)) {
+          throw new Error(result.message || "Không tải được lịch sử cảnh báo đã lưu trong DB.");
+        }
+        const histories: Record<string, any[]> = {};
+        const workflows: Record<string, { status: string; note: string; updatedAt?: string }> = {};
+        const levels: Record<string, number> = {};
+        const metadata: Record<string, { level: number; createdAt: string }> = {};
+        for (const row of result.warnings) {
+          const id = String(row.MSSV ?? "").trim();
+          if (!id) continue;
+          const record = {
+            MucDo: Number(row.MucDo) || 1,
+            GhiChu: String(row.NguyenNhan ?? "").trim() || null,
+            NgayCanhBao: row.NgayCanhBao ? new Date(row.NgayCanhBao).toISOString() : "",
+            MaCanhBao: Number(row.MaCanhBao),
+            NamHoc: String(row.NamHoc ?? ""),
+            HocKy: String(row.HocKy ?? ""),
+            GPA: row.GPA == null || row.GPA === "" ? null : Number(row.GPA),
+            MaLopAPI: row.MaLopAPI == null ? null : String(row.MaLopAPI),
+            TrangThaiXuLy: String(row.TrangThaiXuLy ?? "pending"),
+            GhiChuXuLy: String(row.GhiChuXuLy ?? ""),
+            NgayCapNhat: row.NgayCapNhat ? new Date(row.NgayCapNhat).toISOString() : "",
+          };
+          histories[id] = [...(histories[id] ?? []), record];
+          const previous = metadata[id];
+          if (!previous || new Date(record.NgayCanhBao).getTime() >= new Date(previous.createdAt).getTime()) {
+            metadata[id] = { level: record.MucDo, createdAt: record.NgayCanhBao };
+            workflows[id] = { status: record.TrangThaiXuLy, note: record.GhiChuXuLy, updatedAt: record.NgayCapNhat };
+          }
+        }
+        for (const [id, records] of Object.entries(histories)) {
+          const ordered = [...records].sort((a, b) => new Date(a.NgayCanhBao ?? "").getTime() - new Date(b.NgayCanhBao ?? "").getTime());
+          const latestImprovedAt = ordered.reduce((latest, record) => record.TrangThaiXuLy === "improved" ? Math.max(latest, new Date(record.NgayCapNhat || record.NgayCanhBao || "").getTime()) : latest, 0);
+          levels[id] = ordered.filter((record) => new Date(record.NgayCanhBao ?? "").getTime() > latestImprovedAt).reduce((max, record) => Math.max(max, Number(record.MucDo) || 0), 0);
+        }
+        setWarningAudit(histories);
+        setWarningWorkflow(workflows);
+        setWarningLevelOverrides(levels);
+        setWarningMeta(metadata);
+      } catch (error) {
+        if (!controller.signal.aborted) setWarningPersistenceError(error instanceof Error ? error.message : "Không tải được dữ liệu cảnh báo từ DB.");
+      }
+    };
+    void loadSavedWarnings();
+    return () => controller.abort();
+  }, [API_BASE]);
+
+  useEffect(() => {
+    localStorage.setItem("academic-warning-levels-v1", JSON.stringify(warningLevelOverrides));
+    localStorage.setItem("academic-warning-workflow-v1", JSON.stringify(warningWorkflow));
+    localStorage.setItem("academic-warning-meta-v1", JSON.stringify(warningMeta));
+    localStorage.setItem("academic-warning-history-v1", JSON.stringify(warningAudit));
+  }, [warningLevelOverrides, warningWorkflow, warningMeta, warningAudit]);
+
+  useEffect(() => {
+    setWarningPage(1);
+  }, [search, classFilter, level, gpaFilter, attentionFilter, subTab, warningYearStudy, warningTermId]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const loadWarningGrades = async () => {
+      setWarningGradeLoading(true);
+      setWarningGradeError("");
+      setWarningAutoInfo("");
+      try {
+        const classIds = classFilter === "all" ? API_CLASS_IDS : [classFilter];
+        const classResults = await Promise.allSettled(classIds.map(async (Id) => {
+          const response = await fetch(`${API_BASE}/api/academia/diem-theo-lop`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ Id, YearStudy: warningYearStudy, TermId: warningTermId }),
+            signal: controller.signal,
+          });
+          const result = await response.json().catch(() => ({}));
+          if (!response.ok || result.ok === false) throw new Error(result.message || `Không tải được kết quả lớp ${Id}.`);
+          const data = Array.isArray(result.body) ? result.body : Array.isArray(result.data) ? result.data : [];
+          return data.map((row: any) => ({ ...row, ClassStudentID: row.ClassStudentID || Id }));
+        }));
+        const successfulClasses = classResults.flatMap((result) => result.status === "fulfilled" ? [result.value] : []);
+        const failedClasses = classResults.length - successfulClasses.length;
+        if (!successfulClasses.length && classResults.length) {
+          const firstFailure = classResults.find((result) => result.status === "rejected");
+          throw firstFailure?.status === "rejected" && firstFailure.reason instanceof Error
+            ? firstFailure.reason
+            : new Error("Không tải được dữ liệu điểm từ API đào tạo.");
+        }
+        const loadedRows = successfulClasses.flat();
+        if (!controller.signal.aborted) setWarningGradeRows(loadedRows);
+        if (!controller.signal.aborted && failedClasses > 0) {
+          setWarningGradeError(`Tải được ${successfulClasses.length}/${classResults.length} lớp; ${failedClasses} lớp lỗi API (có thể HTTP 502). Dữ liệu lớp tải thành công vẫn được hiển thị.`);
+        }
+        if (warningYearStudy === currentAcademicYear && warningTermId === currentAcademicTerm && loadedRows.length) {
+          const due = loadedRows.flatMap((row: any) => {
+            const id = String(row.StudentID ?? "").trim();
+            const cohort = Number(/ITK(\d{2})/.exec(String(row.ClassStudentID ?? ""))?.[1] ?? 0);
+            const yearLevel = cohort ? Math.max(1, Math.min(4, 50 - cohort)) : 0;
+            const gpa = Number(row.AverageGatherScore4);
+            const threshold = yearLevel <= 2 ? 1.4 : 1.8;
+            if (!id || !Number.isFinite(gpa) || !yearLevel || gpa >= threshold) return [];
+            return [{ id, classId: String(row.ClassStudentID || ""), gpa, threshold, yearLevel }];
+          });
+          const warningQuery = new URLSearchParams({ namHoc: warningYearStudy, hocKy: warningTermId });
+          const savedResponse = await fetch(`${API_BASE}/api/admin/canhbao-hocvu?${warningQuery}`, { cache: "no-store", headers: adminAuthHeaders(), signal: controller.signal });
+          const savedResult = await savedResponse.json().catch(() => ({}));
+          if (!savedResponse.ok || savedResult.success !== true || !Array.isArray(savedResult.warnings)) throw new Error(savedResult.message || "Không tải được cảnh báo đã lưu từ DB.");
+          const existing: Record<string, any[]> = {};
+          for (const record of savedResult.warnings) {
+            const studentId = String(record.MSSV ?? "").trim();
+            if (studentId) existing[studentId] = [...(existing[studentId] ?? []), record];
+          }
+          const firstWarnings = due.filter((item) => (existing[item.id] ?? []).length === 0);
+          const classRoster = new Map<string, any[]>();
+          for (const classId of Array.from(new Set(firstWarnings.map((item) => item.classId).filter(Boolean)))) {
+            try {
+              const response = await fetch(`${API_BASE}/api/academia/sinhvien-theo-lop`, {
+                method: "POST", headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ Id: classId }), signal: controller.signal,
+              });
+              const result = await response.json().catch(() => ({}));
+              if (response.ok && result.ok !== false && Array.isArray(result.body)) classRoster.set(classId, result.body);
+            } catch { /* Fail closed: no automatic alert without verifying the full transcript. */ }
+          }
+          const completeTermIds = new Set<string>();
+          let unverifiedCount = 0;
+          for (const item of firstWarnings) {
+            const roster = classRoster.get(item.classId) ?? [];
+            const apiStudent = roster.find((entry: any) => String(entry.StudentID ?? "").trim() === item.id);
+            const programId = String(apiStudent?.StudyProgramID ?? "").trim();
+            if (!programId) { unverifiedCount += 1; continue; }
+            try {
+              const response = await fetch(`${API_BASE}/api/academia/bang-diem-sinh-vien`, {
+                method: "POST", headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ p1: item.id, p2: programId }), signal: controller.signal,
+              });
+              const result = await response.json().catch(() => ({}));
+              if (!response.ok || result.ok === false || !Array.isArray(result.body)) { unverifiedCount += 1; continue; }
+              const year = result.body.find((entry: any) => String(entry.NamHoc ?? "") === warningYearStudy);
+              const term = year?.DanhSachDiem?.find((entry: any) => String(entry.HocKy ?? "") === warningTermId);
+              const courses = Array.isArray(term?.DanhSachDiemHK) ? term.DanhSachDiemHK : [];
+              const expectedCredits = Number(courses[0]?.TongTC_DK_HK);
+              const listedCredits = courses.reduce((sum: number, course: any) => sum + (Number(course.Credits) || 0), 0);
+              const allCoursesGraded = courses.length > 0 && Number.isFinite(expectedCredits) && expectedCredits > 0 && listedCredits >= expectedCredits && courses.every((course: any) =>
+                [course.DiemTK_10, course.TB_HK_10, course.DiemTK_4, course.TB_HK_4].some((value) =>
+                  value != null && String(value).trim() !== "" && Number.isFinite(Number(value)),
+                ),
+              );
+              if (allCoursesGraded) completeTermIds.add(item.id);
+            } catch {
+              if (!controller.signal.aborted) unverifiedCount += 1;
+            }
+          }
+          if (controller.signal.aborted) return;
+          const autoCreated: Record<string, any[]> = {};
+          for (const item of firstWarnings) {
+            const records = existing[item.id] ?? [];
+            if (records.length || !completeTermIds.has(item.id)) continue;
+            const reason = `Tự động: GPA ${item.gpa.toFixed(2)} dưới ${item.threshold.toFixed(1)} · ${warningYearStudy} ${warningTermId}`;
+            try {
+              const response = await fetch(`${API_BASE}/api/admin/canhbao-hocvu`, {
+                method: "POST", headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
+                body: JSON.stringify({ MSSV: item.id, NamHoc: warningYearStudy, HocKy: warningTermId, MaLopAPI: item.classId, MucDo: 1, GPA: item.gpa, NguyenNhan: reason, Nguon: "HeThong" }),
+                signal: controller.signal,
+              });
+              const result = await response.json().catch(() => ({}));
+              if (!response.ok || result.success !== true || !result.warning) {
+                if (response.status !== 409) unverifiedCount += 1;
+                continue;
+              }
+              const row = result.warning;
+              autoCreated[item.id] = [...records, { MucDo: 1, GhiChu: reason, NgayCanhBao: new Date(row.NgayCanhBao).toISOString(), MaCanhBao: Number(row.MaCanhBao), NamHoc: warningYearStudy, HocKy: warningTermId, GPA: item.gpa, MaLopAPI: item.classId, TrangThaiXuLy: "pending", GhiChuXuLy: "" }];
+            } catch {
+              if (!controller.signal.aborted) unverifiedCount += 1;
+            }
+          }
+          const ids = Object.keys(autoCreated);
+          if (ids.length) {
+            setWarningAudit((current) => ({ ...current, ...autoCreated }));
+            setWarningLevelOverrides((current) => Object.fromEntries([...Object.entries(current), ...ids.map((id) => [id, 1]) ]));
+            setWarningMeta((current) => Object.fromEntries([...Object.entries(current), ...ids.map((id) => [id, { level: 1, createdAt: autoCreated[id][0].NgayCanhBao! }]) ]));
+            showToast(`Đã lưu cảnh báo mức 1 vào DB và gửi thông báo cho ${ids.length} sinh viên.`);
+          }
+          const skippedCount = firstWarnings.length - Object.keys(autoCreated).length;
+          if (skippedCount > 0) {
+            setWarningAutoInfo(`Có ${skippedCount} sinh viên dưới ngưỡng chưa được cảnh báo tự động vì API chưa xác minh đủ điểm cho tất cả môn trong ${warningYearStudy} · ${warningTermId}${unverifiedCount ? ` (${unverifiedCount} trường hợp không tải/xác định được bảng điểm chi tiết)` : ""}.`);
+          }
+        }
+      } catch (cause) {
+        if (!controller.signal.aborted) {
+          setWarningGradeRows([]);
+          setWarningGradeError(cause instanceof Error ? cause.message : "Không tải được dữ liệu điểm từ API.");
+        }
+      } finally {
+        if (!controller.signal.aborted) setWarningGradeLoading(false);
+      }
+    };
+    void loadWarningGrades();
+    return () => controller.abort();
+  }, [API_BASE, classFilter, warningYearStudy, warningTermId]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const loadMetadata = async () => {
+      try {
+        setWarningWorkflow(readWarningStore("academic-warning-workflow-v1", {}));
+        setWarningMeta(readWarningStore("academic-warning-meta-v1", {}));
+      } catch (error) {
+        if (!controller.signal.aborted) console.error("Không tải được lịch sử xử lý cảnh báo:", error);
+      }
+    };
+    void loadMetadata();
+    return () => controller.abort();
+  }, []);
 
   const showToast = (message: string) => {
     setToast(message);
@@ -1185,40 +1715,185 @@ function AcademicWarningsPage({
   const getCurrentLevel = (student: StudentAccount) =>
     Math.min(
       Math.max(
-        Number(warningLevelOverrides[student.id] ?? student.warningLevel ?? 0),
+        Number(warningLevelOverrides[student.id] ?? 0),
         0,
       ),
       3,
     );
+
+  useEffect(() => {
+    const targets = warningStudents.filter((student) =>
+      [1, 2].includes(Number(warningLevelOverrides[student.id.trim()] ?? 0)) &&
+      !warningTranscriptAnalysis[student.id.trim()],
+    );
+    if (!targets.length) return;
+    const controller = new AbortController();
+    const loadFailureHistory = async () => {
+      const resultByStudent: Record<string, { failedCoursePeriods: Record<string, string[]>; failedByTerm: Record<string, number>; unavailable?: boolean }> = {};
+      try {
+        const rosters = new Map<string, any[]>();
+        const classIds = Array.from(new Set(targets.map((student) => String(student.class ?? "").trim()).filter(Boolean)));
+        await Promise.all(classIds.map(async (classId) => {
+          try {
+            const response = await fetch(`${API_BASE}/api/academia/sinhvien-theo-lop`, {
+              method: "POST", headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ Id: classId }), signal: controller.signal,
+            });
+            const data = await response.json().catch(() => ({}));
+            const rows = Array.isArray(data.body) ? data.body : Array.isArray(data.data) ? data.data : [];
+            if (response.ok && data.ok !== false) rosters.set(classId, rows);
+          } catch { /* Mark transcript unavailable below; do not create a proposal from missing data. */ }
+        }));
+
+        let nextIndex = 0;
+        const worker = async () => {
+          while (nextIndex < targets.length && !controller.signal.aborted) {
+            const student = targets[nextIndex++];
+            const id = student.id.trim();
+            try {
+              const classId = String(student.class ?? "").trim();
+              const roster = rosters.get(classId) ?? [];
+              const apiStudent = roster.find((row: any) => String(row.StudentID ?? row.StudentId ?? "").trim() === id);
+              const cohort = Number(/ITK(\d{2})/.exec(String(student.class ?? ""))?.[1] ?? 0);
+              const programId = String(apiStudent?.StudyProgramID ?? apiStudent?.StudyProgramId ?? (cohort ? `CQ${cohort - 24}CT` : ""));
+              if (!programId) throw new Error("Không xác định được chương trình đào tạo.");
+              const response = await fetch(`${API_BASE}/api/academia/bang-diem-sinh-vien`, {
+                method: "POST", headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ p1: id, p2: programId }), signal: controller.signal,
+              });
+              const data = await response.json().catch(() => ({}));
+              if (!response.ok || data.ok === false || !Array.isArray(data.body)) throw new Error(data.message || "Không tải được bảng điểm chi tiết.");
+
+              const failedPeriodsByCourse = new Map<string, Set<string>>();
+              const failedByTerm: Record<string, number> = {};
+              for (const year of data.body) {
+                const yearStudy = String(year.NamHoc ?? "").trim();
+                for (const term of Array.isArray(year.DanhSachDiem) ? year.DanhSachDiem : []) {
+                  const termId = String(term.HocKy ?? "").trim();
+                  const termKey = `${yearStudy}:${termId}`;
+                  for (const course of Array.isArray(term.DanhSachDiemHK) ? term.DanhSachDiemHK : []) {
+                    const hasGrade = [course.DiemTK_10, course.TB_HK_10, course.DiemTK_4, course.TB_HK_4].some((value: unknown) => value != null && String(value).trim() !== "");
+                    if (!hasGrade) continue;
+                    if (apiCoursePassStatus(course) !== false) continue;
+                    failedByTerm[termKey] = (failedByTerm[termKey] ?? 0) + 1;
+                    const courseCode = String(course.CurriculumID ?? course.MaHP ?? course.StudyUnitID ?? course.CourseID ?? "").trim().toLocaleUpperCase("vi-VN");
+                    if (courseCode) {
+                      const periods = failedPeriodsByCourse.get(courseCode) ?? new Set<string>();
+                      periods.add(termKey);
+                      failedPeriodsByCourse.set(courseCode, periods);
+                    }
+                  }
+                }
+              }
+              resultByStudent[id] = {
+                failedCoursePeriods: Object.fromEntries(Array.from(failedPeriodsByCourse, ([course, periods]) => [course, Array.from(periods)])),
+                failedByTerm,
+              };
+            } catch {
+              if (!controller.signal.aborted) resultByStudent[id] = { failedCoursePeriods: {}, failedByTerm: {}, unavailable: true };
+            }
+          }
+        };
+        await Promise.all(Array.from({ length: Math.min(4, targets.length) }, () => worker()));
+        if (!controller.signal.aborted && Object.keys(resultByStudent).length) {
+          setWarningTranscriptAnalysis((current) => ({ ...current, ...resultByStudent }));
+        }
+      } catch {
+        if (!controller.signal.aborted) {
+          for (const student of targets) resultByStudent[student.id.trim()] = { failedCoursePeriods: {}, failedByTerm: {}, unavailable: true };
+          setWarningTranscriptAnalysis((current) => ({ ...current, ...resultByStudent }));
+        }
+      }
+    };
+    void loadFailureHistory();
+    return () => controller.abort();
+  }, [API_BASE, warningGradeRows, warningLevelOverrides]);
 
   const getDisplayLevel = (student: StudentAccount) => {
     const current = getCurrentLevel(student);
     return current > 0 ? current : 1;
   };
 
-  // Sinh viên chưa phát cảnh báo chỉ được đưa vào tab "Sinh viên cần được chú ý"
-  // khi GPA tích lũy thấp hơn ngưỡng tương ứng với năm học:
-  // Năm 1 < 1.2 | Năm 2 < 1.4 | Năm 3 < 1.6 | Năm 4 trở đi < 1.8.
   const getAttentionThreshold = (student: StudentAccount) => {
     const year = Number(student.year ?? 0);
-    if (year === 1) return 1.2;
-    if (year === 2) return 1.4;
-    if (year === 3) return 1.6;
-    if (year >= 4) return 1.8;
+    if (year === 1 || year === 2) return 1.4;
+    if (year >= 3) return 1.8;
     return null;
+  };
+
+  const gradeRowFor = (student: StudentAccount) => warningGradeRows.find((row) => String(row.StudentID).trim() === student.id.trim());
+  const termGpaFor = (student: StudentAccount) => {
+    const value = gradeRowFor(student)?.AverageScore4;
+    return value == null || !Number.isFinite(Number(value)) ? null : Number(value);
+  };
+  const failedCourseKeyFor = (student: StudentAccount) => `${student.id.trim()}:${warningYearStudy}:${warningTermId}`;
+  const failedCountFor = (student: StudentAccount) => {
+    const analysis = warningTranscriptAnalysis[student.id.trim()];
+    return warningFailedCourseCounts[failedCourseKeyFor(student)] ?? analysis?.failedByTerm[`${warningYearStudy}:${warningTermId}`] ?? null;
+  };
+  const periodIndex = (yearStudy?: string, termId?: string) => {
+    const startYear = Number(String(yearStudy ?? "").slice(0, 4));
+    const termNumber = Number(String(termId ?? "").replace(/\D/g, ""));
+    return Number.isFinite(startYear) && termNumber >= 1 && termNumber <= 3 ? startYear * 3 + termNumber - 1 : null;
+  };
+  const hasTwoConsecutivePeriods = (indices: number[]) => {
+    const sorted = Array.from(new Set(indices)).sort((a, b) => a - b);
+    return sorted.some((value, index) => index > 0 && value - sorted[index - 1] === 1);
+  };
+  const repeatedFailedCourseCountAfterLevelOne = (student: StudentAccount, activeRecords: typeof warningAudit[string]) => {
+    const levelOnePeriods = activeRecords
+      .filter((record) => Number(record.MucDo) === 1)
+      .map((record) => periodIndex(record.NamHoc, record.HocKy))
+      .filter((index): index is number => index != null);
+    if (!levelOnePeriods.length) return 0;
+    const firstWarningPeriod = Math.min(...levelOnePeriods);
+    return Object.values(warningTranscriptAnalysis[student.id.trim()]?.failedCoursePeriods ?? {}).filter((periods) => {
+      const afterWarning = periods.map((period) => {
+        const [year, term] = period.split(":");
+        return periodIndex(year, term);
+      }).filter((index): index is number => index != null && index > firstWarningPeriod);
+      return new Set(afterWarning).size >= 2;
+    }).length;
+  };
+  const getProposedLevel = (student: StudentAccount) => {
+    const current = getCurrentLevel(student);
+    const gpa = Number(student.gpa);
+    const threshold = getAttentionThreshold(student);
+    if (!threshold || student.hasGradedCourses === false) return 0;
+    const records = warningAudit[student.id.trim()] ?? [];
+    const improvedAt = records.reduce((latest, record) => record.TrangThaiXuLy === "improved" ? Math.max(latest, new Date(record.NgayCapNhat || record.NgayCanhBao || "").getTime()) : latest, 0);
+    const activeRecords = records.filter((record) => new Date(record.NgayCanhBao ?? "").getTime() > improvedAt);
+    const levelOnePeriods = activeRecords
+      .filter((record) => Number(record.MucDo) === 1 && record.GPA != null && Number(record.GPA) < threshold)
+      .map((record) => periodIndex(record.NamHoc, record.HocKy))
+      .filter((index): index is number => index != null);
+    const repeatedFailureCount = repeatedFailedCourseCountAfterLevelOne(student, activeRecords);
+    if (current === 1 && (hasTwoConsecutivePeriods(levelOnePeriods) || repeatedFailureCount > 0)) return 2;
+
+    if (current === 2) {
+      const levelTwoPeriod = Math.max(-1, ...activeRecords
+        .filter((record) => Number(record.MucDo) === 2)
+        .map((record) => periodIndex(record.NamHoc, record.HocKy) ?? -1));
+      const followingLevelOnePeriods = activeRecords
+        .filter((record) => Number(record.MucDo) === 1)
+        .map((record) => periodIndex(record.NamHoc, record.HocKy))
+        .filter((index): index is number => index != null && index > levelTwoPeriod);
+      const repeatedNoImprovement = levelTwoPeriod >= 0 && hasTwoConsecutivePeriods(followingLevelOnePeriods);
+      const severeWithMultipleFails = gpa < 1 && (failedCountFor(student) ?? 0) >= 2;
+      if (repeatedNoImprovement || severeWithMultipleFails) return 3;
+    }
+    return 0;
   };
 
   const isAttentionStudent = (student: StudentAccount) => {
     const currentLevel = getCurrentLevel(student);
     const threshold = getAttentionThreshold(student);
-    if (currentLevel === 2) return student.status !== "graduated";
     return (
       student.status !== "graduated" &&
       currentLevel === 0 &&
-      student.status !== "warning" &&
       student.hasGradedCourses !== false &&
       threshold !== null &&
-      Number(student.gpa) < threshold
+      (Number(student.gpa) < threshold || (termGpaFor(student) != null && termGpaFor(student)! < 2) || (failedCountFor(student) ?? 0) > 0)
     );
   };
 
@@ -1228,7 +1903,6 @@ function AcademicWarningsPage({
 
     if (
       getCurrentLevel(student) === 0 &&
-      student.status !== "warning" &&
       student.hasGradedCourses !== false &&
       threshold !== null &&
       Number(student.gpa) < threshold
@@ -1237,6 +1911,11 @@ function AcademicWarningsPage({
         `GPA tích lũy dưới ${threshold.toFixed(1)} (${Number(student.gpa).toFixed(2)})`,
       );
     }
+
+    const semesterGpa = termGpaFor(student);
+    if (semesterGpa != null && semesterGpa < 2) reasons.push(`Điểm TB học kỳ thấp (${semesterGpa.toFixed(2)}/4.0)`);
+    const failedCount = failedCountFor(student);
+    if (failedCount != null && failedCount > 0) reasons.push(`${failedCount} môn chưa đạt trong dữ liệu API`);
 
     if (getCurrentLevel(student) > 0) {
       if (student.gpa < 2)
@@ -1249,8 +1928,23 @@ function AcademicWarningsPage({
         reasons.push(`Nợ ${student.debtCredits} tín chỉ`);
       if ((student.dGrades ?? 0) >= 4)
         reasons.push(`${student.dGrades} môn điểm D`);
-      if (reasons.length === 0 && student.status === "warning")
-        reasons.push("Đang trong diện cảnh báo");
+      if (reasons.length === 0)
+        reasons.push("Đang trong diện cảnh báo trên trình duyệt này");
+    }
+
+    const proposedLevel = getProposedLevel(student);
+    if (proposedLevel === 2) {
+      const records = warningAudit[student.id.trim()] ?? [];
+      const improvedAt = records.reduce((latest, record) => record.TrangThaiXuLy === "improved" ? Math.max(latest, new Date(record.NgayCapNhat || record.NgayCanhBao || "").getTime()) : latest, 0);
+      const activeRecords = records.filter((record) => new Date(record.NgayCanhBao ?? "").getTime() > improvedAt);
+      const repeatedCourseCount = repeatedFailedCourseCountAfterLevelOne(student, activeRecords);
+      reasons.push(repeatedCourseCount > 0
+        ? `${repeatedCourseCount} môn chưa đạt lặp lại theo bảng điểm API`
+        : `GPA dưới ngưỡng trong 2 học kỳ liên tiếp sau mức 1`);
+    } else if (proposedLevel === 3) {
+      reasons.push(Number(student.gpa) < 1 && (failedCountFor(student) ?? 0) >= 2
+        ? `GPA tích lũy dưới 1.0 và có ít nhất 2 môn chưa đạt trong kỳ`
+        : `GPA chưa cải thiện trong 2 học kỳ sau khi xác nhận mức 2`);
     }
 
     return reasons;
@@ -1258,24 +1952,24 @@ function AcademicWarningsPage({
 
   const getLevel = (student: StudentAccount) => {
     const current = getCurrentLevel(student);
+    const proposed = getProposedLevel(student);
+    if (proposed === 3) return "level-3";
+    if (proposed === 2) return "level-2";
     if (current > 0) return `level-${current}`;
     if (isAttentionStudent(student)) return "urgent";
     return "watch";
   };
 
-  // Danh sách đã phát cảnh báo: chỉ dựa trên warningLevel/status thực tế.
-  const issuedStudents = students.filter(
+  // Danh sách đã phát cảnh báo: chỉ dựa trên các cảnh báo lưu cục bộ.
+  const issuedStudents = warningStudents.filter(
     (student) =>
       student.status !== "graduated" &&
-      (getCurrentLevel(student) === 1 ||
-        (getCurrentLevel(student) === 0 &&
-          (student.status === "warning" ||
-            pendingWarningChanges[student.id] === "active"))),
+      getCurrentLevel(student) >= 1,
   );
 
   // Mức 2 cần được theo dõi riêng; sinh viên chưa phát cảnh báo chỉ hiện ở đây
   // khi GPA thấp hơn ngưỡng của năm học.
-  const attentionStudents = students.filter(isAttentionStudent);
+  const attentionStudents = warningStudents.filter(isAttentionStudent);
   const candidates = [
     ...issuedStudents,
     ...attentionStudents.filter(
@@ -1283,9 +1977,7 @@ function AcademicWarningsPage({
     ),
   ];
 
-  const classes = Array.from(
-    new Set(candidates.map((student) => student.class).filter(Boolean)),
-  );
+  const classes = API_CLASS_IDS;
 
   const tabStudents = subTab === "issued" ? issuedStudents : attentionStudents;
 
@@ -1293,37 +1985,139 @@ function AcademicWarningsPage({
     const query = search.trim().toLowerCase();
     return (
       (classFilter === "all" || student.class === classFilter) &&
-      (level === "all" || getLevel(student) === level) &&
+      (level === "all" || getLevel(student) === level || (level === "proposal-2" && getProposedLevel(student) === 2) || (level === "proposal-3" && getProposedLevel(student) === 3)) &&
+      (gpaFilter === "all" || (() => {
+        const gpa = Number(student.gpa);
+        const hasGpa = student.hasGradedCourses !== false && Number.isFinite(gpa);
+        if (gpaFilter === "none") return !hasGpa;
+        if (!hasGpa) return false;
+        if (gpaFilter === "lt-1.5") return gpa < 1.5;
+        if (gpaFilter === "lt-1.8") return gpa < 1.8;
+        if (gpaFilter === "lt-2.0") return gpa < 2;
+        if (gpaFilter === "lt-2.5") return gpa < 2.5;
+        if (gpaFilter === "gte-2.5") return gpa >= 2.5;
+        return true;
+      })()) &&
+      (attentionFilter === "all" ||
+        (attentionFilter === "severe" && (getCurrentLevel(student) >= 2 || getProposedLevel(student) === 3 || Number(student.gpa) < 1)) ||
+        (attentionFilter === "tracking" && getCurrentLevel(student) === 1) ||
+        (attentionFilter === "improved" && warningWorkflow[student.id.trim()]?.status === "improved")) &&
       (!query ||
         student.name.toLowerCase().includes(query) ||
         student.id.toLowerCase().includes(query) ||
         student.email.toLowerCase().includes(query))
     );
   });
-
-  const visibleIds = filtered.map((student) => student.id);
+  const pageCount = Math.max(1, Math.ceil(filtered.length / warningPageSize));
+  const currentWarningPage = Math.min(warningPage, pageCount);
+  const visibleRows = filtered.slice((currentWarningPage - 1) * warningPageSize, currentWarningPage * warningPageSize);
+  const visibleIds = visibleRows.map((student) => student.id);
   const allVisibleSelected =
     visibleIds.length > 0 && visibleIds.every((id) => selected.includes(id));
-  const selectedWarningTargets = students.filter(
+  const selectedWarningTargets = warningStudents.filter(
     (student) =>
       selected.includes(student.id) &&
       getCurrentLevel(student) === 0 &&
       student.status !== "graduated" &&
       student.status !== "dropout",
   );
+  const selectedLevelTwoTargets = warningStudents.filter((student) => selected.includes(student.id) && getCurrentLevel(student) === 1 && getProposedLevel(student) === 2);
+  const selectedWorkflowTargets = warningStudents.filter((student) => selected.includes(student.id) && getCurrentLevel(student) > 0 && getCurrentLevel(student) < 3);
   const warnedCount = issuedStudents.length;
+  const proposedLevelTwoCount = warningStudents.filter((student) => getProposedLevel(student) === 2).length;
+  const proposedLevelThreeCount = warningStudents.filter((student) => getProposedLevel(student) === 3).length;
+  const improvedCount = Object.values(warningWorkflow).filter((item) => item.status === "improved").length;
+
+  const exportWarningReport = (extension: "doc" | "xls", mimeType: string) => {
+    const escape = (value: unknown) => String(value ?? "—").replace(/[&<>\"]/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" })[char] || char);
+    const headings = ["MSSV", "Sinh viên", "Lớp", "GPA tích lũy", "GPA học kỳ", "Mức hiện tại", "Đề xuất", "Nguyên nhân", "Trạng thái xử lý", "Ghi chú"];
+    const table = `<table border="1"><thead><tr>${headings.map((heading) => `<th>${escape(heading)}</th>`).join("")}</tr></thead><tbody>${filtered.map((student) => {
+      const workflow = warningWorkflow[student.id.trim()];
+      const proposal = getProposedLevel(student);
+      return [student.id, student.name, student.class, Number(student.gpa).toFixed(2), termGpaFor(student)?.toFixed(2) ?? "—", getCurrentLevel(student), proposal ? `Đề xuất mức ${proposal}` : "—", getReasons(student).join("; "), workflow?.status ?? "Chưa cập nhật", workflow?.note ?? ""].map((value) => `<td>${escape(value)}</td>`).join("");
+    }).map((line) => `<tr>${line}</tr>`).join("")}</tbody></table>`;
+    const html = `<html><head><meta charset="utf-8"></head><body><h2>BÁO CÁO CẢNH BÁO HỌC VỤ</h2><p>${escape(warningYearStudy)} · ${escape(warningTermId)} · ${escape(classFilter === "all" ? "Tất cả lớp" : classFilter)} · ${filtered.length} sinh viên</p>${table}</body></html>`;
+    const blob = new Blob(["\ufeff", html], { type: `${mimeType};charset=utf-8` });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `canh-bao-hoc-vu-${warningYearStudy}-${warningTermId}.${extension}`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const saveWorkflowStatus = async () => {
+    if (!processingTarget || processingSaving) return;
+    setProcessingSaving(true);
+    try {
+      const studentId = processingTarget.id.trim();
+      const latestWarning = [...(warningAudit[studentId] ?? [])]
+        .sort((a, b) => new Date(b.NgayCanhBao ?? "").getTime() - new Date(a.NgayCanhBao ?? "").getTime())[0];
+      if (!latestWarning?.MaCanhBao) throw new Error("Không tìm thấy bản ghi cảnh báo trong DB cho sinh viên này.");
+      const response = await fetch(`${API_BASE}/api/admin/canhbao-hocvu/${latestWarning.MaCanhBao}/xu-ly`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
+        body: JSON.stringify({ TrangThaiXuLy: processingStatus, GhiChu: processingNote.trim() }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || result.success !== true) throw new Error(result.message || "Không lưu được trạng thái xử lý vào DB.");
+      if (processingStatus === "improved") {
+        setWarningLevelOverrides((current) => ({ ...current, [studentId]: 0 }));
+      }
+      const updatedAt = result.updatedAt || new Date().toISOString();
+      setWarningWorkflow((current) => ({ ...current, [studentId]: { status: processingStatus, note: processingNote.trim(), updatedAt } }));
+      setWarningAudit((current) => ({ ...current, [studentId]: (current[studentId] ?? []).map((item) => item.MaCanhBao === latestWarning.MaCanhBao ? { ...item, TrangThaiXuLy: processingStatus, GhiChuXuLy: processingNote.trim(), NgayCapNhat: updatedAt } : item) }));
+      showToast("Đã lưu trạng thái và ghi chú xử lý vào DB.");
+      setProcessingTarget(null);
+    } catch (cause) {
+      showToast(cause instanceof Error ? cause.message : "Không lưu được trạng thái xử lý.");
+    } finally {
+      setProcessingSaving(false);
+    }
+  };
+
+  const openAcademicDetail = async (student: StudentAccount) => {
+    setWarningMenu(null);
+    setDetailTarget(student);
+    setDetailRows([]);
+    setDetailError("");
+    setDetailLoading(true);
+    try {
+      const rosterResponse = await fetch(`${API_BASE}/api/academia/sinhvien-theo-lop`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ Id: student.class }),
+      });
+      const rosterResult = await rosterResponse.json().catch(() => ({}));
+      const roster = Array.isArray(rosterResult.body) ? rosterResult.body : Array.isArray(rosterResult.data) ? rosterResult.data : [];
+      const apiStudent = roster.find((item: any) => String(item.StudentID ?? "").trim() === student.id.trim());
+      const cohort = Number(/ITK(\d{2})/.exec(String(student.class ?? ""))?.[1] ?? 0);
+      const programId = String(apiStudent?.StudyProgramID ?? (cohort ? `CQ${cohort - 24}CT` : ""));
+      if (!apiStudent?.StudyProgramID && !/^CQ\d{2}CT/.test(programId)) throw new Error("Không xác định được chương trình đào tạo của sinh viên.");
+      const response = await fetch(`${API_BASE}/api/academia/bang-diem-sinh-vien`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ p1: student.id, p2: programId }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || result.ok === false) throw new Error(result.message || "Không tải được bảng điểm chi tiết.");
+      const years = Array.isArray(result.body) ? result.body : [];
+      const courses = years.flatMap((year: any) => Array.isArray(year.DanhSachDiem) ? year.DanhSachDiem.flatMap((term: any) => Array.isArray(term.DanhSachDiemHK) ? term.DanhSachDiemHK.map((course: any) => ({ ...course, _year: year.NamHoc, _term: term.HocKy })) : []) : []);
+      setDetailRows(courses);
+      const selectedTermCourses = courses.filter((course: any) => String(course.YearStudy || course._year || "") === warningYearStudy && String(course.TermID || course._term || "") === warningTermId);
+      const failedCount = selectedTermCourses.filter((course: any) => apiCoursePassStatus(course) === false).length;
+      setWarningFailedCourseCounts((current) => ({ ...current, [failedCourseKeyFor(student)]: failedCount }));
+    } catch (cause) {
+      setDetailError(cause instanceof Error ? cause.message : "Không tải được chi tiết cảnh báo.");
+    } finally {
+      setDetailLoading(false);
+    }
+  };
 
   const updateWarningStatus = (
     student: StudentAccount,
     status: "active" | "warning",
   ) => {
-    onPendingWarningChange(student.id, status);
+    setProcessingTarget(student);
+    setProcessingStatus(status === "active" ? "improved" : "supporting");
+    setProcessingNote(status === "active" ? "Đã xác nhận sinh viên cải thiện kết quả." : "Tiếp tục theo dõi và hỗ trợ sinh viên.");
     setSelected((current) => current.filter((id) => id !== student.id));
-    showToast(
-      status === "active"
-        ? `Đã đánh dấu ${student.name} là đã cải thiện. Chưa lưu CSDL cho tới khi đăng xuất.`
-        : `Đã hoàn tác ${student.name}: sinh viên vẫn ở diện cảnh báo.`,
-    );
   };
 
   const openWarningForm = async (
@@ -1338,56 +2132,59 @@ function AcademicWarningsPage({
     setWarningLoading(true);
 
     try {
-      const res = await fetch(
-        `${API_BASE}/api/sinhvien/${encodeURIComponent(student.id.trim())}/canhbao`,
-        { cache: "no-store" },
-      );
-      const data = await res.json();
-      if (!res.ok || !Array.isArray(data)) {
-        throw new Error(data?.message || "Không lấy được lịch sử cảnh báo.");
-      }
-      setWarningHistory(data);
+      setWarningHistory(warningAudit[student.id.trim()] ?? []);
     } catch (error) {
       console.error("❌ Lỗi lấy lịch sử cảnh báo:", error);
       setWarningQueue([]);
-      showToast("Không lấy được lịch sử cảnh báo của sinh viên.");
+      showToast("Không đọc được lịch sử cảnh báo đã lưu trên trình duyệt.");
     } finally {
       setWarningLoading(false);
     }
   };
 
   const nextWarningLevel = Math.min(
-    Math.max(
-      getCurrentLevel(warningTarget ?? ({ warningLevel: 0 } as StudentAccount)),
-      ...warningHistory.map((item) => Number(item.MucDo) || 0),
-    ) + 1,
+    getCurrentLevel(warningTarget ?? ({ warningLevel: 0 } as StudentAccount)) + 1,
     4,
   );
+  const localWarningLevel = (studentId: string) => {
+    try {
+      const history = JSON.parse(localStorage.getItem("academic-warning-history-v1") || "{}");
+      return (history[studentId.trim()] ?? []).reduce((max: number, item: any) => Math.max(max, Number(item.MucDo) || 0), 0);
+    } catch { return 0; }
+  };
 
   const sendWarning = async () => {
     if (!warningTarget || warningSaving || nextWarningLevel > 3) return;
 
     setWarningSaving(true);
     try {
-      const res = await fetch(
-        `${API_BASE}/api/sinhvien/${encodeURIComponent(warningTarget.id.trim())}/canhbao`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            ...adminAuthHeaders(),
-          },
-          body: JSON.stringify({ GhiChu: warningNote.trim() || null }),
-        },
-      );
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data?.message || "Gửi cảnh báo thất bại.");
+      const savedLevel = nextWarningLevel;
+      if (savedLevel >= 2 && getProposedLevel(warningTarget) !== savedLevel) {
+        showToast(`Chưa đủ điều kiện từ API và lịch sử DB để xác nhận mức ${savedLevel}.`);
+        return;
       }
-
-      const savedLevel = Number(data.MucDo ?? nextWarningLevel);
+      const reason = warningNote.trim() || `Admin ghi nhận cảnh báo học vụ mức ${savedLevel} cho học kỳ ${warningYearStudy} · ${warningTermId}.`;
+      const response = await fetch(`${API_BASE}/api/admin/canhbao-hocvu`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
+        body: JSON.stringify({
+          MSSV: warningTarget.id.trim(),
+          NamHoc: warningYearStudy,
+          HocKy: warningTermId,
+          MaLopAPI: warningTarget.class,
+          MucDo: savedLevel,
+          GPA: Number.isFinite(Number(warningTarget.gpa)) ? Number(warningTarget.gpa) : null,
+          NguyenNhan: reason,
+          Nguon: "Admin",
+        }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || result.success !== true || !result.warning) {
+        throw new Error(result.message || "Không lưu được cảnh báo học vụ vào DB.");
+      }
+      const savedRow = result.warning;
       const savedStatus: StudentAccount["status"] =
-        savedLevel >= 3 ? "dropout" : "warning";
+        savedLevel >= 3 ? "suspended" : "warning";
 
       setWarningLevelOverrides((current) => ({
         ...current,
@@ -1396,35 +2193,33 @@ function AcademicWarningsPage({
       setSubTab(savedLevel === 2 ? "attention" : "issued");
       setLevel("all");
 
-      const updated = await onUpdate({
-        ...warningTarget,
-        warningLevel: savedLevel,
-        status: savedStatus,
-      });
-
-      setWarningHistory((prev) => [
-        ...prev,
-        {
-          MucDo: savedLevel,
-          GhiChu: warningNote.trim() || null,
-          NgayCanhBao: new Date().toISOString(),
-          MaCanhBao: data.MaCanhBao ?? data.maCanhBao,
-        },
-      ]);
+      const record = {
+        MucDo: savedLevel,
+        GhiChu: reason,
+        NgayCanhBao: savedRow.NgayCanhBao ? new Date(savedRow.NgayCanhBao).toISOString() : new Date().toISOString(),
+        MaCanhBao: Number(savedRow.MaCanhBao),
+        NamHoc: warningYearStudy,
+        HocKy: warningTermId,
+        GPA: Number.isFinite(Number(savedRow.GPA)) ? Number(savedRow.GPA) : Number(warningTarget.gpa),
+        MaLopAPI: warningTarget.class,
+        TrangThaiXuLy: String(savedRow.TrangThaiXuLy ?? "pending"),
+        GhiChuXuLy: "",
+      };
+      setWarningAudit((current) => ({ ...current, [warningTarget.id.trim()]: [...(current[warningTarget.id.trim()] ?? []), record] }));
+      setWarningHistory((prev) => [...prev, record]);
+      setWarningMeta((current) => ({ ...current, [warningTarget.id.trim()]: { level: savedLevel, createdAt: record.NgayCanhBao! } }));
       setWarningTarget({
         ...warningTarget,
         warningLevel: savedLevel,
         status: savedStatus,
       });
       setWarningNote("");
-      showToast(
-        updated === false
-          ? `Đã phát hành Cảnh báo Mức độ ${savedLevel} cho ${warningTarget.name}, nhưng chưa đồng bộ được danh sách sinh viên.`
-          : `Đã phát hành Cảnh báo Mức độ ${savedLevel} cho ${warningTarget.name}.`,
-      );
+      showToast(savedLevel === 3
+        ? "Đã lưu cảnh báo mức 3, khóa tài khoản và gửi thông báo cho sinh viên."
+        : `Đã lưu cảnh báo mức ${savedLevel} và gửi thông báo cho sinh viên.`);
       const [nextStudentId, ...remainingQueue] = warningQueue;
       if (nextStudentId) {
-        const nextStudent = students.find(
+        const nextStudent = warningStudents.find(
           (student) => student.id === nextStudentId,
         );
         if (nextStudent) {
@@ -1452,7 +2247,6 @@ function AcademicWarningsPage({
   const issueSelectedWarnings = () => {
     const targets = selectedWarningTargets;
     setSelected([]);
-    setSelectionMode(false);
     if (targets.length === 0) {
       showToast("Chọn ít nhất một sinh viên chưa có cảnh báo để gửi mức 1.");
       return;
@@ -1461,21 +2255,47 @@ function AcademicWarningsPage({
     void openWarningForm(targets[0], true);
   };
 
+  const confirmSelectedLevelTwo = () => {
+    const targets = selectedLevelTwoTargets;
+    if (!targets.length) return;
+    setSelected([]);
+    setWarningQueue(targets.slice(1).map((student) => student.id));
+    void openWarningForm(targets[0], true);
+  };
+
+  const openSelectedWorkflow = () => {
+    const target = selectedWorkflowTargets[0];
+    if (!target) return;
+    setProcessingTarget(target);
+    setProcessingStatus("contacted");
+    setProcessingNote("");
+  };
+
   return (
-    <div className="ad-page">
+    <div className="ad-page ad-warning-page">
+      {(warningGradeError || academicGradesError) && <div role="alert" className="ad-warning-alert error">Không tải được kết quả học tập từ API đào tạo: {warningGradeError || academicGradesError}</div>}
+      {warningPersistenceError && <div role="alert" className="ad-warning-alert error">Không đồng bộ được lịch sử cảnh báo từ DB: {warningPersistenceError}</div>}
+      {warningAutoInfo && <div role="status" className="ad-warning-alert caution">{warningAutoInfo}</div>}
+      {(warningGradeLoading || academicGradesLoading) && <div role="status" className="ad-warning-loading">Đang tải và đối chiếu điểm học kỳ...</div>}
+      <div className="ad-warning-stats">
+        <div><strong className="primary">{warnedCount}</strong><b>Đang cảnh báo</b><span>Mức 1, 2 hoặc 3 đã ghi nhận</span></div>
+        <div><strong className="orange">{proposedLevelTwoCount}</strong><b>Đề xuất mức 2</b><span>Chờ admin xem xét</span></div>
+        <div><strong className="red">{proposedLevelThreeCount}</strong><b>Đề xuất mức 3</b><span>Chờ admin ghi nhận</span></div>
+        <div><strong className="green">{improvedCount}</strong><b>Đã cải thiện</b><span>Lưu trên trình duyệt này</span></div>
+      </div>
       <SubTabs
+        className="ad-warning-tabs"
         tabs={[
-          { id: "issued", label: `Đang cảnh báo (${warnedCount})` },
           {
             id: "attention",
             label: `Sinh viên cần được chú ý (${attentionStudents.length})`,
           },
+          { id: "issued", label: `Đang cảnh báo (${warnedCount})` },
         ]}
         active={subTab}
         onChange={(id) => {
           setSubTab(id as "issued" | "attention");
           setSelected([]);
-          setSelectionMode(false);
           setWarningQueue([]);
           setWarningMenu(null);
         }}
@@ -1489,37 +2309,11 @@ function AcademicWarningsPage({
                 ? `Danh sách cảnh báo (${filtered.length})`
                 : `Danh sách sinh viên cần được chú ý (${filtered.length})`}
             </h3>
-            <p>
-              {selectionMode
-                ? "Chọn các ô bên cạnh sinh viên; nhấp chuột phải để mở thao tác."
-                : "Nhấp chuột phải vào sinh viên để mở thao tác hoặc bật chọn nhiều."}
-            </p>
+            <p>Chọn sinh viên để xử lý hàng loạt hoặc dùng nút thao tác ở từng dòng.</p>
           </div>
+        </div>
+        <div className="ad-warning-filter-panel">
           <div className="ad-warning-filters">
-            {selectionMode && (
-              <>
-                <span className="ad-warning-selection-count" aria-live="polite">
-                  Đã chọn {selected.length}
-                </span>
-                {selectedWarningTargets.length > 0 && (
-                  <button
-                    className="ad-btn-primary"
-                    onClick={issueSelectedWarnings}
-                  >
-                    Gửi cảnh báo mức 1 ({selectedWarningTargets.length})
-                  </button>
-                )}
-                <button
-                  className="ad-btn-ghost"
-                  onClick={() => {
-                    setSelected([]);
-                    setSelectionMode(false);
-                  }}
-                >
-                  Thoát chọn
-                </button>
-              </>
-            )}
             <input
               className="ad-search"
               placeholder="Tìm tên, MSSV, email..."
@@ -1547,38 +2341,43 @@ function AcademicWarningsPage({
               <option value="level-1">Mức độ 1</option>
               <option value="level-2">Mức độ 2</option>
               <option value="level-3">Mức độ 3</option>
+              <option value="proposal-2">Đề xuất mức 2</option>
+              <option value="proposal-3">Đề xuất mức 3</option>
               <option value="urgent">Chưa cảnh báo - khẩn cấp</option>
               <option value="warning">Chưa cảnh báo - cảnh báo</option>
               <option value="watch">Theo dõi</option>
             </select>
+            <select className="ad-select-sm" aria-label="Phân loại cảnh báo" value={attentionFilter} onChange={(event) => setAttentionFilter(event.target.value)}>
+              <option value="all">Mọi trạng thái</option><option value="severe">Nghiêm trọng</option><option value="tracking">Cần theo dõi</option><option value="improved">Đã cải thiện</option>
+            </select>
+            <select className="ad-select-sm" aria-label="Lọc theo GPA tích lũy" value={gpaFilter} onChange={(event) => setGpaFilter(event.target.value)}>
+              <option value="all">Tất cả GPA</option>
+              <option value="lt-1.5">GPA dưới 1.5</option>
+              <option value="lt-1.8">GPA dưới 1.8</option>
+              <option value="lt-2.0">GPA dưới 2.0</option>
+              <option value="lt-2.5">GPA dưới 2.5</option>
+              <option value="gte-2.5">GPA từ 2.5</option>
+              <option value="none">Chưa có GPA</option>
+            </select>
           </div>
+          <div className="ad-warning-export-row">
+            <button className="ad-btn-outline" onClick={() => setReportDialog(true)} disabled={!filtered.length}>Xuất báo cáo</button>
+          </div>
+          {selected.length > 0 && <div className="ad-warning-bulk-bar"><strong>{selected.length} sinh viên đã chọn</strong>{selectedWarningTargets.length > 0 && <button className="ad-btn-primary" onClick={issueSelectedWarnings}>Gửi mức 1 ({selectedWarningTargets.length})</button>}{selectedLevelTwoTargets.length > 0 && <button className="ad-btn-primary amber" onClick={confirmSelectedLevelTwo}>Xác nhận mức 2 ({selectedLevelTwoTargets.length})</button>}{selectedWorkflowTargets.length > 0 && <button className="ad-btn-outline" onClick={openSelectedWorkflow}>Cập nhật xử lý</button>}<button className="ad-btn-ghost" onClick={() => setSelected([])}>Bỏ chọn</button></div>}
         </div>
 
         <div className="ad-table-wrap">
           <table className="ad-table">
             <thead>
               <tr>
-                {selectionMode && (
-                  <th style={{ width: 42 }}>
-                    <input
-                      type="checkbox"
-                      aria-label="Chọn tất cả sinh viên đang hiển thị"
-                      checked={allVisibleSelected}
-                      onChange={() =>
-                        setSelected((current) =>
-                          allVisibleSelected
-                            ? current.filter((id) => !visibleIds.includes(id))
-                            : Array.from(new Set([...current, ...visibleIds])),
-                        )
-                      }
-                    />
-                  </th>
-                )}
+                <th className="ad-warning-check-cell"><input type="checkbox" aria-label="Chọn tất cả sinh viên đang hiển thị" checked={allVisibleSelected} onChange={() => setSelected((current) => allVisibleSelected ? current.filter((id) => !visibleIds.includes(id)) : Array.from(new Set([...current, ...visibleIds])))} /></th>
                 <th>Sinh viên</th>
                 <th>Lớp</th>
                 <th>GPA</th>
+                <th>GPA HK</th>
                 <th>Nguyên nhân</th>
                 <th>Mức độ</th>
+                <th>Xử lý</th>
                 <th>Thao tác</th>
               </tr>
             </thead>
@@ -1586,19 +2385,17 @@ function AcademicWarningsPage({
               {filtered.length === 0 && (
                 <tr>
                   <td
-                    colSpan={selectionMode ? 7 : 6}
+                    colSpan={9}
                     className="ad-warning-empty"
                   >
                     Không có sinh viên phù hợp với bộ lọc.
                   </td>
                 </tr>
               )}
-              {filtered.map((student) => {
+              {visibleRows.map((student) => {
                 const riskLevel = getLevel(student);
                 const currentLevel = getCurrentLevel(student);
-                const pendingStatus = pendingWarningChanges[student.id];
-                const isPendingImproved = pendingStatus === "active";
-                const canWarnNext = currentLevel < 3;
+                const proposedLevel = getProposedLevel(student);
 
                 return (
                   <tr
@@ -1613,22 +2410,7 @@ function AcademicWarningsPage({
                     }}
                     style={{ cursor: "context-menu" }}
                   >
-                    {selectionMode && (
-                      <td>
-                        <input
-                          type="checkbox"
-                          aria-label={`Chọn ${student.name}`}
-                          checked={selected.includes(student.id)}
-                          onChange={() =>
-                            setSelected((current) =>
-                              current.includes(student.id)
-                                ? current.filter((id) => id !== student.id)
-                                : [...current, student.id],
-                            )
-                          }
-                        />
-                      </td>
-                    )}
+                    <td className="ad-warning-check-cell"><input type="checkbox" aria-label={`Chọn ${student.name}`} checked={selected.includes(student.id)} onChange={() => setSelected((current) => current.includes(student.id) ? current.filter((id) => id !== student.id) : [...current, student.id])} /></td>
                     <td>
                       <strong className="ad-warning-student">
                         {student.name}
@@ -1646,7 +2428,9 @@ function AcademicWarningsPage({
                       >
                         {student.gpa.toFixed(2)}
                       </span>
+                      {!student.hasGradedCourses && <small className="ad-warning-no-score">chưa có điểm</small>}
                     </td>
+                    <td>{termGpaFor(student)?.toFixed(2) ?? "—"}</td>
                     <td>
                       <div className="ad-warning-reasons">
                         {getReasons(student).length > 0 ? (
@@ -1660,8 +2444,8 @@ function AcademicWarningsPage({
                     </td>
                     <td>
                       {currentLevel > 0 ? (
-                        <span className={`ad-risk-pill ${riskLevel}`}>
-                          Mức độ {currentLevel}
+                        <span className={`ad-risk-pill ${riskLevel.includes("3") ? "urgent" : riskLevel.includes("2") ? "warning" : "watch"}`}>
+                          {proposedLevel ? `Đề xuất mức ${proposedLevel}` : `Mức độ ${currentLevel}`}
                         </span>
                       ) : (
                         <span
@@ -1673,56 +2457,14 @@ function AcademicWarningsPage({
                       )}
                     </td>
                     <td>
-                      <div
-                        style={{ display: "flex", gap: 8, flexWrap: "wrap" }}
-                      >
-                        {canWarnNext &&
-                          !isPendingImproved &&
-                          currentLevel > 0 && (
-                            <button
-                              className="ad-act-btn ad-warning-action"
-                              onClick={() => void openWarningForm(student)}
-                            >
-                              Cảnh báo mức {currentLevel + 1}
-                            </button>
-                          )}
-
-                        {currentLevel === 0 && subTab === "attention" && (
-                          <button
-                            className="ad-act-btn ad-warning-action"
-                            onClick={() => void openWarningForm(student)}
-                          >
-                            Cảnh báo mức 1
-                          </button>
-                        )}
-
-                        {currentLevel > 0 &&
-                          currentLevel < 3 &&
-                          !isPendingImproved && (
-                            <button
-                              className="ad-act-btn edit"
-                              onClick={() =>
-                                updateWarningStatus(student, "active")
-                              }
-                            >
-                              Đã cải thiện
-                            </button>
-                          )}
-
-                        {isPendingImproved && (
-                          <button
-                            className="ad-act-btn edit"
-                            onClick={() =>
-                              updateWarningStatus(student, "warning")
-                            }
-                          >
-                            Hoàn tác
-                          </button>
-                        )}
-
-                        {currentLevel >= 3 && (
-                          <span className="ad-code">Đã đủ 3 mức</span>
-                        )}
+                      <span className={`ad-pill ${warningWorkflow[student.id.trim()]?.status === "improved" ? "done" : warningWorkflow[student.id.trim()]?.status === "supporting" ? "active" : "warning"}`}>
+                        {warningWorkflow[student.id.trim()]?.status === "contacted" ? "Đã liên hệ" : warningWorkflow[student.id.trim()]?.status === "supporting" ? "Đang hỗ trợ" : warningWorkflow[student.id.trim()]?.status === "improved" ? "Đã cải thiện" : "Chưa cập nhật"}
+                      </span>
+                    </td>
+                    <td>
+                      <div className="ad-warning-row-actions">
+                        <button className="ad-act-btn edit" onClick={() => { setProcessingTarget(student); setProcessingStatus("contacted"); setProcessingNote(""); }}>Xử lý</button>
+                        <button className="ad-warning-more-button" aria-label={`Thêm thao tác cho ${student.name}`} onClick={(event) => setWarningMenu({ x: event.clientX, y: event.clientY, student })}>···</button>
                       </div>
                     </td>
                   </tr>
@@ -1731,12 +2473,18 @@ function AcademicWarningsPage({
             </tbody>
           </table>
         </div>
+
+        <div className="ad-warning-pagination">
+          <span>Hiển thị {filtered.length ? (currentWarningPage - 1) * warningPageSize + 1 : 0}–{Math.min(currentWarningPage * warningPageSize, filtered.length)} trong {filtered.length} sinh viên</span>
+          <div><button disabled={currentWarningPage <= 1} onClick={() => setWarningPage((page) => Math.max(1, page - 1))}>‹</button><b>{currentWarningPage}</b><span>/ {pageCount}</span><button disabled={currentWarningPage >= pageCount} onClick={() => setWarningPage((page) => Math.min(pageCount, page + 1))}>›</button></div>
+        </div>
       </div>
 
       {warningMenu && (
         <div
           className="ad-warning-context-menu"
           ref={(node) => {
+            warningMenuRef.current = node;
             if (node) {
               const rect = node.getBoundingClientRect();
               const x = Math.min(
@@ -1762,37 +2510,29 @@ function AcademicWarningsPage({
           }}
           onClick={() => setWarningMenu(null)}
         >
-          <button
-            className="ad-warning-context-action"
-            onClick={(event) => {
-              event.stopPropagation();
-              if (selectionMode) {
-                setSelected([]);
-                setSelectionMode(false);
-              } else {
-                setSelected([]);
-                setSelectionMode(true);
-              }
-              setWarningMenu(null);
-            }}
-          >
-            <span aria-hidden="true">{selectionMode ? "☐" : "☑"}</span>{" "}
-            {selectionMode ? "Bỏ chọn" : "Chọn nhiều sinh viên"}
-          </button>
-          {getCurrentLevel(warningMenu.student) < 3 && (
+          {getCurrentLevel(warningMenu.student) < 3 && (getCurrentLevel(warningMenu.student) === 0 || getProposedLevel(warningMenu.student) > 0) && (
             <button
               className="ad-warning-context-action warning"
               style={{ color: "#d97706" }}
               onClick={() => void openWarningForm(warningMenu.student)}
             >
-              <span>⚠️</span> Cảnh báo mức{" "}
-              {getCurrentLevel(warningMenu.student) + 1}
+              <span>⚠️</span> {getProposedLevel(warningMenu.student) === 3 ? "Duyệt mức 3 · khóa" : getProposedLevel(warningMenu.student) === 2 ? "Xác nhận mức 2" : `Cảnh báo mức ${getCurrentLevel(warningMenu.student) + 1}`}
             </button>
           )}
 
+          <button className="ad-warning-context-action" onClick={() => void openAcademicDetail(warningMenu.student)}>
+            <span>▤</span> Chi tiết học tập
+          </button>
+          <button className="ad-warning-context-action" onClick={() => { setProcessingTarget(warningMenu.student); setProcessingStatus("contacted"); setProcessingNote(""); }}>
+            <span>✎</span> Cập nhật xử lý
+          </button>
+          <button className="ad-warning-context-action" onClick={() => onSendStudentNotice(warningMenu.student)}>
+            <span>✉</span> Gửi thông báo riêng
+          </button>
+
           {getCurrentLevel(warningMenu.student) > 0 &&
             getCurrentLevel(warningMenu.student) < 3 &&
-            pendingWarningChanges[warningMenu.student.id] !== "active" && (
+            warningWorkflow[warningMenu.student.id.trim()]?.status !== "improved" && (
               <button
                 className="ad-warning-context-action"
                 onClick={() =>
@@ -1803,7 +2543,7 @@ function AcademicWarningsPage({
               </button>
             )}
 
-          {pendingWarningChanges[warningMenu.student.id] === "active" && (
+          {warningWorkflow[warningMenu.student.id.trim()]?.status === "improved" && (
             <button
               className="ad-warning-context-action"
               onClick={() =>
@@ -1813,6 +2553,55 @@ function AcademicWarningsPage({
               <span>↩</span> Hoàn tác
             </button>
           )}
+        </div>
+      )}
+
+      {processingTarget && (
+        <div className="ad-modal-bg" onClick={() => !processingSaving && setProcessingTarget(null)}>
+          <div className="ad-modal" style={{ maxWidth: 520, width: "94vw" }} onClick={(event) => event.stopPropagation()}>
+            <div className="ad-modal-header"><div><h3 style={{ margin: 0 }}>Theo dõi xử lý cảnh báo</h3><p style={{ margin: "5px 0 0", color: "#64748b", fontSize: ".82rem" }}>{processingTarget.name} · {processingTarget.id}</p></div><button className="ad-modal-close" onClick={() => !processingSaving && setProcessingTarget(null)}>✕</button></div>
+            <div className="ad-modal-body">
+              <label style={{ display: "block", fontWeight: 700, fontSize: ".82rem", marginBottom: 7 }}>Trạng thái xử lý</label>
+              <select className="ad-select-sm" style={{ width: "100%", marginBottom: 14 }} value={processingStatus} onChange={(event) => setProcessingStatus(event.target.value)}>
+                <option value="contacted">Đã liên hệ</option><option value="supporting">Đang hỗ trợ</option><option value="improved">Đã cải thiện</option>
+              </select>
+              <label style={{ display: "block", fontWeight: 700, fontSize: ".82rem", marginBottom: 7 }}>Ghi chú và ngày cập nhật</label>
+              <textarea className="ad-form-input" rows={4} style={{ width: "100%", resize: "vertical", fontFamily: "inherit" }} placeholder="Ghi nội dung đã trao đổi hoặc kế hoạch hỗ trợ..." value={processingNote} onChange={(event) => setProcessingNote(event.target.value)} />
+              <div style={{ marginTop: 8, color: "#64748b", fontSize: ".78rem" }}>Ngày cập nhật sẽ được lưu tự động khi bấm Lưu.</div>
+            </div>
+            <div className="ad-modal-footer"><button className="ad-btn-outline" onClick={() => setProcessingTarget(null)} disabled={processingSaving}>Hủy</button><button className="ad-btn-primary" onClick={() => void saveWorkflowStatus()} disabled={processingSaving}>{processingSaving ? "Đang lưu..." : "Lưu xử lý"}</button></div>
+          </div>
+        </div>
+      )}
+
+      {detailTarget && (
+        <div className="ad-modal-bg" onClick={() => setDetailTarget(null)}>
+          <div className="ad-modal" style={{ maxWidth: 1100, width: "96vw" }} onClick={(event) => event.stopPropagation()}>
+            <div className="ad-modal-header"><div><h3 style={{ margin: 0 }}>Chi tiết cảnh báo học vụ</h3><p style={{ margin: "5px 0 0", color: "#64748b", fontSize: ".82rem" }}>{detailTarget.name} · {detailTarget.id} · {detailTarget.class}</p></div><button className="ad-modal-close" onClick={() => setDetailTarget(null)}>✕</button></div>
+            <div className="ad-modal-body">
+              <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 14 }}>
+                <span className="ad-risk-pill warning">Mức hiện tại: {getCurrentLevel(detailTarget) || "Chưa phát"}</span>
+                <span className="ad-risk-pill watch">GPA tích lũy: {Number(detailTarget.gpa).toFixed(2)}</span>
+                <span className="ad-risk-pill watch">GPA {warningTermId}: {termGpaFor(detailTarget)?.toFixed(2) ?? "—"}</span>
+                <span className="ad-risk-pill urgent">Môn chưa đạt ({warningTermId}): {failedCountFor(detailTarget) ?? "chưa có dữ liệu"}</span>
+                <span className="ad-risk-pill urgent">{getReasons(detailTarget).join(" · ") || "Không có nguyên nhân tự động"}</span>
+              </div>
+              {detailLoading && <p>Đang tải bảng điểm các học kỳ...</p>}
+              {detailError && <p role="alert" style={{ color: "#b91c1c" }}>{detailError}</p>}
+              {!detailLoading && !detailError && detailRows.length === 0 && <p style={{ color: "#64748b", textAlign: "center", padding: 24 }}>API chưa trả về học phần nào cho sinh viên này.</p>}
+              {!detailLoading && detailRows.length > 0 && <div className="ad-table-wrap"><table className="ad-table"><thead><tr><th>Năm học</th><th>Học kỳ</th><th>Mã HP</th><th>Tên HP</th><th>TC</th><th>Điểm hệ 10</th><th>Điểm hệ 4</th><th>Kết quả</th></tr></thead><tbody>{detailRows.map((course, index) => { const status = apiCoursePassStatus(course); const courseName = plainApiText(course.CurriculumName || course.CurriculumNamePrint) || "—"; return <tr key={`${course.StudyUnitID ?? course.CurriculumID ?? index}-${index}`}><td>{course.YearStudy || course._year || "—"}</td><td>{course.TermID || course._term || "—"}</td><td>{course.StudyUnitID || course.CurriculumID || "—"}</td><td>{courseName}</td><td>{course.Credits ?? "—"}</td><td>{course.DiemTK_10 ?? course.TB_HK_10 ?? "—"}</td><td>{course.DiemTK_4 ?? course.TB_HK_4 ?? "—"}</td><td>{status === true ? "Đạt" : status === false ? "Chưa đạt" : "Chưa có điểm"}</td></tr>; })}</tbody></table></div>}
+              {warningWorkflow[detailTarget.id.trim()] && <div style={{ marginTop: 14, padding: 12, borderRadius: 9, background: "#f8fafc", color: "#475569", fontSize: ".82rem" }}><strong>Trạng thái xử lý:</strong> {warningWorkflow[detailTarget.id.trim()].status} · {warningWorkflow[detailTarget.id.trim()].updatedAt ? new Date(warningWorkflow[detailTarget.id.trim()].updatedAt!).toLocaleString("vi-VN") : ""}<div>{warningWorkflow[detailTarget.id.trim()].note}</div></div>}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {reportDialog && (
+        <div className="ad-modal-bg" onClick={() => setReportDialog(false)}>
+          <div className="ad-modal" style={{ maxWidth: 430, width: "92vw" }} onClick={(event) => event.stopPropagation()}>
+            <div className="ad-modal-header"><div><h3 style={{ margin: 0 }}>Xuất báo cáo cảnh báo</h3><p style={{ margin: "5px 0 0", color: "#64748b", fontSize: ".82rem" }}>Theo bộ lọc đang chọn</p></div><button className="ad-modal-close" onClick={() => setReportDialog(false)}>✕</button></div>
+            <div className="ad-modal-body"><p>{filtered.length} sinh viên · {classFilter === "all" ? "Tất cả lớp" : classFilter} · {warningYearStudy} · {warningTermId}</p><div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}><button className="ad-btn-outline" onClick={() => { setReportDialog(false); exportWarningReport("doc", "application/msword"); }}>Xuất Word</button><button className="ad-btn-primary" onClick={() => { setReportDialog(false); exportWarningReport("xls", "application/vnd.ms-excel"); }}>Xuất Excel</button></div></div>
+          </div>
         </div>
       )}
 
@@ -1891,18 +2680,18 @@ function AcademicWarningsPage({
                 {[
                   {
                     level: 1,
-                    title: "Chỉ gửi thông báo cảnh báo",
-                    desc: "Sinh viên và cố vấn học tập được thông báo, chưa bị hạn chế gì.",
+                    title: "Cảnh báo tự động theo GPA",
+                    desc: "Khi GPA tích lũy dưới ngưỡng năm học; cảnh báo được lưu trên trình duyệt này.",
                   },
                   {
                     level: 2,
-                    title: "Giới hạn đăng ký học phần",
-                    desc: `Chỉ được đăng ký tối đa ${2} học phần/học kỳ để tập trung cải thiện điểm.`,
+                    title: "Cần theo dõi",
+                    desc: "Gợi ý khi GPA tiếp tục thấp; admin kiểm tra và xác nhận mức này.",
                   },
                   {
                     level: 3,
-                    title: "Chuyển trạng thái Thôi học",
-                    desc: 'Tài khoản chuyển "Thôi học" ngay và tự động bị xóa khỏi hệ thống sau 60 ngày.',
+                    title: "Đề xuất khóa tài khoản",
+                    desc: "Admin xác nhận. Khi cảnh báo không dùng DB, thao tác chỉ được lưu trên trình duyệt.",
                   },
                 ].map((row) => {
                   const isActive = nextWarningLevel === row.level;
@@ -2052,9 +2841,7 @@ function AcademicWarningsPage({
                         fontSize: "0.78rem",
                       }}
                     >
-                      <strong>Mức độ 3:</strong> sau khi gửi thành công, hệ
-                      thống tự động chuyển sinh viên thành{" "}
-                      <strong>Thôi học</strong>.
+                      <strong>Mức độ 3:</strong> chỉ ghi nhận mức cảnh báo trên trình duyệt này; không khóa tài khoản máy chủ khi đã ngắt DB.
                     </div>
                   )}
                 </div>
@@ -2102,7 +2889,7 @@ function AcademicWarningsPage({
                   {warningSaving
                     ? "Đang lưu..."
                     : nextWarningLevel === 3
-                      ? "Gửi Mức độ 3 & chuyển Thôi học"
+                      ? "Ghi nhận Mức độ 3"
                       : `Gửi Mức độ ${nextWarningLevel}`}
                 </button>
               )}
@@ -2117,23 +2904,238 @@ function AcademicWarningsPage({
 }
 
 /* ── STUDENTS PAGE ── */
+const API_CLASS_IDS = [
+  "ITK46A", "ITK46B", "ITK47A", "ITK47B", "ITK47C",
+  "ITK48A", "ITK48B", "ITK49A", "ITK49B", "ITK49C",
+];
+
+function academicNumber(value: unknown): number | null {
+  if (value == null || String(value).trim() === "") return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+
+function plainApiText(value: unknown): string {
+  return String(value ?? "")
+    .replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, "")
+    .replace(/<br\s*\/?\s*>/gi, " ")
+    .replace(/<\/?[^>]+>/g, " ")
+    .replace(/&nbsp;|&#160;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&#(\d+);/g, (_match, code: string) => String.fromCodePoint(Number(code)))
+    .replace(/&#x([\da-f]+);/gi, (_match, code: string) => String.fromCodePoint(parseInt(code, 16)))
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function apiCoursePassStatus(course: any): boolean | null {
+  const marker = String(course.IsPass ?? "").trim().toLocaleLowerCase("vi-VN");
+  if (["x", "1", "true", "yes", "đạt", "dat"].includes(marker)) return true;
+  if (["0", "false", "no", "f", "fail", "không đạt", "khong dat"].includes(marker)) return false;
+  const score10 = academicNumber(course.DiemTK_10 ?? course.TB_HK_10);
+  if (score10 != null) return score10 >= 4;
+  const score4 = academicNumber(course.DiemTK_4 ?? course.TB_HK_4);
+  if (score4 != null) return score4 >= 1;
+  return null;
+}
+
+type AcademicGradeRow = {
+  StudentID: string;
+  FirstName?: string;
+  HoLot?: string;
+  LastName?: string;
+  AverageScore4?: number | null;
+  AverageGatherScore4?: number | null;
+  AverageGatherScore?: number | null;
+  STC?: number | null;
+  ClassStudentID: string;
+};
+
+function mergeAcademicWarningStudents(
+  gradeRows: AcademicGradeRow[],
+): StudentAccount[] {
+  return gradeRows.map((row) => {
+    const id = String(row.StudentID ?? "").trim();
+    const cohort = Number(/ITK(\d{2})/.exec(row.ClassStudentID)?.[1] ?? 0);
+    const rawGpa = row.AverageGatherScore4;
+    const hasGpa = rawGpa != null && String(rawGpa).trim() !== "" && Number.isFinite(Number(rawGpa));
+    const apiGpa = hasGpa ? Number(rawGpa) : 0;
+    return {
+      id,
+      name: [row.FirstName, row.HoLot, row.LastName].filter(Boolean).join(" ") || id,
+      email: "",
+      password: "",
+      major: "",
+      faculty: "",
+      year: cohort ? Math.max(1, Math.min(4, 50 - cohort)) : 0,
+      gpa: Number.isFinite(apiGpa) ? apiGpa : 0,
+      hasGradedCourses: hasGpa,
+      credits: Number(row.STC ?? 0),
+      attendance: 100,
+      class: row.ClassStudentID,
+      failedCourses: 0,
+      debtCredits: 0,
+      dGrades: 0,
+      warningLevel: 0,
+      status: "active",
+      createdAt: "",
+    } as StudentAccount;
+  });
+}
+
 function StudentsPage({
   students,
+  academicGrades,
   faculties,
   majors,
   classGroups,
+  onSendStudentNotice,
   onAdd,
   onUpdate,
   onDelete,
 }: {
   students: StudentAccount[];
+  academicGrades: AcademicGradeRow[];
   faculties: Faculty[];
   majors: Major[];
   classGroups: ClassGroup[];
+  onSendStudentNotice: (student: StudentAccount) => void;
   onAdd: (s: StudentAccount) => Promise<boolean> | void;
   onUpdate: (s: StudentAccount) => Promise<boolean> | void;
   onDelete: (id: string) => void;
 }) {
+  const [apiClassId, setApiClassId] = useState("all");
+  const [apiStudents, setApiStudents] = useState<any[]>([]);
+  const [apiStudentSearch, setApiStudentSearch] = useState("");
+  const [apiLoading, setApiLoading] = useState(false);
+  const [apiError, setApiError] = useState("");
+  const [apiReloadKey, setApiReloadKey] = useState(0);
+  const [showApiStudentExport, setShowApiStudentExport] = useState(false);
+  const [apiContextMenu, setApiContextMenu] = useState<{ x: number; y: number; student: any } | null>(null);
+  const [apiDetailStudent, setApiDetailStudent] = useState<any | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    const loadClassRoster = async () => {
+      setApiLoading(true);
+      setApiError("");
+      try {
+        const classIds = apiClassId === "all" ? API_CLASS_IDS : [apiClassId];
+        const rosters = await Promise.all(classIds.map(async (classId) => {
+          const response = await fetch(
+            `http://${window.location.hostname}:5000/api/academia/sinhvien-theo-lop`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ Id: classId }),
+              signal: controller.signal,
+            },
+          );
+          const result = await response.json().catch(() => ({}));
+          if (!response.ok || result.ok === false) {
+            throw new Error(result.message || result.Message || `API lỗi ${response.status} khi tải lớp ${classId}`);
+          }
+          const rows = Array.isArray(result)
+            ? result
+            : Array.isArray(result.body)
+              ? result.body
+              : Array.isArray(result.data)
+                ? result.data
+                : [];
+          return rows;
+        }));
+        const uniqueStudents = new Map<string, any>();
+        for (const student of rosters.flat()) {
+          const studentId = String(student.StudentID ?? student.StudentId ?? "").trim();
+          if (studentId) uniqueStudents.set(studentId, student);
+        }
+        setApiStudents(Array.from(uniqueStudents.values()));
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        setApiStudents([]);
+        setApiError(
+          error instanceof Error ? error.message : "Không thể tải danh sách từ API đào tạo.",
+        );
+      } finally {
+        if (!controller.signal.aborted) setApiLoading(false);
+      }
+    };
+    void loadClassRoster();
+    return () => controller.abort();
+  }, [apiClassId, apiReloadKey]);
+  const filteredApiStudents = apiStudents.filter((student) => {
+    const query = apiStudentSearch.trim().toLocaleLowerCase("vi-VN");
+    if (!query) return true;
+    const name = String(
+      student.StudentNameWithoutID ??
+        student.StudentName ??
+        [student.FirstName, student.LastName].filter(Boolean).join(" ") ??
+        "",
+    ).toLocaleLowerCase("vi-VN");
+    const id = String(student.StudentID ?? student.StudentId ?? "").toLocaleLowerCase("vi-VN");
+    return name.includes(query) || id.includes(query);
+  });
+  const cumulativeGpaByStudent = new Map(
+    academicGrades.map((row) => [String(row.StudentID ?? "").trim(), row.AverageGatherScore4 ?? row.AverageGatherScore]),
+  );
+  const displayGpa = (studentId: unknown) => {
+    const value = cumulativeGpaByStudent.get(String(studentId ?? "").trim());
+    if (value == null || String(value).trim() === "") return "Chưa có GPA";
+    const gpa = Number(value);
+    return Number.isFinite(gpa) ? gpa.toFixed(2) : "Chưa có GPA";
+  };
+  const apiStudentId = (student: any) => String(student.StudentID ?? student.StudentId ?? "").trim();
+  const apiStudentName = (student: any) => String(student.StudentNameWithoutID ?? student.StudentName ?? [student.FirstName, student.HoLot, student.LastName].filter(Boolean).join(" ") ?? "").trim();
+  const openStudentNotice = (student: any) => {
+    const id = apiStudentId(student);
+    const account = students.find((item) => item.id.trim() === id);
+    const name = apiStudentName(student) || account?.name || id;
+    onSendStudentNotice(account ?? {
+      id,
+      name,
+      email: String(student.Email ?? student.email ?? ""),
+      password: "",
+      major: String(student.StudyProgramID ?? ""),
+      faculty: "",
+      year: 1,
+      gpa: 0,
+      hasGradedCourses: false,
+      credits: 0,
+      attendance: 0,
+      class: String(student.ClassStudentID ?? (apiClassId === "all" ? "" : apiClassId)),
+      status: "active",
+      createdAt: "",
+    });
+    setApiContextMenu(null);
+  };
+  const exportApiStudentList = (extension: "doc" | "xls", mimeType: string) => {
+    const headers = ["MSSV", "Họ và tên", "Giới tính", "Ngày sinh", "Lớp", "Chương trình", "GPA tích lũy"];
+    const escape = (value: unknown) => String(value ?? "—").replace(/[&<>\"]/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" })[char] || char);
+    const rows = filteredApiStudents.map((student) => [
+      student.StudentID ?? student.StudentId ?? "—",
+      student.StudentNameWithoutID ?? student.StudentName ?? ([student.FirstName, student.LastName].filter(Boolean).join(" ") || "—"),
+      student.Gender ?? student.gender ?? "—",
+      student.BirthDay ?? student.Birthday ?? "—",
+      student.ClassStudentID ?? (apiClassId === "all" ? "—" : apiClassId),
+      student.StudyProgramID ?? "—",
+      displayGpa(student.StudentID ?? student.StudentId),
+    ]);
+    const table = `<table border="1"><thead><tr>${headers.map((item) => `<th>${escape(item)}</th>`).join("")}</tr></thead><tbody>${rows.map((row) => `<tr>${row.map((cell) => `<td>${escape(cell)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+    const title = apiClassId === "all" ? "Tất cả lớp" : `Lớp ${apiClassId}`;
+    const html = `<html><head><meta charset="utf-8"></head><body><h2>DANH SÁCH SINH VIÊN</h2><p>${escape(title)} · ${filteredApiStudents.length} sinh viên${apiStudentSearch.trim() ? ` · Từ khóa: ${escape(apiStudentSearch.trim())}` : ""}</p>${table}</body></html>`;
+    const blob = new Blob(["\ufeff", html], { type: `${mimeType};charset=utf-8` });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `danh-sach-sinh-vien-${apiClassId === "all" ? "tat-ca-lop" : apiClassId}.${extension}`;
+    link.click();
+    URL.revokeObjectURL(url);
+    setShowApiStudentExport(false);
+  };
+
   const [search, setSearch] = useState("");
   const [studentListReveal, setStudentListReveal] = useState(0);
   const [fac, setFac] = useState("all");
@@ -2186,7 +3188,6 @@ function StudentsPage({
   const [warnNote, setWarnNote] = useState("");
   const nextWarningLevel = Math.min(
     Math.max(
-      Number(warnTarget?.warningLevel ?? 0),
       ...warningHistory.map((x) => Number(x.MucDo) || 0),
     ) + 1,
     4,
@@ -2344,16 +3345,11 @@ function StudentsPage({
     setWarningHistory([]);
     setWarningLoading(true);
     try {
-      const API_BASE = `http://${window.location.hostname}:5000`;
-      const response = await fetch(
-        `${API_BASE}/api/sinhvien/${encodeURIComponent(student.id)}/canhbao`,
-      );
-      if (!response.ok) throw new Error("Không thể lấy lịch sử cảnh báo");
-      const data = await response.json();
-      setWarningHistory(Array.isArray(data) ? data : (data.history ?? []));
+      const stored = JSON.parse(localStorage.getItem("academic-warning-history-v1") || "{}");
+      setWarningHistory(Array.isArray(stored[student.id.trim()]) ? stored[student.id.trim()] : []);
     } catch (error) {
       console.error("❌ Lỗi lấy lịch sử cảnh báo:", error);
-      showToast("Không lấy được lịch sử cảnh báo từ máy chủ.");
+      showToast("Không đọc được lịch sử cảnh báo trên trình duyệt.");
     } finally {
       setWarningLoading(false);
     }
@@ -2363,30 +3359,24 @@ function StudentsPage({
     if (!warnTarget || warningSaving || nextWarningLevel > 3) return;
     setWarningSaving(true);
     try {
-      const API_BASE = `http://${window.location.hostname}:5000`;
-      const response = await fetch(
-        `${API_BASE}/api/sinhvien/${encodeURIComponent(warnTarget.id)}/canhbao`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            ...adminAuthHeaders(),
-          },
-          body: JSON.stringify({ GhiChu: warnNote.trim() || null }),
-        },
-      );
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok)
-        throw new Error(data.message || "Gửi cảnh báo thất bại");
-      const savedLevel = Number(data.MucDo ?? data.mucDo ?? nextWarningLevel);
+      const savedLevel = nextWarningLevel;
       const savedNote = warnNote.trim() || null;
+      const audit = JSON.parse(localStorage.getItem("academic-warning-history-v1") || "{}");
+      const record = { MucDo: savedLevel, GhiChu: savedNote, NgayCanhBao: new Date().toISOString() };
+      audit[warnTarget.id.trim()] = [...(audit[warnTarget.id.trim()] ?? []), record];
+      localStorage.setItem("academic-warning-history-v1", JSON.stringify(audit));
+      const levels = JSON.parse(localStorage.getItem("academic-warning-levels-v1") || "{}");
+      levels[warnTarget.id.trim()] = savedLevel;
+      localStorage.setItem("academic-warning-levels-v1", JSON.stringify(levels));
+      const metadata = JSON.parse(localStorage.getItem("academic-warning-meta-v1") || "{}");
+      metadata[warnTarget.id.trim()] = { level: savedLevel, createdAt: record.NgayCanhBao };
+      localStorage.setItem("academic-warning-meta-v1", JSON.stringify(metadata));
       setWarningHistory((prev) => [
         ...prev,
         {
-          MaCanhBao: data.MaCanhBao ?? data.maCanhBao,
           MucDo: savedLevel,
           GhiChu: savedNote,
-          NgayCanhBao: data.NgayCanhBao ?? new Date().toISOString(),
+          NgayCanhBao: record.NgayCanhBao,
         },
       ]);
       const updatedStudent = {
@@ -2394,15 +3384,14 @@ function StudentsPage({
         warningLevel: savedLevel,
         status:
           savedLevel >= 3
-            ? ("dropout" as StudentAccount["status"])
+            ? ("suspended" as StudentAccount["status"])
             : ("warning" as StudentAccount["status"]),
       };
-      onUpdate(updatedStudent);
       setDetail(savedLevel >= 3 ? updatedStudent : detail);
       showToast(
         savedLevel >= 3
-          ? `Đã gửi Mức độ 3. ${warnTarget.name} đã chuyển sang Thôi học.`
-          : `Đã gửi Mức độ ${savedLevel} cho ${warnTarget.name}.`,
+          ? `Đã ghi nhận Mức độ 3 trên trình duyệt. Tài khoản ${warnTarget.name} chưa bị khóa trên máy chủ.`
+          : `Đã ghi nhận Mức độ ${savedLevel} cho ${warnTarget.name} trên trình duyệt.`,
       );
       setWarnTarget(null);
       setWarnNote("");
@@ -2418,6 +3407,113 @@ function StudentsPage({
 
   return (
     <div className="ad-page">
+      <div className="ad-card" style={{ marginBottom: 20 }}>
+        <div className="ad-card-header">
+          <div>
+            <h3 className="ad-card-title">Quản lý sinh viên theo lớp · API Đào tạo</h3>
+          </div>
+          <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+            <input
+              className="ad-search"
+              aria-label="Lọc sinh viên theo tên hoặc MSSV"
+              placeholder="Tìm theo tên hoặc MSSV..."
+              value={apiStudentSearch}
+              onChange={(event) => setApiStudentSearch(event.target.value)}
+            />
+            <select
+              className="ad-select-sm"
+              aria-label="Lọc danh sách theo lớp"
+              value={apiClassId}
+              onChange={(event) => setApiClassId(event.target.value)}
+            >
+              <option value="all">Tất cả sinh viên</option>
+              {API_CLASS_IDS.map((classId) => (
+                <option key={classId} value={classId}>{classId}</option>
+              ))}
+            </select>
+            <button className="ad-btn-outline" onClick={() => setApiReloadKey((key) => key + 1)} disabled={apiLoading}>
+              {apiLoading ? "Đang tải..." : "↻ Tải lại"}
+            </button>
+            <button className="ad-btn-outline" onClick={() => setShowApiStudentExport(true)} disabled={apiLoading || !filteredApiStudents.length}>
+              Xuất danh sách
+            </button>
+          </div>
+        </div>
+        {apiError ? (
+          <div role="alert" style={{ padding: "8px 12px", color: "#b91c1c", background: "#fef2f2", borderRadius: 8, fontSize: "0.82rem" }}>
+            {apiError} <button className="ad-btn-outline" onClick={() => setApiReloadKey((key) => key + 1)} style={{ marginLeft: 8 }}>Thử lại</button>
+          </div>
+        ) : (
+          <div className="ad-table-wrap">
+            <table className="ad-table">
+              <thead><tr><th>MSSV</th><th>Họ tên</th><th>Giới tính</th><th>Ngày sinh</th><th>Lớp</th><th>Chương trình</th><th>GPA tích lũy</th></tr></thead>
+              <tbody>
+                {apiLoading && <tr><td colSpan={7} style={{ textAlign: "center", padding: 24, color: "#64748b" }}>Đang tải danh sách sinh viên...</td></tr>}
+                {!apiLoading && filteredApiStudents.length === 0 && <tr><td colSpan={7} style={{ textAlign: "center", padding: 24, color: "#64748b" }}>{apiStudents.length === 0 ? apiClassId === "all" ? "Không có dữ liệu sinh viên." : `Không có sinh viên trong lớp ${apiClassId}.` : "Không tìm thấy sinh viên phù hợp."}</td></tr>}
+                {!apiLoading && filteredApiStudents.map((student, index) => (
+                  <tr key={`${student.StudentID ?? student.StudentId ?? index}`} onContextMenu={(event) => { event.preventDefault(); setApiContextMenu({ x: Math.min(event.clientX, window.innerWidth - 245), y: Math.min(event.clientY, window.innerHeight - 112), student }); }} title="Nhấn chuột phải để xem thông tin hoặc gửi thông báo">
+                    <td><span className="ad-code">{student.StudentID ?? student.StudentId ?? "—"}</span></td>
+                    <td style={{ fontWeight: 600, color: "#0f172a" }}>{student.StudentNameWithoutID ?? student.StudentName ?? [student.FirstName, student.LastName].filter(Boolean).join(" ") ?? "—"}</td>
+                    <td>{student.Gender ?? student.gender ?? "—"}</td>
+                    <td>{student.BirthDay ?? student.Birthday ?? "—"}</td>
+                    <td>{student.ClassStudentID ?? (apiClassId === "all" ? "—" : apiClassId)}</td>
+                    <td>{student.StudyProgramID ?? "—"}</td>
+                    <td>{displayGpa(student.StudentID ?? student.StudentId)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+      {apiContextMenu && <div className="ad-warning-context-backdrop" onClick={() => setApiContextMenu(null)} onContextMenu={(event) => { event.preventDefault(); setApiContextMenu(null); }}>
+        <div className="ad-warning-context-menu" style={{ left: apiContextMenu.x, top: apiContextMenu.y }} onClick={(event) => event.stopPropagation()}>
+          <div className="ad-warning-context-title">{apiStudentName(apiContextMenu.student) || apiStudentId(apiContextMenu.student)}</div>
+          <button type="button" className="ad-warning-context-action" onClick={() => { setApiDetailStudent(apiContextMenu.student); setApiContextMenu(null); }}><Icon path="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7zm10 3a3 3 0 100-6 3 3 0 000 6z" size={17} />Xem thông tin sinh viên</button>
+          <button type="button" className="ad-warning-context-action" onClick={() => openStudentNotice(apiContextMenu.student)}><Icon path="M22 2 11 13m11-11-7 20-4-9-9-4 20-7z" size={17} />Gửi thông báo riêng</button>
+        </div>
+      </div>}
+      {apiDetailStudent && <div className="ad-modal-bg" onClick={() => setApiDetailStudent(null)}>
+        <div className="ad-modal" style={{ maxWidth: 600 }} onClick={(event) => event.stopPropagation()}>
+          <div className="ad-modal-header"><div><h3 style={{ margin: 0 }}>Thông tin sinh viên</h3><p style={{ margin: "4px 0 0", color: "#64748b", fontSize: ".82rem" }}>{apiStudentId(apiDetailStudent)}</p></div><button className="ad-modal-close" onClick={() => setApiDetailStudent(null)} aria-label="Đóng">✕</button></div>
+          <div className="ad-modal-body"><div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "16px 22px" }}>
+            {[["Họ và tên", apiStudentName(apiDetailStudent)], ["Mã sinh viên", apiStudentId(apiDetailStudent)], ["Lớp", apiDetailStudent.ClassStudentID ?? (apiClassId === "all" ? "—" : apiClassId)], ["Giới tính", apiDetailStudent.Gender ?? apiDetailStudent.gender ?? "—"], ["Ngày sinh", apiDetailStudent.BirthDay ?? apiDetailStudent.Birthday ?? "—"], ["Chương trình", apiDetailStudent.StudyProgramID ?? "—"], ["GPA tích lũy", displayGpa(apiStudentId(apiDetailStudent))], ["Tín chỉ tích lũy", apiDetailStudent.STC ?? apiDetailStudent.Credits ?? "—"]].map(([label, value]) => <div key={label}><small style={{ display: "block", color: "#8290a4", marginBottom: 4 }}>{label}</small><strong style={{ color: "#26344b", fontSize: ".9rem", overflowWrap: "anywhere" }}>{String(value ?? "—")}</strong></div>)}
+          </div></div>
+          <div className="ad-modal-footer"><button className="ad-btn-outline" onClick={() => setApiDetailStudent(null)}>Đóng</button><button className="ad-btn-primary" onClick={() => { const student = apiDetailStudent; setApiDetailStudent(null); openStudentNotice(student); }}>Gửi thông báo</button></div>
+        </div>
+      </div>}
+      {showApiStudentExport && (
+        <div className="ad-modal-bg" onClick={() => setShowApiStudentExport(false)}>
+          <div className="ad-modal" style={{ maxWidth: 430, width: "92vw", fontFamily: "inherit" }} onClick={(event) => event.stopPropagation()}>
+            <div className="ad-modal-header">
+              <div>
+                <h3 style={{ margin: 0 }}>Xuất danh sách sinh viên</h3>
+                <p style={{ margin: "5px 0 0", color: "#64748b", fontSize: ".82rem", fontWeight: 400 }}>Chọn định dạng tệp muốn tải xuống</p>
+              </div>
+              <button className="ad-modal-close" onClick={() => setShowApiStudentExport(false)} aria-label="Đóng">✕</button>
+            </div>
+            <div className="ad-modal-body" style={{ padding: 20 }}>
+              <div style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 10, padding: "12px 14px", marginBottom: 16, color: "#475569", fontSize: ".84rem", lineHeight: 1.6 }}>
+                <strong style={{ color: "#0f172a" }}>{filteredApiStudents.length} sinh viên</strong>
+                <span> · {apiClassId === "all" ? "Tất cả lớp" : `Lớp ${apiClassId}`}</span>
+                {apiStudentSearch.trim() && <div>Từ khóa: “{apiStudentSearch.trim()}”</div>}
+              </div>
+              <div style={{ display: "grid", gap: 10 }}>
+                <button className="ad-btn-outline" style={{ display: "flex", alignItems: "center", gap: 12, justifyContent: "flex-start", width: "100%", padding: "12px 14px", borderRadius: 10, textAlign: "left" }} onClick={() => exportApiStudentList("doc", "application/msword")}>
+                  <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><rect x="5" y="3" width="18" height="26" rx="3" fill="#2b579a"/><path d="M18 3v7h7" fill="#d7e5f7"/><path d="M1 10h16v13H1z" fill="#185abd"/><path d="m5 13 2 7 2-5 2 5 2-7" fill="none" stroke="white" strokeWidth="1.8" strokeLinejoin="round"/></svg>
+                  <span><strong style={{ display: "block", color: "#0f172a", fontSize: ".9rem" }}>Microsoft Word</strong><span style={{ color: "#64748b", fontSize: ".78rem" }}>Tài liệu (.doc)</span></span>
+                </button>
+                <button className="ad-btn-outline" style={{ display: "flex", alignItems: "center", gap: 12, justifyContent: "flex-start", width: "100%", padding: "12px 14px", borderRadius: 10, textAlign: "left" }} onClick={() => exportApiStudentList("xls", "application/vnd.ms-excel")}>
+                  <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><rect x="5" y="3" width="22" height="26" rx="3" fill="#217346"/><path d="M2 10h15v13H2z" fill="#185c37"/><path d="m6 13 2.2 3.5L6 20h2.1l1.2-2 1.3 2h2.1l-2.2-3.5 2.1-3.5h-2.1l-1.2 2-1.2-2z" fill="white"/><path d="M19 11h5M19 16h5M19 21h5" stroke="#d7f0e0" strokeWidth="1.5"/></svg>
+                  <span><strong style={{ display: "block", color: "#0f172a", fontSize: ".9rem" }}>Microsoft Excel</strong><span style={{ color: "#64748b", fontSize: ".78rem" }}>Bảng tính (.xls)</span></span>
+                </button>
+              </div>
+              <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 16 }}><button className="ad-btn-outline" onClick={() => setShowApiStudentExport(false)}>Hủy</button></div>
+            </div>
+          </div>
+        </div>
+      )}
+      {false && <Fragment>
       <div className="ad-card">
         <div className="ad-card-header">
           <h3 className="ad-card-title">
@@ -2711,7 +3807,7 @@ function StudentsPage({
                   <label>Mật khẩu</label>
                   <input
                     className="ad-form-input"
-                    type="password"
+                    type={editing ? "text" : "password"}
                     required={!editing}
                     value={form.password || ""}
                     onChange={(e) =>
@@ -3189,7 +4285,7 @@ function StudentsPage({
               >
                 <span>👤</span> Xem chi tiết
               </button>
-              {Number(ctxMenu.student.warningLevel ?? 0) < 3 ? (
+              {localWarningLevel(ctxMenu.student.id) < 3 ? (
                 <button
                   onClick={() => {
                     void openWarning(ctxMenu.student);
@@ -3216,7 +4312,7 @@ function StudentsPage({
                   }
                 >
                   <span>⚠️</span> Cảnh báo mức{" "}
-                  {Number(ctxMenu.student.warningLevel ?? 0) + 1}
+                  {localWarningLevel(ctxMenu.student.id) + 1}
                 </button>
               ) : (
                 <div
@@ -3340,18 +4436,18 @@ function StudentsPage({
                 {[
                   {
                     level: 1,
-                    title: "Chỉ gửi thông báo cảnh báo",
-                    desc: "Sinh viên và cố vấn học tập được thông báo, chưa bị hạn chế gì.",
+                    title: "Cảnh báo tự động theo GPA",
+                    desc: "Khi GPA tích lũy dưới ngưỡng năm học; cảnh báo được lưu trên trình duyệt này.",
                   },
                   {
                     level: 2,
-                    title: "Giới hạn đăng ký học phần",
-                    desc: `Chỉ được đăng ký tối đa ${2} học phần/học kỳ để tập trung cải thiện điểm.`,
+                    title: "Cần theo dõi",
+                    desc: "Gợi ý khi GPA tiếp tục thấp; admin kiểm tra và xác nhận mức này.",
                   },
                   {
                     level: 3,
-                    title: "Chuyển trạng thái Thôi học",
-                    desc: 'Tài khoản chuyển "Thôi học" ngay và tự động bị xóa khỏi hệ thống sau 60 ngày.',
+                    title: "Đề xuất khóa tài khoản",
+                    desc: "Admin xác nhận. Khi cảnh báo không dùng DB, thao tác chỉ được lưu trên trình duyệt.",
                   },
                 ].map((row) => {
                   const isActive = nextWarningLevel === row.level;
@@ -3501,9 +4597,7 @@ function StudentsPage({
                         fontSize: "0.78rem",
                       }}
                     >
-                      <strong>Mức độ 3:</strong> sau khi gửi thành công, hệ
-                      thống tự động chuyển sinh viên thành{" "}
-                      <strong>Thôi học</strong>.
+                      <strong>Mức độ 3:</strong> chỉ ghi nhận cảnh báo trên trình duyệt; hệ thống không thể khóa tài khoản máy chủ khi đã ngắt DB.
                     </div>
                   )}
                 </div>
@@ -3543,7 +4637,7 @@ function StudentsPage({
                   {warningSaving
                     ? "Đang lưu..."
                     : nextWarningLevel === 3
-                      ? "Gửi Mức độ 3 & chuyển Thôi học"
+                      ? "Ghi nhận Mức độ 3"
                       : `Gửi Mức độ ${nextWarningLevel}`}
                 </button>
               )}
@@ -3560,6 +4654,7 @@ function StudentsPage({
         />
       )}
       {toast && <Toast message={toast} onClose={() => setToast("")} />}
+      </Fragment>}
     </div>
   );
 }
@@ -3584,7 +4679,6 @@ function TeachersPage({
   courseSections: CourseSection[];
   courses: Course[];
   faculties: Faculty[];
-  teachingAssignments?: any[];
   onAddAssignment?: (data: {
     MaGV: string;
     MaMon: string;
@@ -3694,7 +4788,7 @@ function TeachersPage({
     setForm({
       ...t,
       dateOfBirth: dateOfBirthForInput(t.dateOfBirth),
-      password: "",
+      password: t.password ?? "",
     });
     setFormError("");
     setShowForm(true);
@@ -4596,12 +5690,12 @@ function TeachersPage({
                 <div className="ad-form-field">
                   <label>
                     {editing
-                      ? "Mật khẩu mới (để trống nếu không đổi)"
+                      ? "Mật khẩu"
                       : "Mật khẩu *"}
                   </label>
                   <input
                     className="ad-form-input"
-                    type="password"
+                    type={editing ? "text" : "password"}
                     required={!editing}
                     value={form.password || ""}
                     onChange={(e) =>
@@ -4754,6 +5848,17 @@ function TeachersPage({
 }
 
 /* ── COURSES PAGE ── */
+const STUDY_PROGRAM_OPTIONS = [
+  { id: "CQ25CT", label: "CQ25CT · Khóa 49" },
+  { id: "CQ24CT", label: "CQ24CT · Khóa 48" },
+  { id: "CQ23CT", label: "CQ23CT · Khóa 47" },
+  { id: "CQ23CT-PM", label: "CQ23CT-PM · Khóa 47 · Phần mềm" },
+  { id: "CQ23CT-MMT", label: "CQ23CT-MMT · Khóa 47 · Mạng máy tính" },
+  { id: "CQ22CT", label: "CQ22CT · Khóa 46" },
+  { id: "CQ22CT-PM", label: "CQ22CT-PM · Khóa 46 · Phần mềm" },
+  { id: "CQ22CT-MMT", label: "CQ22CT-MMT · Khóa 46 · Mạng máy tính" },
+];
+
 function CoursesPage({
   courses,
   teachers,
@@ -4802,6 +5907,16 @@ function CoursesPage({
   ) => void | Promise<{ success: boolean; message?: string }>;
 }) {
   const [sub, setSub] = useState<"list" | "sections">("list");
+  const [studyProgramId, setStudyProgramId] = useState("CQ25CT");
+  const [apiProgramCourses, setApiProgramCourses] = useState<any[]>([]);
+  const [apiProgramLoading, setApiProgramLoading] = useState(false);
+  const [apiProgramError, setApiProgramError] = useState("");
+  const [apiProgramReloadKey, setApiProgramReloadKey] = useState(0);
+  const [apiProgramSearch, setApiProgramSearch] = useState("");
+  const [apiProgramTermFilter, setApiProgramTermFilter] = useState("all");
+  const [apiProgramTypeFilter, setApiProgramTypeFilter] = useState("all");
+  const [selectedApiCourse, setSelectedApiCourse] = useState<any | null>(null);
+  const [showProgramExportDialog, setShowProgramExportDialog] = useState(false);
   const [showAddCourse, setShowAddCourse] = useState(false);
   const [form, setForm] = useState<Partial<Course>>({ credits: 3 });
   const [editCourse, setEditCourse] = useState<Course | null>(null);
@@ -4844,6 +5959,74 @@ function CoursesPage({
   >(null);
   const [closingSections, setClosingSections] = useState(false);
   const [toast, setToast] = useState("");
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const loadProgramCourses = async () => {
+      setApiProgramLoading(true);
+      setApiProgramError("");
+      try {
+        const response = await fetch(
+          `http://${window.location.hostname}:5000/api/academia/hoc-phan-theo-chuong-trinh`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ p1: studyProgramId }),
+            signal: controller.signal,
+          },
+        );
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok || result.ok === false) {
+          throw new Error(result.message || result.Message || `API lỗi ${response.status}`);
+        }
+        const rows = result.body?.tbStudyPrograms;
+        if (!Array.isArray(rows)) {
+          throw new Error("API không trả về danh sách học phần hợp lệ.");
+        }
+        setApiProgramCourses(rows);
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        setApiProgramCourses([]);
+        setApiProgramError(
+          error instanceof Error ? error.message : "Không thể tải danh mục học phần từ API.",
+        );
+      } finally {
+        if (!controller.signal.aborted) setApiProgramLoading(false);
+      }
+    };
+    void loadProgramCourses();
+    return () => controller.abort();
+  }, [studyProgramId, apiProgramReloadKey]);
+
+  const academicTerms = Array.from(new Set(apiProgramCourses.map((course) => String(course.HocKy ?? "").trim()).filter(Boolean))).sort();
+  const normalizeCourseType = (value: unknown) => String(value ?? "").toLocaleLowerCase("vi-VN").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const filteredApiProgramCourses = apiProgramCourses.filter((course) => {
+    const query = apiProgramSearch.trim().toLocaleLowerCase("vi-VN");
+    const type = normalizeCourseType(course.BatBuoc);
+    const typeMatches = apiProgramTypeFilter === "all" ||
+      (apiProgramTypeFilter === "required" && type.includes("bat buoc")) ||
+      (apiProgramTypeFilter === "elective" && type.includes("tu chon"));
+    return (apiProgramTermFilter === "all" || String(course.HocKy ?? "").trim() === apiProgramTermFilter) &&
+      typeMatches && (!query ||
+        String(course.MaHP ?? "").toLocaleLowerCase("vi-VN").includes(query) ||
+        String(course.TenHP ?? "").toLocaleLowerCase("vi-VN").includes(query));
+  });
+  const compulsoryCourseCount = apiProgramCourses.filter((course) => normalizeCourseType(course.BatBuoc).includes("bat buoc")).length;
+  const electiveCourseCount = apiProgramCourses.filter((course) => normalizeCourseType(course.BatBuoc).includes("tu chon")).length;
+  const programTotalCredits = apiProgramCourses.reduce((sum, course) => sum + (Number(course.STC) || 0), 0);
+  const exportProgramCourses = (extension: "doc" | "xls", mimeType: string) => {
+    const escape = (value: unknown) => String(value ?? "—").replace(/[&<>\"]/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" })[char] || char);
+    const headings = ["Mã học phần", "Tên học phần", "Tín chỉ", "Học kỳ dự kiến", "Phân loại", "Học phần trước", "Học phần tiên quyết"];
+    const table = `<table border="1"><thead><tr>${headings.map((heading) => `<th>${escape(heading)}</th>`).join("")}</tr></thead><tbody>${filteredApiProgramCourses.map((course) => `<tr>${[course.MaHP, course.TenHP, course.STC, course.HocKy, course.BatBuoc, course.HPHocTruoc, course.HPTienQuyet].map((value) => `<td>${escape(value)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+    const html = `<html><head><meta charset="utf-8"></head><body><h2>DANH MỤC HỌC PHẦN</h2><p>Chương trình: ${escape(studyProgramId)} · Số học phần: ${filteredApiProgramCourses.length} · Tổng tín chỉ: ${programTotalCredits}</p>${table}</body></html>`;
+    const blob = new Blob(["\ufeff", html], { type: `${mimeType};charset=utf-8` });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `danh-muc-hoc-phan-${studyProgramId}.${extension}`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
 
   useEffect(() => {
     const controller = new AbortController();
@@ -5234,7 +6417,6 @@ function CoursesPage({
       <SubTabs
         tabs={[
           { id: "list", label: "Danh sách môn học" },
-          { id: "sections", label: "Lớp học phần" },
         ]}
         active={sub}
         onChange={(id) => {
@@ -5247,6 +6429,120 @@ function CoursesPage({
 
       {sub === "list" && (
         <>
+          <div className="ad-card" style={{ marginBottom: 18 }}>
+            <div className="ad-card-header">
+              <h3 className="ad-card-title">Danh mục học phần · API Đào tạo</h3>
+            </div>
+            <div className="ad-program-stats-grid">
+              <StatCard label="Tổng học phần" value={apiProgramCourses.length} sub="Trong chương trình" color="#4f46e5" icon="M4 5h16v14H4zM8 9h8M8 13h5" />
+              <StatCard label="Tổng tín chỉ" value={programTotalCredits} sub="Theo số tín chỉ API trả về" color="#0891b2" icon="M12 2v20m5-15H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6" />
+              <StatCard label="Học phần bắt buộc" value={compulsoryCourseCount} sub="Theo chương trình đào tạo" color="#059669" icon="M5 12l4 4L19 6" />
+              <StatCard label="Học phần tự chọn" value={electiveCourseCount} sub="Theo chương trình đào tạo" color="#d97706" icon="M4 6h16M4 12h10M4 18h7" />
+            </div>
+          </div>
+          <div className="ad-card" style={{ marginBottom: 18 }}>
+            <div className="ad-card-header" style={{ flexWrap: "wrap" }}>
+              <h3 className="ad-card-title">Bộ lọc học phần</h3>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <input className="ad-search" aria-label="Tìm học phần trong chương trình đào tạo" placeholder="Tìm mã hoặc tên học phần..." value={apiProgramSearch} onChange={(event) => setApiProgramSearch(event.target.value)} />
+                <select className="ad-select-sm" aria-label="Lọc học phần theo học kỳ dự kiến" value={apiProgramTermFilter} onChange={(event) => setApiProgramTermFilter(event.target.value)}>
+                  <option value="all">Tất cả học kỳ</option>
+                  {academicTerms.map((term) => <option key={term} value={term}>{term}</option>)}
+                </select>
+                <select className="ad-select-sm" aria-label="Lọc theo loại học phần" value={apiProgramTypeFilter} onChange={(event) => setApiProgramTypeFilter(event.target.value)}>
+                  <option value="all">Bắt buộc và tự chọn</option>
+                  <option value="required">Bắt buộc</option>
+                  <option value="elective">Tự chọn</option>
+                </select>
+                <select className="ad-select-sm" aria-label="Chọn chương trình đào tạo" value={studyProgramId} onChange={(event) => setStudyProgramId(event.target.value)}>
+                  {STUDY_PROGRAM_OPTIONS.map((program) => <option key={program.id} value={program.id}>{program.label}</option>)}
+                </select>
+                <button className="ad-btn-outline" onClick={() => setApiProgramReloadKey((key) => key + 1)} disabled={apiProgramLoading}>
+                  {apiProgramLoading ? "Đang tải..." : "↻ Tải lại"}
+                </button>
+                <button className="ad-btn-primary" disabled={!filteredApiProgramCourses.length} onClick={() => setShowProgramExportDialog(true)}>Xuất danh mục</button>
+              </div>
+            </div>
+          </div>
+          <div className="ad-card">
+            {apiProgramError ? (
+              <div role="alert" style={{ padding: "8px 12px", color: "#b91c1c", background: "#fef2f2", borderRadius: 8, fontSize: "0.82rem" }}>
+                {apiProgramError} <button className="ad-btn-outline" onClick={() => setApiProgramReloadKey((key) => key + 1)} style={{ marginLeft: 8 }}>Thử lại</button>
+              </div>
+            ) : (
+              <div className="ad-table-wrap">
+                <table className="ad-table">
+                  <thead>
+                    <tr><th>Mã học phần</th><th>Tên học phần</th><th>Tín chỉ</th><th>Học kỳ CTĐT</th><th>Phân loại</th><th>Học phần trước / tiên quyết</th><th></th></tr>
+                  </thead>
+                  <tbody>
+                    {apiProgramLoading && <tr><td colSpan={7} style={{ textAlign: "center", padding: 24, color: "#64748b" }}>Đang tải danh mục học phần...</td></tr>}
+                    {!apiProgramLoading && filteredApiProgramCourses.length === 0 && <tr><td colSpan={7} style={{ textAlign: "center", padding: 24, color: "#64748b" }}>{apiProgramCourses.length ? "Không tìm thấy học phần phù hợp." : "Chương trình này chưa có dữ liệu học phần."}</td></tr>}
+                    {!apiProgramLoading && filteredApiProgramCourses.map((course, index) => (
+                      <tr key={`${course.MaHP ?? index}-${index}`}>
+                        <td><span className="ad-code">{course.MaHP ?? "—"}</span></td>
+                        <td style={{ fontWeight: 600, color: "#0f172a" }}>{course.TenHP ?? "—"}</td>
+                        <td>{course.STC ?? "—"}</td>
+                        <td>{course.HocKy ?? "—"}</td>
+                        <td>{course.BatBuoc ?? "—"}</td>
+                        <td>{[course.HPHocTruoc, course.HPTienQuyet].filter(Boolean).join(" · ") || "—"}</td>
+                        <td><button className="ad-act-btn edit" onClick={() => setSelectedApiCourse(course)}>Chi tiết</button></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+          {selectedApiCourse && (
+            <div className="ad-modal-bg" onClick={() => setSelectedApiCourse(null)}>
+              <div className="ad-modal" style={{ maxWidth: 620, width: "94vw" }} onClick={(event) => event.stopPropagation()}>
+                <div className="ad-modal-header">
+                  <div><h3 style={{ margin: 0 }}>{selectedApiCourse.TenHP || "Chi tiết học phần"}</h3><p style={{ margin: "5px 0 0", color: "#64748b", fontSize: ".82rem" }}>{selectedApiCourse.MaHP || "—"} · {studyProgramId}</p></div>
+                  <button className="ad-modal-close" onClick={() => setSelectedApiCourse(null)}>✕</button>
+                </div>
+                <div className="ad-modal-body">
+                  <div className="ad-warning-profile-grid" style={{ gridTemplateColumns: "1fr 1fr" }}>
+                    {[
+                      ["Số tín chỉ", selectedApiCourse.STC ?? "—"],
+                      ["Học kỳ dự kiến", selectedApiCourse.HocKy ?? "—"],
+                      ["Phân loại", selectedApiCourse.BatBuoc ?? "—"],
+                      ["Mã chương trình", selectedApiCourse.MaCTDT ?? studyProgramId],
+                      ["Khoa", selectedApiCourse.Khoa ?? "—"],
+                      ["Bộ môn", selectedApiCourse.BoMon ?? "—"],
+                      ["Học phần trước", selectedApiCourse.HPHocTruoc || "Không có thông tin"],
+                      ["Học phần tiên quyết", selectedApiCourse.HPTienQuyet || "Không có thông tin"],
+                    ].map(([label, value]) => <div key={label} style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 9, padding: 12 }}><span style={{ display: "block", color: "#64748b", fontSize: ".75rem", marginBottom: 5 }}>{label}</span><strong style={{ color: "#0f172a", fontSize: ".88rem" }}>{value}</strong></div>)}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+          {showProgramExportDialog && (
+            <div className="ad-modal-bg" onClick={() => setShowProgramExportDialog(false)}>
+              <div className="ad-modal" style={{ maxWidth: 430, width: "92vw", fontFamily: "inherit" }} onClick={(event) => event.stopPropagation()}>
+                <div className="ad-modal-header"><div><h3 style={{ margin: 0 }}>Xuất danh mục học phần</h3><p style={{ margin: "5px 0 0", color: "#64748b", fontSize: ".82rem", fontWeight: 400 }}>Chọn định dạng tệp bạn muốn tải xuống</p></div><button className="ad-modal-close" onClick={() => setShowProgramExportDialog(false)} aria-label="Đóng">✕</button></div>
+                <div className="ad-modal-body" style={{ padding: 20 }}>
+                  <div style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 10, padding: "12px 14px", marginBottom: 16, color: "#475569", fontSize: ".84rem", lineHeight: 1.6 }}>
+                    <strong style={{ color: "#0f172a" }}>{filteredApiProgramCourses.length} học phần</strong>
+                    <span> · {studyProgramId} · theo tìm kiếm và bộ lọc hiện tại</span>
+                  </div>
+                  <div style={{ display: "grid", gap: 10 }}>
+                    <button className="ad-btn-outline" style={{ display: "flex", alignItems: "center", gap: 12, justifyContent: "flex-start", width: "100%", padding: "12px 14px", borderRadius: 10, textAlign: "left" }} onClick={() => { setShowProgramExportDialog(false); exportProgramCourses("doc", "application/msword"); }}>
+                      <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><rect x="5" y="3" width="18" height="26" rx="3" fill="#2b579a"/><path d="M18 3v7h7" fill="#d7e5f7"/><path d="M1 10h16v13H1z" fill="#185abd"/><path d="m5 13 2 7 2-5 2 5 2-7" fill="none" stroke="white" strokeWidth="1.8" strokeLinejoin="round"/></svg>
+                      <span><strong style={{ display: "block", color: "#0f172a", fontSize: ".9rem" }}>Microsoft Word</strong><span style={{ color: "#64748b", fontSize: ".78rem" }}>Tài liệu danh mục (.doc)</span></span>
+                    </button>
+                    <button className="ad-btn-outline" style={{ display: "flex", alignItems: "center", gap: 12, justifyContent: "flex-start", width: "100%", padding: "12px 14px", borderRadius: 10, textAlign: "left" }} onClick={() => { setShowProgramExportDialog(false); exportProgramCourses("xls", "application/vnd.ms-excel"); }}>
+                      <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><rect x="5" y="3" width="22" height="26" rx="3" fill="#217346"/><path d="M2 10h15v13H2z" fill="#185c37"/><path d="m6 13 2.2 3.5L6 20h2.1l1.2-2 1.3 2h2.1l-2.2-3.5 2.1-3.5h-2.1l-1.2 2-1.2-2z" fill="white"/><path d="M19 11h5M19 16h5M19 21h5" stroke="#d7f0e0" strokeWidth="1.5"/></svg>
+                      <span><strong style={{ display: "block", color: "#0f172a", fontSize: ".9rem" }}>Microsoft Excel</strong><span style={{ color: "#64748b", fontSize: ".78rem" }}>Bảng tính danh mục (.xls)</span></span>
+                    </button>
+                  </div>
+                  <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 16 }}><button className="ad-btn-outline" onClick={() => setShowProgramExportDialog(false)}>Hủy</button></div>
+                </div>
+              </div>
+            </div>
+          )}
+          {false && <Fragment>
           <div className="ad-card">
             <div className="ad-card-header">
               <h3 className="ad-card-title">
@@ -5492,6 +6788,7 @@ function CoursesPage({
               </div>
             </div>
           )}
+          </Fragment>}
         </>
       )}
 
@@ -12931,7 +14228,7 @@ function AcademiaPage({
   );
 }
 /* ── GRADES PAGE ── */
-function GradesPage({
+function LegacyGradesPage({
   students,
   faculties,
   courses,
@@ -13514,450 +14811,696 @@ function GradesPage({
   );
 }
 
-/* ── STATS PAGE ── */
-function StatsPage({ refreshKey }: { refreshKey: number }) {
-  const [apiStats, setApiStats] = useState<{
-    summary: {
-      averageGpa: number;
-      averageAttendance: number;
-      warningCount: number;
-      warningPercent: number;
-      goodCount: number;
-      goodPercent: number;
-      totalStudents: number;
-    };
-    byGpa: { name: string; value: number; color: string }[];
-    byStatus: { name: string; value: number; color: string }[];
-    gpaByFaculty: { name: string; GPA: number }[];
-    gpaTrend: { sem: string; GPA: number; "Điểm danh": number }[];
-  } | null>(null);
-  const [statsError, setStatsError] = useState("");
-  const [statsLoading, setStatsLoading] = useState(true);
+/* ── ACADEMIC RESULTS MONITORING ── */
+function GradesPage() {
+  const now = new Date();
+  const month = now.getMonth() + 1;
+  const yearStart = month >= 7 ? now.getFullYear() : now.getFullYear() - 1;
+  const [classFilter, setClassFilter] = useState("all");
+  const [yearStudy, setYearStudy] = useState(`${yearStart}-${yearStart + 1}`);
+  const academicYearOptions = Array.from({ length: 8 }, (_, index) => {
+    const startYear = yearStart - index;
+    return `${startYear}-${startYear + 1}`;
+  });
+  const [termId, setTermId] = useState(month >= 7 ? "HK01" : "HK02");
+  const [search, setSearch] = useState("");
+  const [gpaFilter, setGpaFilter] = useState("all");
+  const [rows, setRows] = useState<any[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
+  const [contextMenu, setContextMenu] = useState<{ x: number; y: number; row: any } | null>(null);
+  const [detailStudent, setDetailStudent] = useState<any | null>(null);
+  const [transcript, setTranscript] = useState<any[]>([]);
+  const [detailYearFilter, setDetailYearFilter] = useState("all");
+  const [detailTermFilter, setDetailTermFilter] = useState("all");
+  const [detailResultFilter, setDetailResultFilter] = useState<"all" | "failed">("all");
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState("");
+  const [showExportDialog, setShowExportDialog] = useState(false);
 
   useEffect(() => {
-    let active = true;
-    setStatsLoading(true);
-    setStatsError("");
-    fetch(`http://${window.location.hostname}:5000/api/thongke`, {
-      cache: "no-store",
-      headers: adminAuthHeaders(),
-    })
-      .then(async (response) => {
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok)
-          throw new Error(data.message || "Không thể tải số liệu thống kê.");
-        if (
-          !data.summary ||
-          !Array.isArray(data.byGpa) ||
-          !Array.isArray(data.byStatus) ||
-          !Array.isArray(data.gpaByFaculty) ||
-          !Array.isArray(data.gpaTrend)
-        ) {
-          throw new Error("Dữ liệu thống kê từ máy chủ không hợp lệ.");
+    const controller = new AbortController();
+    const load = async () => {
+      setLoading(true);
+      setError("");
+      try {
+        const classIds = classFilter === "all" ? API_CLASS_IDS : [classFilter];
+        const responses = await Promise.allSettled(classIds.map(async (Id) => {
+          const response = await fetch(`http://${window.location.hostname}:5000/api/academia/diem-theo-lop`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ Id, YearStudy: yearStudy, TermId: termId }),
+            signal: controller.signal,
+          });
+          const result = await response.json().catch(() => ({}));
+          if (!response.ok || result.ok === false) throw new Error(result.message || result.Message || `Không tải được điểm lớp ${Id}.`);
+          const data = Array.isArray(result.body) ? result.body : Array.isArray(result.data) ? result.data : [];
+          return data.map((row: any) => ({ ...row, ClassStudentID: Id }));
+        }));
+        if (controller.signal.aborted) return;
+        const successful = responses.flatMap((result) => result.status === "fulfilled" ? result.value : []);
+        const failedCount = responses.length - responses.filter((result) => result.status === "fulfilled").length;
+        if (!successful.length && classIds.length) {
+          const firstFailure = responses.find((result) => result.status === "rejected");
+          throw firstFailure?.status === "rejected" && firstFailure.reason instanceof Error
+            ? firstFailure.reason
+            : new Error("Không thể tải kết quả học tập từ API đào tạo.");
         }
-        if (active) setApiStats(data);
-      })
-      .catch((error) => {
-        if (active) {
-          setApiStats(null);
-          setStatsError(
-            error instanceof Error
-              ? error.message
-              : "Không thể tải số liệu thống kê.",
-          );
+        const rowsByStudent = new Map<string, any>();
+        for (const row of successful) {
+          const id = String(row.StudentID ?? "").trim();
+          if (id) rowsByStudent.set(id, { ...row, StudentID: id });
         }
-      })
-      .finally(() => {
-        if (active) setStatsLoading(false);
-      });
-    return () => {
-      active = false;
+        setRows(Array.from(rowsByStudent.values()));
+        if (failedCount) setError(`Tải được ${classIds.length - failedCount}/${classIds.length} lớp; ${failedCount} lớp lỗi API. GPA đang tính trên dữ liệu tải thành công.`);
+      } catch (cause) {
+        if (!controller.signal.aborted) {
+          setRows([]);
+          setError(cause instanceof Error ? cause.message : "Không tải được kết quả học tập từ API đào tạo.");
+        }
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
     };
-  }, [refreshKey, reloadKey]);
+    void load();
+    return () => controller.abort();
+  }, [classFilter, yearStudy, termId, reloadKey]);
 
-  const summary = apiStats?.summary;
-  const avgGpa = Number(summary?.averageGpa ?? 0);
-  const avgAttendance = Number(summary?.averageAttendance ?? 0);
-  const warnCount = Number(summary?.warningCount ?? 0);
-  const goodCount = Number(summary?.goodCount ?? 0);
-  const totalStudents = Number(summary?.totalStudents ?? 0);
-  const warnPct = Number(summary?.warningPercent ?? 0);
-  const goodPct = Number(summary?.goodPercent ?? 0);
-  const byGpa = apiStats?.byGpa ?? [];
-  const byStatus = apiStats?.byStatus ?? [];
-  const gpaByFac = apiStats?.gpaByFaculty ?? [];
-  const gpaTrend = apiStats?.gpaTrend ?? [];
-
-  const KPI_CARD = ({
-    label,
-    value,
-    sub,
-    color,
-    icon,
-  }: {
-    label: string;
-    value: string | number;
-    sub: string;
-    color: string;
-    icon: string;
-  }) => (
-    <div
-      style={{
-        background: "#fff",
-        borderRadius: 18,
-        padding: "22px 22px 18px",
-        boxShadow: "0 1px 6px rgba(0,0,0,0.06)",
-        border: "1px solid #f1f3fa",
-        display: "flex",
-        flexDirection: "column",
-        gap: 8,
-      }}
-    >
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "flex-start",
-        }}
-      >
-        <p
-          style={{
-            fontSize: "2rem",
-            fontWeight: 800,
-            color,
-            margin: 0,
-            lineHeight: 1,
-          }}
-        >
-          {value}
-        </p>
-        <div
-          style={{
-            width: 36,
-            height: 36,
-            borderRadius: 9,
-            background: color + "15",
-            color,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            flexShrink: 0,
-          }}
-        >
-          <Icon path={icon} size={17} />
-        </div>
-      </div>
-      <p
-        style={{
-          fontSize: "0.83rem",
-          fontWeight: 700,
-          color: "#0f172a",
-          margin: 0,
-        }}
-      >
-        {label}
-      </p>
-      <p style={{ fontSize: "0.72rem", color: "#94a3b8", margin: 0 }}>{sub}</p>
-    </div>
+  const query = search.trim().toLocaleLowerCase("vi");
+  const filtered = rows.filter((row) =>
+    (!query || `${row.StudentID ?? ""} ${row.FirstName ?? ""} ${row.HoLot ?? ""} ${row.LastName ?? ""}`.toLocaleLowerCase("vi").includes(query)) &&
+    (() => {
+      const rawGpa = row.AverageGatherScore4;
+      const hasGpa = rawGpa != null && rawGpa !== "" && Number.isFinite(Number(rawGpa));
+      const gpa = hasGpa ? Number(rawGpa) : null;
+      if (gpaFilter === "no-gpa") return !hasGpa;
+      if (!hasGpa) return gpaFilter === "all";
+      if (gpaFilter === "good") return gpa! >= 3.2;
+      if (gpaFilter === "average") return gpa! >= 2.5 && gpa! < 3.2;
+      if (gpaFilter === "low") return gpa! < 2.5;
+      return true;
+    })(),
   );
-
-  const DonutChart = ({
-    data,
-    label,
-  }: {
-    data: { name: string; value: number; color: string }[];
-    label: string;
-  }) => {
-    const total = data.reduce((a, d) => a + d.value, 0);
-    return (
-      <div className="ad-card">
-        <div className="ad-card-header">
-          <h3 className="ad-card-title">{label}</h3>
-        </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 20 }}>
-          <ResponsiveContainer width={160} height={160}>
-            <PieChart>
-              <Pie
-                data={data}
-                cx="50%"
-                cy="50%"
-                innerRadius={46}
-                outerRadius={72}
-                dataKey="value"
-                paddingAngle={3}
-                strokeWidth={0}
-              >
-                {data.map((d, i) => (
-                  <Cell key={i} fill={d.color} />
-                ))}
-              </Pie>
-              <Tooltip
-                formatter={(v) => [
-                  `${v} SV (${total ? Math.round(((v as number) / total) * 100) : 0}%)`,
-                  "",
-                ]}
-                contentStyle={{ borderRadius: 10, fontSize: "0.78rem" }}
-              />
-            </PieChart>
-          </ResponsiveContainer>
-          <div
-            style={{
-              flex: 1,
-              display: "flex",
-              flexDirection: "column",
-              gap: 8,
-            }}
-          >
-            {data.map((d) => (
-              <div
-                key={d.name}
-                style={{ display: "flex", alignItems: "center", gap: 8 }}
-              >
-                <div
-                  style={{
-                    width: 10,
-                    height: 10,
-                    borderRadius: 3,
-                    background: d.color,
-                    flexShrink: 0,
-                  }}
-                />
-                <span
-                  style={{ fontSize: "0.78rem", color: "#374151", flex: 1 }}
-                >
-                  {d.name}
-                </span>
-                <span
-                  style={{
-                    fontSize: "0.78rem",
-                    fontWeight: 700,
-                    color: d.color,
-                  }}
-                >
-                  {d.value}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-    );
+  const fmt = (value: unknown) => {
+    const n = Number(value);
+    return value == null || value === "" || !Number.isFinite(n) ? "—" : n.toFixed(2);
   };
-
-  if (!apiStats) {
-    return (
-      <div className="ad-page">
-        <div className="ad-card" role={statsError ? "alert" : "status"}>
-          {statsLoading ? (
-            <span>Đang tải số liệu thống kê từ cơ sở dữ liệu...</span>
-          ) : (
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: 12,
-              }}
-            >
-              <span style={{ color: "#b91c1c" }}>
-                {statsError || "Không có dữ liệu thống kê."}
-              </span>
-              <button
-                className="ad-btn-outline"
-                onClick={() => setReloadKey((key) => key + 1)}
-              >
-                Thử lại
-              </button>
-            </div>
-          )}
-        </div>
-      </div>
-    );
-  }
+  const average = (key: string) => {
+    const values = filtered.flatMap((row) => {
+      const value = academicNumber(row[key]);
+      return value == null ? [] : [value];
+    });
+    return values.length ? (values.reduce((sum, n) => sum + n, 0) / values.length).toFixed(2) : "—";
+  };
+  const gpaBands = [
+    { name: "Xuất sắc", color: "#0f9f6e", matches: (gpa: number) => gpa >= 3.6 },
+    { name: "Giỏi", color: "#5145d8", matches: (gpa: number) => gpa >= 3.2 && gpa < 3.6 },
+    { name: "Khá", color: "#d18a12", matches: (gpa: number) => gpa >= 2.5 && gpa < 3.2 },
+    { name: "Trung bình", color: "#e27832", matches: (gpa: number) => gpa >= 2 && gpa < 2.5 },
+    { name: "Yếu", color: "#d94747", matches: (gpa: number) => gpa < 2 },
+  ];
+  const gradeDistribution = gpaBands.map((band) => ({
+    ...band,
+    count: filtered.filter((row) => {
+      const gpa = academicNumber(row.AverageGatherScore4);
+      return gpa != null && band.matches(gpa);
+    }).length,
+  }));
+  const studentsWithGpa = gradeDistribution.reduce((sum, band) => sum + band.count, 0);
+  const studentsWithoutGpa = filtered.length - studentsWithGpa;
+  const gpaFilterLabel = {
+    all: "Tất cả mức GPA",
+    good: "GPA từ 3.2 trở lên",
+    average: "GPA từ 2.5 đến dưới 3.2",
+    low: "GPA dưới 2.5",
+    "no-gpa": "Chưa có GPA",
+  }[gpaFilter];
+  const detailYearOptions = Array.from(new Set(transcript.map((course) => String(course.YearStudy || course._year || "").trim()).filter(Boolean))).sort();
+  const detailTermOptions = Array.from(new Set(transcript.map((course) => String(course.TermID || course._term || "").trim()).filter(Boolean))).sort();
+  const coursePassStatus = apiCoursePassStatus;
+  const filteredTranscript = transcript.filter((course) =>
+    (detailYearFilter === "all" || String(course.YearStudy || course._year || "") === detailYearFilter) &&
+    (detailTermFilter === "all" || String(course.TermID || course._term || "") === detailTermFilter) &&
+    (detailResultFilter === "all" || coursePassStatus(course) === false),
+  );
+  const exportHtmlFile = (extension: "doc" | "xls", mimeType: string) => {
+    const headers = ["MSSV", "Họ và tên", "Lớp", "Điểm TB học kỳ (4)", "GPA tích lũy (4)", "Tín chỉ", "Xếp loại"];
+    const body = filtered.map((row) => {
+      const gpa = Number(row.AverageGatherScore4);
+      const rank = Number.isFinite(gpa) ? gpa >= 3.6 ? "Xuất sắc" : gpa >= 3.2 ? "Giỏi" : gpa >= 2.5 ? "Khá" : gpa >= 2 ? "Trung bình" : "Cần chú ý" : "—";
+      return [row.StudentID || "—", [row.FirstName, row.HoLot, row.LastName].filter(Boolean).join(" ") || "—", row.ClassStudentID || "—", fmt(row.AverageScore4), fmt(row.AverageGatherScore4), fmt(row.STC), rank];
+    });
+    const escape = (value: unknown) => String(value ?? "").replace(/[&<>\"]/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" })[char] || char);
+    const table = `<table border="1"><thead><tr>${headers.map((item) => `<th>${escape(item)}</th>`).join("")}</tr></thead><tbody>${body.map((line) => `<tr>${line.map((cell) => `<td>${escape(cell)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+    const html = `<html><head><meta charset="utf-8"></head><body><h2>BÁO CÁO KẾT QUẢ HỌC TẬP</h2><p>Năm học: ${escape(yearStudy)} · ${escape(termId)} · Lớp: ${escape(classFilter === "all" ? "Tất cả lớp" : classFilter)} · GPA: ${escape(gpaFilterLabel)}</p>${table}</body></html>`;
+    const blob = new Blob(["\ufeff", html], { type: `${mimeType};charset=utf-8` });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `bao-cao-ket-qua-${yearStudy}-${termId}.${extension}`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+  const openStudentDetail = async (row: any) => {
+    setContextMenu(null);
+    setDetailStudent(row);
+    setTranscript([]);
+    setDetailYearFilter("all");
+    setDetailTermFilter("all");
+    setDetailResultFilter("all");
+    setDetailError("");
+    setDetailLoading(true);
+    const classMatch = /^ITK(\d{2})/.exec(String(row.ClassStudentID ?? ""));
+    const defaultProgram = classMatch ? `CQ${Number(classMatch[1]) - 24}CT` : "";
+    try {
+      let programId = String(row.StudyProgramID ?? "").trim();
+      if (!programId && row.ClassStudentID) {
+        const rosterResponse = await fetch(`http://${window.location.hostname}:5000/api/academia/sinhvien-theo-lop`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ Id: row.ClassStudentID }),
+        });
+        const rosterResult = await rosterResponse.json().catch(() => ({}));
+        if (rosterResponse.ok) {
+          const roster = Array.isArray(rosterResult) ? rosterResult : Array.isArray(rosterResult.body) ? rosterResult.body : Array.isArray(rosterResult.data) ? rosterResult.data : [];
+          const student = roster.find((item: any) => String(item.StudentID ?? item.StudentId ?? "").trim() === String(row.StudentID ?? "").trim());
+          programId = String(student?.StudyProgramID ?? student?.StudyProgramId ?? "").trim();
+        }
+      }
+      programId ||= defaultProgram;
+      if (!programId) throw new Error("Không xác định được chương trình đào tạo của sinh viên để tra cứu bảng điểm.");
+      const response = await fetch(`http://${window.location.hostname}:5000/api/academia/bang-diem-sinh-vien`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ p1: row.StudentID, p2: programId }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || result.ok === false) throw new Error(result.message || result.Message || "Không tải được bảng điểm chi tiết.");
+      const payload = Array.isArray(result.body) ? result.body : result.body && typeof result.body === "object" ? [result.body] : [];
+      const courses = payload.flatMap((year: any) => Array.isArray(year.DanhSachDiem)
+        ? year.DanhSachDiem.flatMap((semester: any) => Array.isArray(semester.DanhSachDiemHK)
+          ? semester.DanhSachDiemHK.map((course: any) => ({ ...course, _year: year.NamHoc, _term: semester.HocKy }))
+          : [])
+        : []);
+      setTranscript(courses);
+      if (!courses.length) setDetailError("API không trả về môn học nào trong bảng điểm sinh viên.");
+    } catch (cause) {
+      setDetailError(cause instanceof Error ? cause.message : "Không tải được bảng điểm chi tiết.");
+    } finally {
+      setDetailLoading(false);
+    }
+  };
 
   return (
     <div className="ad-page">
-      {/* ── 4 KPI cards ── */}
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(4, 1fr)",
-          gap: 16,
-          marginBottom: 24,
-        }}
-      >
-        <KPI_CARD
-          label="GPA trung bình"
-          value={avgGpa}
-          sub="/ 4.0 toàn trường"
+      <div className="ad-results-summary-grid">
+        <StatCard
+          label="Số sinh viên"
+          value={filtered.length}
+          sub={classFilter === "all" ? "Trong tất cả lớp" : `Trong lớp ${classFilter}`}
           color="#4f46e5"
-          icon="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"
+          icon="M16 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2m16 0v-2a4 4 0 00-3-3.87M12 7a4 4 0 11-8 0 4 4 0 018 0zm8 4a4 4 0 10-3-6.87"
         />
-        <KPI_CARD
-          label="Điểm danh trung bình"
-          value={`${avgAttendance}%`}
-          sub="trung bình toàn sinh viên"
+        <StatCard
+          label="GPA tích lũy trung bình"
+          value={average("AverageGatherScore4")}
+          sub="Thang điểm 4.0"
           color="#0891b2"
-          icon="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"
+          icon="M4 19V5m0 14h16M7 15l4-4 3 3 5-7"
         />
-        <KPI_CARD
-          label="Tỷ lệ sinh viên cảnh báo"
-          value={`${warnPct}%`}
-          sub={`${warnCount} / ${totalStudents} sinh viên`}
-          color="#ef4444"
-          icon="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
-        />
-        <KPI_CARD
-          label="Tỷ lệ sinh viên khá–giỏi"
-          value={`${goodPct}%`}
-          sub={`${goodCount} / ${totalStudents} sinh viên`}
+        <StatCard
+          label="Điểm trung bình học kỳ"
+          value={average("AverageScore4")}
+          sub={`${yearStudy} · ${termId} · Thang điểm 4.0`}
           color="#059669"
-          icon="M5 3l14 9-14 9V3z"
+          icon="M4 18V6m0 12h16M7 14l3-3 3 2 5-6"
         />
       </div>
-
-      {/* ── Row 1: GPA by faculty bar + GPA trend line ── */}
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "1fr 1fr",
-          gap: 20,
-          marginBottom: 20,
-        }}
-      >
-        <div className="ad-card">
-          <div className="ad-card-header">
-            <h3 className="ad-card-title">GPA trung bình theo khoa</h3>
+      <div className="ad-card" style={{ marginBottom: 16 }}>
+        <div className="ad-card-header" style={{ flexWrap: "wrap" }}>
+          <h3 className="ad-card-title">Bộ lọc kết quả</h3>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <select className="ad-select-sm" value={classFilter} onChange={(e) => setClassFilter(e.target.value)} aria-label="Lọc theo lớp">
+              <option value="all">Tất cả lớp</option>
+              {API_CLASS_IDS.map((id) => <option key={id} value={id}>{id}</option>)}
+            </select>
+            <select className="ad-select-sm" value={yearStudy} onChange={(e) => setYearStudy(e.target.value)} aria-label="Lọc theo năm học">
+              {academicYearOptions.map((year) => <option key={year} value={year}>{year}</option>)}
+            </select>
+            <select className="ad-select-sm" value={termId} onChange={(e) => setTermId(e.target.value)} aria-label="Học kỳ">
+              <option value="HK01">Học kỳ 1</option><option value="HK02">Học kỳ 2</option><option value="HK03">Học kỳ 3</option>
+            </select>
+            <select className="ad-select-sm" value={gpaFilter} onChange={(e) => setGpaFilter(e.target.value)} aria-label="Lọc theo GPA tích lũy">
+              <option value="all">Tất cả mức GPA</option>
+              <option value="good">GPA từ 3.2 trở lên</option>
+              <option value="average">GPA từ 2.5 đến dưới 3.2</option>
+              <option value="low">GPA dưới 2.5</option>
+              <option value="no-gpa">Chưa có GPA</option>
+            </select>
+            <input className="ad-search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Tìm tên hoặc MSSV..." />
+            <button className="ad-btn-outline" onClick={() => setReloadKey((value) => value + 1)} disabled={loading}>{loading ? "Đang tải..." : "Tải lại"}</button>
           </div>
-          {gpaByFac.length === 0 ? (
-            <div
-              style={{
-                textAlign: "center",
-                padding: "32px 0",
-                color: "#94a3b8",
-                fontSize: "0.85rem",
-              }}
-            >
-              Chưa có dữ liệu.
+        </div>
+        {error && <div role="alert" style={{ color: "#b91c1c", padding: "8px 0" }}>{error}</div>}
+      </div>
+      <div className="ad-card">
+        <div className="ad-card-header" style={{ flexWrap: "wrap" }}><h3 className="ad-card-title">Kết quả học tập ({filtered.length})</h3><button className="ad-btn-outline" disabled={!filtered.length} onClick={() => setShowExportDialog(true)}>Xuất báo cáo</button></div>
+        <section className="ad-grade-distribution" aria-label="Phân bố xếp loại GPA tích lũy">
+          <div className="ad-grade-distribution-heading"><strong>Phân bố xếp loại</strong><span>{studentsWithGpa} có GPA · {studentsWithoutGpa} chưa có GPA</span></div>
+          <div className="ad-grade-distribution-list">
+            {gradeDistribution.map((band) => <div className="ad-grade-distribution-row" key={band.name}>
+              <span>{band.name}</span><div className="ad-grade-distribution-track"><i style={{ width: `${studentsWithGpa ? band.count / studentsWithGpa * 100 : 0}%`, background: band.color }} /></div><b>{band.count}</b>
+            </div>)}
+          </div>
+        </section>
+        <div className="ad-table-wrap"><table className="ad-table">
+          <thead><tr><th>#</th><th>MSSV</th><th>Họ và tên</th><th>Lớp</th><th>Điểm TB HK (4)</th><th>GPA tích lũy (4)</th><th>Tín chỉ</th><th>Xếp loại</th></tr></thead>
+          <tbody>
+            {loading && <tr><td colSpan={8} style={{ textAlign: "center", padding: 24 }}>Đang tải kết quả từ API đào tạo...</td></tr>}
+            {!loading && !error && filtered.length === 0 && <tr><td colSpan={8} style={{ textAlign: "center", padding: 24, color: "#64748b" }}>Không có dữ liệu phù hợp cho lớp/năm học/học kỳ đã chọn.</td></tr>}
+            {!loading && filtered.map((row, index) => {
+              const gpa = academicNumber(row.AverageGatherScore4);
+              const rank = gpa == null ? "—" : gpa >= 3.6 ? "Xuất sắc" : gpa >= 3.2 ? "Giỏi" : gpa >= 2.5 ? "Khá" : gpa >= 2 ? "Trung bình" : "Yếu";
+              return <tr key={`${row.StudentID}-${row.ClassStudentID}-${index}`} onContextMenu={(event) => { event.preventDefault(); setContextMenu({ x: event.clientX, y: event.clientY, row }); }} title="Nhấn chuột phải để xem chi tiết"><td>{index + 1}</td><td><span className="ad-code">{row.StudentID || "—"}</span></td><td>{[row.FirstName, row.HoLot, row.LastName].filter(Boolean).join(" ") || "—"}</td><td>{row.ClassStudentID || "—"}</td><td>{fmt(row.AverageScore4)}</td><td>{fmt(row.AverageGatherScore4)}</td><td>{fmt(row.STC)}</td><td>{rank}</td></tr>;
+            })}
+          </tbody>
+        </table></div>
+      </div>
+      {contextMenu && <><button aria-label="Đóng menu thao tác" onClick={() => setContextMenu(null)} style={{ position: "fixed", inset: 0, zIndex: 1000, background: "transparent", border: 0 }} /><div style={{ position: "fixed", left: contextMenu.x, top: contextMenu.y, zIndex: 1001, background: "white", border: "1px solid #e2e8f0", borderRadius: 8, boxShadow: "0 8px 24px #0f172a22", padding: 5 }}><button className="ad-btn-outline" onClick={() => void openStudentDetail(contextMenu.row)}>Xem chi tiết sinh viên</button></div></>}
+      {showExportDialog && (
+        <div className="ad-modal-bg" onClick={() => setShowExportDialog(false)}>
+          <div
+            className="ad-modal"
+            style={{ maxWidth: 430, width: "92vw", fontFamily: "inherit" }}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="ad-modal-header">
+              <div>
+                <h3 style={{ margin: 0 }}>Xuất báo cáo</h3>
+                <p style={{ margin: "5px 0 0", color: "#64748b", fontSize: ".82rem", fontWeight: 400 }}>
+                  Chọn định dạng tệp bạn muốn tải xuống
+                </p>
+              </div>
+              <button className="ad-modal-close" onClick={() => setShowExportDialog(false)} aria-label="Đóng">✕</button>
             </div>
-          ) : (
-            <ResponsiveContainer width="100%" height={220}>
-              <BarChart
-                data={gpaByFac}
-                margin={{ top: 4, right: 12, left: -16, bottom: 0 }}
-              >
-                <CartesianGrid
-                  strokeDasharray="3 3"
-                  stroke="#f0f0ff"
-                  vertical={false}
-                />
-                <XAxis
-                  dataKey="name"
-                  tick={{ fontSize: 11, fill: "#64748b" }}
-                  axisLine={false}
-                  tickLine={false}
-                />
-                <YAxis
-                  domain={[0, 4]}
-                  tick={{ fontSize: 11, fill: "#94a3b8" }}
-                  axisLine={false}
-                  tickLine={false}
-                />
-                <Tooltip
-                  contentStyle={{
-                    borderRadius: 10,
-                    border: "1px solid #e8eaff",
-                    fontSize: "0.8rem",
-                  }}
-                  cursor={{ fill: "#f5f3ff" }}
-                />
-                <Bar dataKey="GPA" radius={[6, 6, 0, 0]}>
-                  {gpaByFac.map((_, i) => (
-                    <Cell
-                      key={i}
-                      fill={FACULTY_COLORS[i % FACULTY_COLORS.length]}
-                    />
-                  ))}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          )}
-        </div>
-
-        <div className="ad-card">
-          <div className="ad-card-header">
-            <h3 className="ad-card-title">
-              Xu hướng GPA & Điểm danh theo học kỳ
-            </h3>
+            <div className="ad-modal-body" style={{ fontFamily: "inherit", padding: 20 }}>
+              <div style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 10, padding: "12px 14px", marginBottom: 16, color: "#475569", fontSize: ".84rem", lineHeight: 1.6 }}>
+                <strong style={{ color: "#0f172a" }}>{filtered.length} sinh viên</strong>
+                <span> · {classFilter === "all" ? "Tất cả lớp" : `Lớp ${classFilter}`} · {yearStudy} · {termId} · {gpaFilterLabel}</span>
+                {search.trim() && <div>Từ khóa: “{search.trim()}”</div>}
+              </div>
+              <div style={{ display: "grid", gap: 10 }}>
+                <button
+                  className="ad-btn-outline"
+                  style={{ display: "flex", alignItems: "center", gap: 12, justifyContent: "flex-start", width: "100%", padding: "12px 14px", borderRadius: 10, textAlign: "left" }}
+                  onClick={() => { setShowExportDialog(false); exportHtmlFile("doc", "application/msword"); }}
+                >
+                  <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><rect x="5" y="3" width="18" height="26" rx="3" fill="#2b579a"/><path d="M18 3v7h7" fill="#d7e5f7"/><path d="M1 10h16v13H1z" rx="2" fill="#185abd"/><path d="m5 13 2 7 2-5 2 5 2-7" fill="none" stroke="white" strokeWidth="1.8" strokeLinejoin="round"/></svg>
+                  <span><strong style={{ display: "block", color: "#0f172a", fontSize: ".9rem" }}>Microsoft Word</strong><span style={{ color: "#64748b", fontSize: ".78rem" }}>Tài liệu báo cáo (.doc)</span></span>
+                </button>
+                <button
+                  className="ad-btn-outline"
+                  style={{ display: "flex", alignItems: "center", gap: 12, justifyContent: "flex-start", width: "100%", padding: "12px 14px", borderRadius: 10, textAlign: "left" }}
+                  onClick={() => { setShowExportDialog(false); exportHtmlFile("xls", "application/vnd.ms-excel"); }}
+                >
+                  <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><rect x="5" y="3" width="22" height="26" rx="3" fill="#217346"/><path d="M2 10h15v13H2z" fill="#185c37"/><path d="m6 13 2.2 3.5L6 20h2.1l1.2-2 1.3 2h2.1l-2.2-3.5 2.1-3.5h-2.1l-1.2 2-1.2-2z" fill="white"/><path d="M19 11h5M19 16h5M19 21h5" stroke="#d7f0e0" strokeWidth="1.5"/></svg>
+                  <span><strong style={{ display: "block", color: "#0f172a", fontSize: ".9rem" }}>Microsoft Excel</strong><span style={{ color: "#64748b", fontSize: ".78rem" }}>Bảng tính báo cáo (.xls)</span></span>
+                </button>
+              </div>
+              <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 16 }}>
+                <button className="ad-btn-outline" onClick={() => setShowExportDialog(false)}>Hủy</button>
+              </div>
+            </div>
           </div>
-          <ResponsiveContainer width="100%" height={220}>
-            <LineChart
-              data={gpaTrend}
-              margin={{ top: 4, right: 12, left: -16, bottom: 0 }}
-            >
-              <CartesianGrid
-                strokeDasharray="3 3"
-                stroke="#f0f0ff"
-                vertical={false}
-              />
-              <XAxis
-                dataKey="sem"
-                tick={{ fontSize: 11, fill: "#64748b" }}
-                axisLine={false}
-                tickLine={false}
-              />
-              <YAxis
-                yAxisId="gpa"
-                domain={[2.5, 4]}
-                tick={{ fontSize: 11, fill: "#94a3b8" }}
-                axisLine={false}
-                tickLine={false}
-              />
-              <YAxis
-                yAxisId="att"
-                orientation="right"
-                domain={[70, 100]}
-                tick={{ fontSize: 11, fill: "#94a3b8" }}
-                axisLine={false}
-                tickLine={false}
-              />
-              <Tooltip
-                contentStyle={{
-                  borderRadius: 10,
-                  border: "1px solid #e8eaff",
-                  fontSize: "0.8rem",
-                }}
-              />
-              <Legend wrapperStyle={{ fontSize: "0.78rem" }} />
-              <Line
-                yAxisId="gpa"
-                type="monotone"
-                dataKey="GPA"
-                stroke="#4f46e5"
-                strokeWidth={2.5}
-                dot={{ r: 4, fill: "#4f46e5" }}
-                activeDot={{ r: 6 }}
-              />
-              <Line
-                yAxisId="att"
-                type="monotone"
-                dataKey="Điểm danh"
-                stroke="#0891b2"
-                strokeWidth={2.5}
-                dot={{ r: 4, fill: "#0891b2" }}
-                activeDot={{ r: 6 }}
-              />
-            </LineChart>
-          </ResponsiveContainer>
         </div>
+      )}
+      {detailStudent && (
+        <div className="ad-modal-bg" onClick={() => setDetailStudent(null)}>
+          <div className="ad-modal" style={{ maxWidth: 1000, width: "95vw" }} onClick={(event) => event.stopPropagation()}>
+            <div className="ad-modal-header">
+              <div>
+                <h3>Kết quả học tập — {[detailStudent.FirstName, detailStudent.HoLot, detailStudent.LastName].filter(Boolean).join(" ") || detailStudent.StudentID}</h3>
+                <p style={{ margin: 0, color: "#64748b" }}>{detailStudent.StudentID} · {detailStudent.ClassStudentID} · Bảng điểm từ API đào tạo</p>
+              </div>
+              <button className="ad-modal-close" onClick={() => setDetailStudent(null)}>✕</button>
+            </div>
+            <div className="ad-modal-body">
+              {detailLoading && <p>Đang tải bảng điểm chi tiết...</p>}
+              {detailError && <p role="alert" style={{ color: "#b91c1c" }}>{detailError}</p>}
+              {!detailLoading && transcript.length > 0 && (
+                <>
+                  <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 14 }}>
+                    <select className="ad-select-sm" value={detailYearFilter} onChange={(event) => setDetailYearFilter(event.target.value)} aria-label="Lọc bảng điểm theo năm học">
+                      <option value="all">Tất cả năm học</option>
+                      {detailYearOptions.map((year) => <option key={year} value={year}>{year}</option>)}
+                    </select>
+                    <select className="ad-select-sm" value={detailTermFilter} onChange={(event) => setDetailTermFilter(event.target.value)} aria-label="Lọc bảng điểm theo học kỳ">
+                      <option value="all">Tất cả học kỳ</option>
+                      {detailTermOptions.map((term) => <option key={term} value={term}>{/^HK\d+$/i.test(term) ? `Học kỳ ${Number(term.slice(2))}` : term}</option>)}
+                    </select>
+                    <select className="ad-select-sm" value={detailResultFilter} onChange={(event) => setDetailResultFilter(event.target.value as "all" | "failed")} aria-label="Lọc môn chưa đạt">
+                      <option value="all">Tất cả kết quả</option>
+                      <option value="failed">Chỉ môn chưa đạt</option>
+                    </select>
+                    <span style={{ alignSelf: "center", color: "#64748b", fontSize: ".82rem" }}>{filteredTranscript.length} học phần</span>
+                  </div>
+                  {filteredTranscript.length > 0 ? (
+                    <div className="ad-table-wrap">
+                      <table className="ad-table">
+                        <thead><tr><th>Năm học</th><th>Học kỳ</th><th>Mã môn</th><th>Tên học phần</th><th>Tín chỉ</th><th>Điểm hệ 10</th><th>Điểm hệ 4</th><th>Kết quả</th></tr></thead>
+                        <tbody>{filteredTranscript.map((course, index) => { const status = coursePassStatus(course); const courseName = plainApiText(course.CurriculumName || course.CurriculumNamePrint) || "—"; return <tr key={`${course.StudyUnitID ?? course.CurriculumID ?? index}-${index}`}><td>{course.YearStudy || course._year || "—"}</td><td>{course.TermID || course._term || "—"}</td><td>{course.StudyUnitID || course.CurriculumID || "—"}</td><td>{courseName}</td><td>{course.Credits ?? "—"}</td><td>{course.DiemTK_10 ?? course.TB_HK_10 ?? "—"}</td><td>{course.DiemTK_4 ?? course.TB_HK_4 ?? "—"}</td><td>{status === true ? "Đạt" : status === false ? "Chưa đạt" : "Chưa có điểm"}</td></tr>; })}</tbody>
+                      </table>
+                    </div>
+                  ) : <p style={{ textAlign: "center", color: "#64748b", padding: 24 }}>{detailResultFilter === "failed" ? "Không có môn chưa đạt trong phạm vi lọc." : "Không có học phần trong kỳ/năm học đã chọn."}</p>}
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ── STATS PAGE ── */
+function StatsPage({ refreshKey, onNavigate }: { refreshKey: number; onNavigate: (page: NavItem) => void }) {
+  const now = new Date();
+  const yearStart = now.getMonth() >= 6 ? now.getFullYear() : now.getFullYear() - 1;
+  const [classFilter, setClassFilter] = useState("all");
+  const [yearStudy, setYearStudy] = useState(`${yearStart}-${yearStart + 1}`);
+  const [termId, setTermId] = useState(now.getMonth() >= 6 ? "HK01" : now.getMonth() >= 4 ? "HK03" : "HK02");
+  const [rows, setRows] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
+  const [trend, setTrend] = useState<{ sem: string; GPA: number | null; warningCount: number; yearStudy: string; termId: string }[]>([]);
+  const [trendLoading, setTrendLoading] = useState(false);
+  const [trendError, setTrendError] = useState("");
+  const [warningRecords, setWarningRecords] = useState<any[]>([]);
+  const [warningRecordsError, setWarningRecordsError] = useState("");
+  const [detailSelection, setDetailSelection] = useState<{ title: string; students: any[] } | null>(null);
+  const [exportMenuOpen, setExportMenuOpen] = useState(false);
+  const yearOptions = Array.from({ length: 8 }, (_, index) => `${yearStart - index}-${yearStart - index + 1}`);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const classIds = classFilter === "all" ? API_CLASS_IDS : [classFilter];
+    const load = async () => {
+      setLoading(true);
+      setError("");
+      try {
+        const results = await Promise.allSettled(classIds.map(async (Id) => {
+          const response = await fetch(`http://${window.location.hostname}:5000/api/academia/diem-theo-lop`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ Id, YearStudy: yearStudy, TermId: termId }),
+            signal: controller.signal,
+          });
+          const result = await response.json().catch(() => ({}));
+          if (!response.ok || result.ok === false) throw new Error(result.message || `Không tải được điểm lớp ${Id}.`);
+          const data = Array.isArray(result.body) ? result.body : Array.isArray(result.data) ? result.data : [];
+          return data.map((row: any) => ({ ...row, ClassStudentID: row.ClassStudentID || Id }));
+        }));
+        if (controller.signal.aborted) return;
+        const successful = results.flatMap((result) => result.status === "fulfilled" ? [result.value] : []);
+        const failedCount = results.length - successful.length;
+        if (!successful.length && results.length) {
+          const firstFailure = results.find((result) => result.status === "rejected");
+          throw firstFailure?.status === "rejected" && firstFailure.reason instanceof Error
+            ? firstFailure.reason
+            : new Error("Không tải được thống kê từ API đào tạo.");
+        }
+        const uniqueRows = new Map<string, any>();
+        for (const row of successful.flat()) {
+          const id = String(row.StudentID ?? "").trim();
+          if (id) uniqueRows.set(id, row);
+        }
+        setRows(Array.from(uniqueRows.values()));
+        if (failedCount) setError(`Tải được ${successful.length}/${results.length} lớp; ${failedCount} lớp lỗi API. Số liệu đang hiển thị chỉ tính các lớp tải thành công.`);
+      } catch (cause) {
+        if (!controller.signal.aborted) {
+          setRows([]);
+          setError(cause instanceof Error ? cause.message : "Không tải được thống kê từ API đào tạo.");
+        }
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    };
+    void load();
+    return () => controller.abort();
+  }, [classFilter, yearStudy, termId, refreshKey, reloadKey]);
+
+  const numericValue = (value: unknown) => {
+    if (value == null || String(value).trim() === "") return null;
+    const number = Number(value);
+    return Number.isFinite(number) ? number : null;
+  };
+  const validGpa = rows.flatMap((row) => {
+    const value = numericValue(row.AverageGatherScore4);
+    return value == null ? [] : [value];
+  });
+  const termGpa = rows.flatMap((row) => {
+    const value = numericValue(row.AverageScore4);
+    return value == null ? [] : [value];
+  });
+  const average = (values: number[]) => values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
+  const averageGpa = average(validGpa);
+  const averageTermGpa = average(termGpa);
+  const averageCredits = average(rows.flatMap((row) => {
+    const value = numericValue(row.STC);
+    return value == null ? [] : [value];
+  }));
+  const warningHistoryByStudent = warningRecords.reduce((groups, record) => {
+    const id = String(record.MSSV ?? "").trim();
+    if (id) groups.set(id, [...(groups.get(id) ?? []), record]);
+    return groups;
+  }, new Map<string, any[]>());
+  const activeWarningIds = new Set<string>();
+  for (const [id, records] of warningHistoryByStudent.entries()) {
+    const latestImprovedAt = records.reduce((latest, record) => record.TrangThaiXuLy === "improved"
+      ? Math.max(latest, new Date(record.NgayCapNhat || record.NgayCanhBao || "").getTime()) : latest, 0);
+    if (records.some((record) => new Date(record.NgayCanhBao || "").getTime() > latestImprovedAt)) activeWarningIds.add(id);
+  }
+  const activeWarningRows = rows.filter((row) => activeWarningIds.has(String(row.StudentID ?? "").trim()));
+  const noGpaCount = rows.length - validGpa.length;
+  const distributions = [
+    { name: "Xuất sắc · 3.6+", value: validGpa.filter((gpa) => gpa >= 3.6).length, color: "#10b981" },
+    { name: "Giỏi · 3.2–3.59", value: validGpa.filter((gpa) => gpa >= 3.2 && gpa < 3.6).length, color: "#4f46e5" },
+    { name: "Khá · 2.5–3.19", value: validGpa.filter((gpa) => gpa >= 2.5 && gpa < 3.2).length, color: "#f59e0b" },
+    { name: "Dưới 2.5", value: validGpa.filter((gpa) => gpa < 2.5).length, color: "#ef4444" },
+  ];
+  const classStats = Array.from(rows.reduce((groups, row) => {
+    const classId = String(row.ClassStudentID || "Chưa rõ lớp");
+    const group = groups.get(classId) ?? [];
+    const gpa = numericValue(row.AverageGatherScore4);
+    if (gpa !== null) group.push(gpa);
+    groups.set(classId, group);
+    return groups;
+  }, new Map<string, number[]>()).entries()).map(([name, values]) => ({
+    name,
+    GPA: average(values) ?? 0,
+    studentsWithGpa: values.length,
+  })).sort((a, b) => a.name.localeCompare(b.name));
+  const populatedClassStats = classStats.filter((item) => item.studentsWithGpa > 0);
+  const formatAverage = (value: number | null, digits = 2) => value == null ? "—" : value.toFixed(digits);
+  const visibleDistributions = distributions.filter((item) => item.value > 0);
+  const previousTrend = trend.length > 1 ? trend[trend.length - 2] : null;
+  const currentTermTrend = trend.length ? trend[trend.length - 1] : null;
+  const termGpaDelta = currentTermTrend?.yearStudy === yearStudy && currentTermTrend.termId === termId && previousTrend && currentTermTrend.GPA != null && previousTrend.GPA != null
+    ? currentTermTrend.GPA - previousTrend.GPA
+    : null;
+  const loadSemesterTrend = async (forceRefresh = false) => {
+    setTrendLoading(true);
+    setTrendError("");
+    try {
+      const cacheKey = `academic-stats-trend-v2:${classFilter}:${yearStudy}:${termId}`;
+      if (!forceRefresh) {
+        try {
+          const cached = JSON.parse(localStorage.getItem(cacheKey) || "null");
+          if (Array.isArray(cached?.points)) setTrend(cached.points);
+        } catch { /* Ignore malformed browser cache and fetch fresh data. */ }
+      }
+      const selectedYear = Number(yearStudy.split("-")[0]);
+      const selectedTerm = Number(termId.slice(2));
+      const periods = Array.from({ length: 4 }, (_, index) => {
+        const absoluteTerm = selectedYear * 3 + selectedTerm - 1 - (3 - index);
+        const year = Math.floor(absoluteTerm / 3);
+        const term = absoluteTerm - year * 3 + 1;
+        return { yearStudy: `${year}-${year + 1}`, termId: `HK${String(term).padStart(2, "0")}` };
+      });
+      let failedRequests = 0;
+      const points = [];
+      for (const period of periods) {
+        const classIds = classFilter === "all" ? API_CLASS_IDS : [classFilter];
+        const responses = await Promise.allSettled(classIds.map(async (Id) => {
+          const response = await fetch(`http://${window.location.hostname}:5000/api/academia/diem-theo-lop`, {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ Id, YearStudy: period.yearStudy, TermId: period.termId }),
+          });
+          const result = await response.json().catch(() => ({}));
+          if (!response.ok || result.ok === false) throw new Error(result.message || `Không tải được điểm lớp ${Id}.`);
+          const data = Array.isArray(result.body) ? result.body : Array.isArray(result.data) ? result.data : [];
+          return data.map((row: any) => ({ ...row, ClassStudentID: row.ClassStudentID || Id }));
+        }));
+        const successfulRows = responses.flatMap((response) => response.status === "fulfilled" ? response.value : []);
+        failedRequests += responses.length - responses.filter((response) => response.status === "fulfilled").length;
+        const uniqueRows = new Map<string, any>();
+        successfulRows.forEach((row) => {
+          const id = String(row.StudentID ?? "").trim();
+          if (id) uniqueRows.set(id, row);
+        });
+        const periodRows = Array.from(uniqueRows.values());
+        const periodGpas = periodRows.flatMap((row) => {
+          const value = numericValue(row.AverageScore4);
+          return value == null ? [] : [value];
+        });
+        const warningIdsForPeriod = new Set(warningRecords.filter((record) =>
+          String(record.NamHoc ?? "") === period.yearStudy && String(record.HocKy ?? "") === period.termId &&
+          (classFilter === "all" || String(record.MaLopAPI ?? "") === classFilter),
+        ).map((record) => String(record.MSSV ?? "").trim()).filter(Boolean));
+        const warningCount = warningIdsForPeriod.size;
+        points.push({ sem: `${period.yearStudy} · HK${Number(period.termId.slice(2))}`, GPA: average(periodGpas), warningCount, yearStudy: period.yearStudy, termId: period.termId });
+      }
+      setTrend(points);
+      try { localStorage.setItem(cacheKey, JSON.stringify({ savedAt: Date.now(), points })); } catch { /* Trend remains available in memory if storage is full. */ }
+      if (failedRequests) setTrendError(`Có ${failedRequests} lượt gọi lớp lỗi; xu hướng chỉ tính các lớp tải thành công.`);
+      if (!points.length) setTrendError("API chưa trả dữ liệu cho các học kỳ được chọn.");
+    } catch (cause) {
+      setTrendError(cause instanceof Error ? cause.message : "Không tải được xu hướng học kỳ.");
+    } finally {
+      setTrendLoading(false);
+    }
+  };
+  useEffect(() => {
+    const controller = new AbortController();
+    const loadWarnings = async () => {
+      setWarningRecordsError("");
+      try {
+        const response = await fetch(`http://${window.location.hostname}:5000/api/admin/canhbao-hocvu`, { cache: "no-store", headers: adminAuthHeaders(), signal: controller.signal });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok || result.success !== true || !Array.isArray(result.warnings)) throw new Error(result.message || "Không tải được lịch sử cảnh báo từ API.");
+        if (!controller.signal.aborted) setWarningRecords(result.warnings);
+      } catch (cause) {
+        if (!controller.signal.aborted) setWarningRecordsError(cause instanceof Error ? cause.message : "Không tải được lịch sử cảnh báo từ API.");
+      }
+    };
+    void loadWarnings();
+    return () => controller.abort();
+  }, [refreshKey]);
+  useEffect(() => {
+    void loadSemesterTrend();
+  }, [classFilter, yearStudy, termId, refreshKey, reloadKey, warningRecords]);
+  const categoryForGpa = (gpa: number | null) => {
+    if (gpa == null) return "Chưa có GPA";
+    if (gpa >= 3.6) return "Xuất sắc · 3.6+";
+    if (gpa >= 3.2) return "Giỏi · 3.2–3.59";
+    if (gpa >= 2.5) return "Khá · 2.5–3.19";
+    return "Dưới 2.5";
+  };
+  const showStudentDetails = (title: string, matchingRows: any[]) => setDetailSelection({ title, students: matchingRows });
+  const exportStats = (format: "xls" | "pdf") => {
+    setExportMenuOpen(false);
+    const escapeHtml = (value: unknown) => String(value ?? "—").replace(/[&<>\"]/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" })[char] || char);
+    const summaryRows = [
+      ["Sinh viên", rows.length], ["GPA tích lũy trung bình", formatAverage(averageGpa)],
+      ["GPA học kỳ trung bình", formatAverage(averageTermGpa)], ["Sinh viên đang cảnh báo", activeWarningRows.length],
+      ["Chưa có GPA", noGpaCount], ["Tín chỉ tích lũy trung bình", formatAverage(averageCredits, 1)],
+    ];
+    const summaryTable = `<table><thead><tr><th>Chỉ số</th><th>Giá trị</th></tr></thead><tbody>${summaryRows.map(([label, value]) => `<tr><td>${escapeHtml(label)}</td><td>${escapeHtml(value)}</td></tr>`).join("")}</tbody></table>`;
+    const studentTable = `<table><thead><tr><th>MSSV</th><th>Họ tên</th><th>Lớp</th><th>GPA tích lũy</th><th>GPA học kỳ</th><th>Tín chỉ</th></tr></thead><tbody>${rows.map((row) => `<tr>${[row.StudentID, [row.FirstName, row.HoLot, row.LastName].filter(Boolean).join(" "), row.ClassStudentID, numericValue(row.AverageGatherScore4) == null ? "Chưa có GPA" : formatAverage(numericValue(row.AverageGatherScore4)), formatAverage(numericValue(row.AverageScore4)), row.STC].map((value) => `<td>${escapeHtml(value)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>Báo cáo thống kê học tập</title><style>body{font-family:Arial,sans-serif;padding:24px;color:#172033}table{border-collapse:collapse;width:100%;margin:12px 0 24px}td,th{border:1px solid #cbd5e1;padding:7px;text-align:left}th{background:#eef2ff}h1{font-size:20px}</style></head><body><h1>BÁO CÁO THỐNG KÊ KẾT QUẢ HỌC TẬP</h1><p>${escapeHtml(classFilter === "all" ? "Tất cả lớp" : classFilter)} · ${escapeHtml(yearStudy)} · ${escapeHtml(termId)}</p>${summaryTable}<h2>Danh sách sinh viên</h2>${studentTable}</body></html>`;
+    if (format === "xls") {
+      const url = URL.createObjectURL(new Blob(["\ufeff", html], { type: "application/vnd.ms-excel;charset=utf-8" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `thong-ke-hoc-tap-${yearStudy}-${termId}.xls`;
+      link.click();
+      URL.revokeObjectURL(url);
+      return;
+    }
+    const printWindow = window.open("", "_blank", "width=1000,height=750");
+    if (!printWindow) { setError("Trình duyệt đang chặn cửa sổ báo cáo. Hãy cho phép cửa sổ bật lên rồi thử lại."); return; }
+    printWindow.document.open();
+    printWindow.document.write(`${html}<script>window.onload=()=>window.print()<\/script>`);
+    printWindow.document.close();
+  };
+
+  return (
+    <div className="ad-page" style={{ display: "grid", gap: 18 }}>
+      <section className="ad-card">
+        <div className="ad-card-header" style={{ alignItems: "center", flexWrap: "wrap", gap: 12 }}>
+          <div>
+            <h3 className="ad-card-title">Thống kê kết quả học tập</h3>
+          </div>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginLeft: "auto" }}>
+            <select className="ad-select-sm" aria-label="Lọc thống kê theo lớp" value={classFilter} onChange={(event) => setClassFilter(event.target.value)}>
+              <option value="all">Tất cả lớp</option>
+              {API_CLASS_IDS.map((id) => <option key={id} value={id}>{id}</option>)}
+            </select>
+            <select className="ad-select-sm" aria-label="Lọc thống kê theo năm học" value={yearStudy} onChange={(event) => setYearStudy(event.target.value)}>
+              {yearOptions.map((year) => <option key={year} value={year}>{year}</option>)}
+            </select>
+            <select className="ad-select-sm" aria-label="Lọc thống kê theo học kỳ" value={termId} onChange={(event) => setTermId(event.target.value)}>
+              <option value="HK01">Học kỳ 1</option><option value="HK02">Học kỳ 2</option><option value="HK03">Học kỳ 3</option>
+            </select>
+            <button className="ad-btn-outline" onClick={() => setReloadKey((key) => key + 1)} disabled={loading}>{loading ? "Đang tải..." : "Tải lại"}</button>
+            <div style={{ position: "relative" }}>
+              <button className="ad-btn-outline" onClick={() => setExportMenuOpen((open) => !open)}>Xuất báo cáo ▾</button>
+              {exportMenuOpen && <div style={{ position: "absolute", zIndex: 5, right: 0, top: "calc(100% + 6px)", display: "grid", gap: 6, minWidth: 145, padding: 8, border: "1px solid #e2e8f0", borderRadius: 10, background: "#fff", boxShadow: "0 8px 24px #0f172a20" }}><button className="ad-btn-outline" onClick={() => exportStats("xls")}>Excel</button><button className="ad-btn-outline" onClick={() => exportStats("pdf")}>In / Lưu PDF</button></div>}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {error && <div className="ad-warning-alert error" role="alert">{error}</div>}
+      {loading && <div className="ad-card" role="status">Đang tải số liệu từ API đào tạo...</div>}
+
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 14 }}>
+        {[
+          { label: "Sinh viên trong bộ lọc", value: rows.length, color: "#4f46e5", icon: "M16 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2m16 0v-2a4 4 0 00-3-3.87M12 7a4 4 0 11-8 0 4 4 0 018 0" },
+          { label: "GPA tích lũy trung bình", value: formatAverage(averageGpa), sub: `Trên ${validGpa.length} SV có GPA · ${yearStudy} · HK${Number(termId.slice(2))}`, color: "#0891b2", icon: "M4 19V5m0 14h16M7 15l4-4 3 3 5-7" },
+          { label: "GPA học kỳ trung bình", value: formatAverage(averageTermGpa), sub: `${termGpa.length} SV có GPA học kỳ · ${yearStudy} · HK${Number(termId.slice(2))}${termGpaDelta == null ? " · Chưa có kỳ trước để so sánh" : ` · ${termGpaDelta > 0 ? "▲" : termGpaDelta < 0 ? "▼" : "•"} ${Math.abs(termGpaDelta).toFixed(2)} so với ${previousTrend?.sem}`}`, color: "#7c3aed", icon: "M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" },
+          { label: "Cảnh báo đang hiệu lực (M1–3)", value: activeWarningRows.length, sub: "M1: GPA <1.4 (năm 1–2), <1.8 (năm 3–4), đủ điểm kỳ; M2–3 theo admin duyệt", color: "#dc2626", icon: "M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z", action: true },
+          { label: "Tín chỉ tích lũy trung bình", value: formatAverage(averageCredits, 1), color: "#059669", icon: "M12 6v12m-6-6h12" },
+        ].map((item) => (
+          <button className="ad-card" key={item.label} type="button" onClick={"action" in item && item.action ? () => onNavigate("warnings") : undefined} style={{ display: "flex", alignItems: "center", gap: 14, width: "100%", textAlign: "left", cursor: "action" in item && item.action ? "pointer" : "default", font: "inherit" }}>
+            <div style={{ width: 42, height: 42, borderRadius: 12, display: "grid", placeItems: "center", color: item.color, background: `${item.color}15`, flexShrink: 0 }}><Icon path={item.icon} size={20} /></div>
+            <div><div style={{ color: item.color, fontSize: "1.55rem", fontWeight: 800, lineHeight: 1.1 }}>{item.value}</div><div style={{ color: "#475569", fontSize: "0.78rem", fontWeight: 600, marginTop: 5 }}>{item.label}</div>{"sub" in item && <div style={{ color: "#64748b", fontSize: "0.68rem", marginTop: 3 }}>{item.sub}</div>}</div>
+          </button>
+        ))}
       </div>
 
-      {/* ── Row 2: two donut charts ── */}
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20 }}>
-        <DonutChart data={byGpa} label="Phân loại học lực sinh viên" />
-        <DonutChart data={byStatus} label="Phân bố trạng thái sinh viên" />
+      {!loading && !error && rows.length === 0 ? <div className="ad-card" style={{ textAlign: "center", color: "#64748b" }}>API không có sinh viên phù hợp với lớp, năm học và học kỳ đã chọn.</div> : null}
+      <section className="ad-card">
+        <div className="ad-card-header" style={{ justifyContent: "space-between", gap: 12 }}>
+          <div><h3 className="ad-card-title">Xu hướng GPA và cảnh báo theo học kỳ</h3><p style={{ margin: "4px 0 0", color: "#64748b", fontSize: ".78rem" }}>Cảnh báo là số sinh viên có hồ sơ cảnh báo trong API ở từng kỳ.</p></div>
+          <button className="ad-btn-outline" onClick={() => void loadSemesterTrend(true)} disabled={trendLoading}>{trendLoading ? "Đang tải..." : "Làm mới xu hướng"}</button>
+        </div>
+        {trendError && <div className="ad-warning-alert caution" role="status" style={{ marginBottom: 12 }}>{trendError}</div>}
+        {warningRecordsError && <div className="ad-warning-alert caution" role="status" style={{ marginBottom: 12 }}>Không tải được số cảnh báo từ API: {warningRecordsError}</div>}
+        {trendLoading && trend.length === 0 ? <p role="status" style={{ color: "#64748b", margin: 0 }}>Đang tải dữ liệu 4 học kỳ…</p> : trend.length > 0 ? <ResponsiveContainer width="100%" height={250}><LineChart data={trend} margin={{ top: 8, right: 16, left: 0, bottom: 8 }}><CartesianGrid strokeDasharray="3 3" vertical={false} /><XAxis dataKey="sem" tick={{ fontSize: 11 }} /><YAxis yAxisId="gpa" domain={[0, 4]} tick={{ fontSize: 11 }} /><YAxis yAxisId="warnings" orientation="right" allowDecimals={false} tick={{ fontSize: 11 }} /><Tooltip separator=": " contentStyle={{ fontFamily: "inherit", fontSize: 13, padding: "9px 12px", borderRadius: 10, border: "1px solid #e2e8f0", boxShadow: "0 6px 18px #0f172a18" }} labelStyle={{ fontSize: 13, fontWeight: 700, color: "#172033", marginBottom: 5 }} itemStyle={{ fontSize: 13, lineHeight: 1.5 }} formatter={(value, name) => [name === "GPA học kỳ trung bình" ? (value == null ? "Chưa có điểm" : Number(value).toFixed(2)) : Number(value ?? 0), name]} /><Legend wrapperStyle={{ fontFamily: "inherit", fontSize: 13 }} formatter={(value) => <span style={{ fontSize: 13, color: "#475569" }}>{value}</span>} /><Line yAxisId="gpa" type="monotone" dataKey="GPA" name="GPA học kỳ trung bình" stroke="#4f46e5" strokeWidth={2.5} activeDot={{ r: 6 }} /><Line yAxisId="warnings" type="monotone" dataKey="warningCount" name="Sinh viên có hồ sơ cảnh báo" stroke="#ef4444" strokeWidth={2} /></LineChart></ResponsiveContainer> : !trendLoading && <p style={{ color: "#64748b", margin: 0 }}>API chưa trả dữ liệu cho 4 học kỳ gần đây.</p>}
+      </section>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 18 }}>
+        <div className="ad-card">
+          <div className="ad-card-header"><h3 className="ad-card-title">Phân bố GPA tích lũy · có GPA</h3></div>
+          {validGpa.length ? <div style={{ display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
+            <ResponsiveContainer width={160} height={160}><PieChart><Pie data={visibleDistributions} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={45} outerRadius={72} paddingAngle={2} onClick={(entry: any) => { const name = entry?.name ?? entry?.payload?.name; if (name) showStudentDetails(name, rows.filter((row) => categoryForGpa(numericValue(row.AverageGatherScore4)) === name)); }} style={{ cursor: "pointer" }}>{visibleDistributions.map((item) => <Cell key={item.name} fill={item.color} />)}</Pie><Tooltip /></PieChart></ResponsiveContainer>
+            <div style={{ display: "grid", gap: 9, flex: 1 }}>{distributions.map((item) => <button type="button" key={item.name} onClick={() => showStudentDetails(item.name, rows.filter((row) => categoryForGpa(numericValue(row.AverageGatherScore4)) === item.name))} style={{ border: 0, padding: 0, background: "transparent", display: "flex", alignItems: "center", gap: 8, fontSize: "0.8rem", textAlign: "left", cursor: "pointer", font: "inherit" }}><span style={{ width: 9, height: 9, borderRadius: 3, background: item.color }} /><span style={{ flex: 1, color: "#475569" }}>{item.name}</span><b>{item.value}</b><span style={{ color: "#64748b", minWidth: 42, textAlign: "right" }}>{validGpa.length ? `${(item.value / validGpa.length * 100).toFixed(1)}%` : "0%"}</span></button>)}</div>
+          </div> : <p style={{ color: "#64748b" }}>Chưa có GPA hợp lệ từ API.</p>}
+          <button className="ad-btn-outline" style={{ marginTop: 10, fontSize: ".78rem", color: "#4f46e5", textDecoration: "underline" }} onClick={() => showStudentDetails("Sinh viên chưa có GPA", rows.filter((row) => numericValue(row.AverageGatherScore4) == null))}>{noGpaCount} sinh viên chưa có điểm · xem danh sách</button>
+        </div>
+        <div className="ad-card">
+          <div className="ad-card-header"><h3 className="ad-card-title">GPA tích lũy trung bình theo lớp</h3></div>
+          {populatedClassStats.length ? <ResponsiveContainer width="100%" height={245}><BarChart data={populatedClassStats} margin={{ top: 20, right: 12, left: -16, bottom: 4 }} onClick={(state: any) => { const classId = state?.activeLabel; if (classId) showStudentDetails(`Sinh viên lớp ${classId}`, rows.filter((row) => String(row.ClassStudentID) === String(classId))); }}><CartesianGrid strokeDasharray="3 3" vertical={false} /><XAxis dataKey="name" tick={{ fontSize: 11 }} /><YAxis domain={[0, 4]} tick={{ fontSize: 11 }} /><Tooltip formatter={(value, _name, item) => [`${Number(value).toFixed(2)} · n=${item.payload.studentsWithGpa}`, "GPA trung bình"]} /><ReferenceLine y={2} stroke="#ef4444" strokeDasharray="5 5" label={{ value: "Ngưỡng GPA 2.0", position: "insideTopRight", fill: "#dc2626", fontSize: 11 }} /><Bar dataKey="GPA" fill="#4f46e5" radius={[6, 6, 0, 0]} cursor="pointer"><LabelList content={(props: any) => { const item = populatedClassStats[props.index]; return item ? <text x={props.x + props.width / 2} y={props.y - 7} textAnchor="middle" fill="#334155" fontSize={11}>{item.GPA.toFixed(2)} (n={item.studentsWithGpa})</text> : null; }} /></Bar></BarChart></ResponsiveContainer> : <p style={{ color: "#64748b" }}>Chưa có dữ liệu GPA để so sánh giữa các lớp.</p>}
+        </div>
       </div>
+      {detailSelection && <div role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setDetailSelection(null); }} style={{ position: "fixed", inset: 0, zIndex: 10020, background: "#0f172a66", display: "grid", placeItems: "center", padding: 20 }}>
+        <div role="dialog" aria-modal="true" aria-label={detailSelection.title} className="ad-card" style={{ width: "min(900px, 96vw)", maxHeight: "86vh", overflow: "auto" }}>
+          <div className="ad-card-header" style={{ justifyContent: "space-between" }}><div><h3 className="ad-card-title">{detailSelection.title}</h3><p style={{ margin: "4px 0 0", color: "#64748b", fontSize: ".76rem" }}>{detailSelection.students.length} sinh viên · {yearStudy} · {termId}</p></div><button className="ad-btn-outline" onClick={() => setDetailSelection(null)}>Đóng</button></div>
+          <div className="ad-table-wrap"><table className="ad-table"><thead><tr><th>MSSV</th><th>Họ và tên</th><th>Lớp</th><th>GPA tích lũy</th><th>GPA học kỳ</th><th>Tín chỉ</th></tr></thead><tbody>{detailSelection.students.map((row, index) => <tr key={`${row.StudentID}-${index}`}><td>{row.StudentID || "—"}</td><td>{[row.FirstName, row.HoLot, row.LastName].filter(Boolean).join(" ") || "—"}</td><td>{row.ClassStudentID || "—"}</td><td>{formatAverage(numericValue(row.AverageGatherScore4))}</td><td>{formatAverage(numericValue(row.AverageScore4))}</td><td>{row.STC ?? "—"}</td></tr>)}</tbody></table></div>
+        </div>
+      </div>}
     </div>
   );
 }
@@ -13966,6 +15509,10 @@ function StatsPage({ refreshKey }: { refreshKey: number }) {
 export default function AdminDashboard(props: Props) {
   const { theme, toggleTheme } = useDashboardTheme();
   const [nav, setNav] = useState<NavItem>("overview");
+  const [announcementTarget, setAnnouncementTarget] = useState<StudentAccount | null>(null);
+  const [academicGrades, setAcademicGrades] = useState<AcademicGradeRow[]>([]);
+  const [academicGradesLoading, setAcademicGradesLoading] = useState(true);
+  const [academicGradesError, setAcademicGradesError] = useState("");
   const [warningInitialTab, setWarningInitialTab] = useState<
     "issued" | "attention"
   >("issued");
@@ -13973,18 +15520,87 @@ export default function AdminDashboard(props: Props) {
   const currentAdmin = props.admins.find((a) => a.id === props.currentAdminId);
   const isMaster = currentAdmin?.role === "master";
 
+  useEffect(() => {
+    if (nav !== "overview" && nav !== "warnings" && nav !== "students") return;
+    const controller = new AbortController();
+    const now = new Date();
+    const month = now.getMonth() + 1;
+    const yearStart = month >= 7 ? now.getFullYear() : now.getFullYear() - 1;
+    const yearStudy = `${yearStart}-${yearStart + 1}`;
+    const termId = month >= 7 ? "HK01" : "HK02";
+
+    const loadAcademicGrades = async () => {
+      setAcademicGradesLoading(true);
+      setAcademicGradesError("");
+      try {
+        const classResults = await Promise.allSettled(
+          API_CLASS_IDS.map(async (classId) => {
+            const response = await fetch(
+              `http://${window.location.hostname}:5000/api/academia/diem-theo-lop`,
+              {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ YearStudy: yearStudy, TermId: termId, Id: classId }),
+                signal: controller.signal,
+              },
+            );
+            const result = await response.json().catch(() => ({}));
+            if (!response.ok || result.ok === false) {
+              throw new Error(result.message || result.Message || `Không tải được điểm lớp ${classId} (${yearStudy}, ${termId}).`);
+            }
+            const rows = Array.isArray(result.body)
+              ? result.body
+              : Array.isArray(result.data)
+                ? result.data
+                : [];
+            return { classId, rows: rows.map((row: any) => ({ ...row, ClassStudentID: classId })) };
+          }),
+        );
+        if (controller.signal.aborted) return;
+        const successfulClasses = classResults.flatMap((result) => result.status === "fulfilled" ? [result.value] : []);
+        const failedClasses = classResults.length - successfulClasses.length;
+        if (!successfulClasses.length && classResults.length) {
+          const firstFailure = classResults.find((result) => result.status === "rejected");
+          throw firstFailure?.status === "rejected" && firstFailure.reason instanceof Error
+            ? firstFailure.reason
+            : new Error("Không thể tải điểm học tập từ API đào tạo.");
+        }
+        const byStudentId = new Map<string, AcademicGradeRow>();
+        for (const row of successfulClasses.flatMap((result) => result.rows)) {
+          const id = String(row.StudentID ?? "").trim();
+          if (id) byStudentId.set(id, { ...row, StudentID: id });
+        }
+        setAcademicGrades(Array.from(byStudentId.values()));
+        if (failedClasses > 0) {
+          setAcademicGradesError(`Tải được ${successfulClasses.length}/${classResults.length} lớp; ${failedClasses} lớp lỗi API (có thể HTTP 502). Đang hiển thị dữ liệu tải thành công.`);
+        }
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        setAcademicGrades([]);
+        setAcademicGradesError(
+          error instanceof Error ? error.message : "Không thể tải điểm học tập từ API đào tạo.",
+        );
+      } finally {
+        if (!controller.signal.aborted) setAcademicGradesLoading(false);
+      }
+    };
+
+    void loadAcademicGrades();
+    return () => controller.abort();
+  }, [nav]);
+
   const pageTitle: Record<NavItem, string> = {
     overview: "Tổng quan hệ thống",
     students: "Quản lý sinh viên",
-    teachers: "Quản lý giảng viên",
     courses: "Quản lý môn học",
     academia: "Khoa · Ngành · Lớp",
-    grades: "Nhập & quản lý điểm",
+    grades: "Theo dõi kết quả học tập",
     schedule: "Quản lý lịch học",
     stats: "Thống kê & Báo cáo",
     admins: "Quản lý quản trị viên",
     profile: "Hồ sơ cá nhân",
     warnings: "Cảnh báo học vụ",
+    announcements: "Gửi thông báo sinh viên",
   };
 
   return (
@@ -14022,6 +15638,7 @@ export default function AdminDashboard(props: Props) {
               key={item.id}
               className={`ad-nav-item ${nav === item.id ? "active" : ""}`}
               onClick={() => {
+                if (item.id === "announcements") setAnnouncementTarget(null);
                 setNav(item.id);
                 setSideOpen(false);
               }}
@@ -14078,10 +15695,7 @@ export default function AdminDashboard(props: Props) {
             </button>
             <div>
               <h1 className="ad-topbar-title">{pageTitle[nav]}</h1>
-              <p className="ad-topbar-sub">
-                HK1 2024–2025 · {props.students.length} SV ·{" "}
-                {props.teachers.length} GV
-              </p>
+              {nav !== "stats" && nav !== "overview" && <p className="ad-topbar-sub">HK1 2024–2025 · {props.students.length} SV · {props.teachers.length} GV</p>}
             </div>
           </div>
           <div className="ad-topbar-right">
@@ -14127,21 +15741,17 @@ export default function AdminDashboard(props: Props) {
         <main className="ad-content">
           {nav === "overview" && (
             <OverviewPage
-              students={props.students}
-              teachers={props.teachers}
-              courses={props.courses}
-              faculties={props.faculties}
+              academicGrades={academicGrades}
+              academicGradesLoading={academicGradesLoading}
+              academicGradesError={academicGradesError}
+              isMaster={isMaster}
               onNavigate={(page, warningTab) => {
                 if (warningTab) setWarningInitialTab(warningTab);
                 setNav(page);
                 setSideOpen(false);
               }}
               onOpenWarningStudent={(student) => {
-                setWarningInitialTab(
-                  Number(student.warningLevel ?? 0) === 1
-                    ? "issued"
-                    : "attention",
-                );
+                setWarningInitialTab("attention");
                 setNav("warnings");
               }}
             />
@@ -14149,9 +15759,15 @@ export default function AdminDashboard(props: Props) {
           {nav === "students" && (
             <StudentsPage
               students={props.students}
+              academicGrades={academicGrades}
               faculties={props.faculties}
               majors={props.majors}
               classGroups={props.classGroups}
+              onSendStudentNotice={(student) => {
+                setAnnouncementTarget(student);
+                setNav("announcements");
+                setSideOpen(false);
+              }}
               onAdd={props.onAddStudent}
               onUpdate={props.onUpdateStudent}
               onDelete={props.onDeleteStudent}
@@ -14159,29 +15775,18 @@ export default function AdminDashboard(props: Props) {
           )}
           {nav === "warnings" && (
             <AcademicWarningsPage
-              students={props.students}
-              onUpdate={props.onUpdateStudent}
-              pendingWarningChanges={props.pendingWarningChanges}
-              onPendingWarningChange={props.onPendingWarningChange}
+              academicGrades={academicGrades}
+              academicGradesLoading={academicGradesLoading}
+              academicGradesError={academicGradesError}
               initialSubTab={warningInitialTab}
+              onSendStudentNotice={(student) => {
+                setAnnouncementTarget(student);
+                setNav("announcements");
+                setSideOpen(false);
+              }}
             />
           )}
-          {nav === "teachers" && (
-            <TeachersPage
-              teachers={props.teachers}
-              schedule={props.schedule}
-              courseSections={props.courseSections}
-              courses={props.courses}
-              faculties={props.faculties}
-              teachingAssignments={props.teachingAssignments}
-              onAddAssignment={props.onAddAssignment}
-              onDeleteAssignment={props.onDeleteAssignment}
-              onAdd={props.onAddTeacher}
-              onUpdate={props.onUpdateTeacher}
-              onDelete={props.onDeleteTeacher}
-              onAddSchedule={props.onAddSchedule}
-            />
-          )}
+          {nav === "announcements" && <StudentAnnouncementsPage students={props.students} initialStudent={announcementTarget} />}
           {nav === "academia" && (
             <AcademiaPage
               faculties={props.faculties}
@@ -14217,17 +15822,7 @@ export default function AdminDashboard(props: Props) {
             />
           )}
           {nav === "grades" && (
-            <GradesPage
-              students={props.students}
-              faculties={props.faculties}
-              courses={props.courses}
-              courseSections={props.courseSections}
-              grades={props.grades}
-              gradeLoadError={props.gradeLoadError}
-              gradeLoading={props.gradeLoading}
-              onReloadGrades={props.onReloadGrades}
-              onUpdate={props.onUpdateGrade}
-            />
+            <GradesPage />
           )}
           {nav === "schedule" && (
             <SchedulePage
@@ -14248,7 +15843,7 @@ export default function AdminDashboard(props: Props) {
               onDeleteExam={props.onDeleteExam}
             />
           )}
-          {nav === "stats" && <StatsPage refreshKey={props.statsRefreshKey} />}
+          {nav === "stats" && <StatsPage refreshKey={props.statsRefreshKey} onNavigate={setNav} />}
           {nav === "admins" && isMaster && (
             <AdminsPage
               admins={props.admins}

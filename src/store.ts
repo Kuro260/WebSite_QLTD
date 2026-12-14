@@ -26,6 +26,8 @@ export type StudentAccount = {
   credits: number;
   attendance: number;
   class?: string;
+  /** Mã lớp gốc dùng để liên kết với API đào tạo; class là tên lớp hiển thị. */
+  classCode?: string;
   failedCourses?: number;
   debtCredits?: number;
   dGrades?: number;

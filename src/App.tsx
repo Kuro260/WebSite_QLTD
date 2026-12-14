@@ -9,11 +9,9 @@ import {
 } from "react-router-dom";
 import "./login.css";
 import Dashboard from "./Dashboard";
-import TeacherDashboard from "./TeacherDashboard";
 import AdminLogin from "./AdminLogin";
 import AdminDashboard from "./AdminDashboard";
 import {
-  INITIAL_TEACHERS,
   INITIAL_COURSES,
   INITIAL_SCHEDULE,
   INITIAL_EXAMS,
@@ -38,21 +36,7 @@ import {
   type StudentGrade,
 } from "./store";
 
-export type TeachingAssignment = {
-  MaLHP: number;
-  MaGV: string;
-  HoTen: string;
-  VaiTro?: string;
-  MaMon: string;
-  TenMonHoc: string;
-  SoTinChi?: number;
-  MaKhoa?: string;
-  TenKhoa?: string;
-  MaHocKy?: string;
-  TenHocKy?: string;
-  PhongHoc?: string;
-  TrangThai?: string;
-};
+
 
 function loadStorage<T>(key: string, fallback: T): T {
   try {
@@ -74,64 +58,11 @@ function saveStorage<T>(key: string, value: T) {
 // Ví dụ mở bằng 192.168.1.14 thì frontend sẽ gọi 192.168.1.14:5000,
 // tránh trường hợp browser ở máy khác gọi nhầm localhost của chính máy đó.
 const API_BASE = `http://${window.location.hostname}:5000`;
-const TEACHER_SESSION_KEY = "et_teacher_session";
 const STUDENT_SESSION_KEY = "et_student_session";
 const adminAuthHeaders = () => ({
   Authorization:
     "Bearer " + (localStorage.getItem("et_admin_session") || ""),
 });
-
-type Role = "student" | "teacher";
-
-function clearTeacherSession() {
-  try {
-    sessionStorage.removeItem(TEACHER_SESSION_KEY);
-  } catch (error) {
-    console.error("Không thể xóa phiên giảng viên:", error);
-  }
-}
-
-function restoreTeacherSession(): TeacherAccount | undefined {
-  try {
-    const saved = sessionStorage.getItem(TEACHER_SESSION_KEY);
-    if (!saved) return undefined;
-
-    const account = JSON.parse(saved) as Partial<TeacherAccount>;
-    if (
-      typeof account.id !== "string" ||
-      !account.id.trim() ||
-      typeof account.name !== "string" ||
-      !account.name.trim() ||
-      typeof account.email !== "string" ||
-      !account.email.trim() ||
-      account.status !== "active"
-    ) {
-      clearTeacherSession();
-      return undefined;
-    }
-
-    return {
-      id: account.id,
-      name: account.name,
-      email: account.email,
-      password: "",
-      faculty: typeof account.faculty === "string" ? account.faculty : "",
-      title: typeof account.title === "string" ? account.title : "",
-      activeCourses: Number.isFinite(account.activeCourses)
-        ? Number(account.activeCourses)
-        : 0,
-      status: "active",
-      createdAt: typeof account.createdAt === "string" ? account.createdAt : "",
-      dateOfBirth:
-        typeof account.dateOfBirth === "string" ? account.dateOfBirth : "",
-      phone: typeof account.phone === "string" ? account.phone : "",
-    };
-  } catch (error) {
-    console.error("Không thể khôi phục phiên giảng viên:", error);
-    clearTeacherSession();
-    return undefined;
-  }
-}
 
 const PANELS = {
   student: {
@@ -152,24 +83,6 @@ const PANELS = {
       "https://images.unsplash.com/photo-1758270704763-22072a90d3b6?w=700&h=440&fit=crop&auto=format",
     imgAlt: "Sinh viên trong giảng đường",
   },
-  teacher: {
-    accentColor: "#4ade80",
-    tag: "Cổng giảng viên",
-    headline: (
-      <>
-        Quản lý lớp học &{" "}
-        <em style={{ color: "#4ade80", fontStyle: "normal" }}>đánh giá</em> sinh
-        viên hiệu quả hơn.
-      </>
-    ),
-    desc: "Theo dõi điểm số, chuyên cần, tiến độ từng sinh viên và tổng hợp báo cáo lớp học chỉ trong vài giây.",
-    quote:
-      '"Theo dõi tiến độ học tập, đồng hành cùng sinh viên trên hành trình phát triển."',
-    captionImg: "Quản lý lớp học & đánh giá sinh viên hiệu quả",
-    imgSrc:
-      "https://images.unsplash.com/photo-1524178232363-1fb2b075b655?w=700&h=440&fit=crop&auto=format",
-    imgAlt: "Giảng viên trong lớp học",
-  },
 };
 
 const COLORS = {
@@ -182,33 +95,17 @@ const COLORS = {
     pillShadow: "rgba(59,79,216,0.14)",
     switcherColor: "#3b4fd8",
   },
-  teacher: {
-    primary: "#16a34a",
-    primaryDark: "#15803d",
-    ring: "rgba(22,163,74,0.1)",
-    shadow: "rgba(22,163,74,0.35)",
-    gradient: "linear-gradient(135deg, #16a34a 0%, #14532d 100%)",
-    pillShadow: "rgba(22,163,74,0.14)",
-    switcherColor: "#16a34a",
-  },
 };
 
-// Component Trang Đăng Nhập Sinh viên / Giảng viên (Đã xóa nút Admin)
+// Trang đăng nhập sinh viên; Admin đăng nhập bằng đường dẫn riêng.
 function LoginPage({
-  students,
-  teachers,
   setLoggedInStudent,
   setStudentSessionReady,
-  setLoggedInTeacher,
 }: {
-  students: StudentAccount[];
-  teachers: TeacherAccount[];
   setLoggedInStudent: (s: StudentAccount) => void;
   setStudentSessionReady: (ready: boolean) => void;
-  setLoggedInTeacher: (t: TeacherAccount) => void;
 }) {
   const navigate = useNavigate();
-  const [role, setRole] = useState<Role>("student");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -216,9 +113,8 @@ function LoginPage({
   const [loginError, setLoginError] = useState("");
   const [remember, setRemember] = useState(false);
 
-  const isStudent = role === "student";
-  const panel = PANELS[role];
-  const colors = COLORS[role];
+  const panel = PANELS.student;
+  const colors = COLORS.student;
 
   const cssVars = {
     "--lp-accent": panel.accentColor,
@@ -230,118 +126,34 @@ function LoginPage({
     e.preventDefault();
     setLoginError("");
     setLoading(true);
-
-    if (role === "teacher") {
-      try {
-        const response = await fetch(`${API_BASE}/api/giangvien/login`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email, password }),
-        });
-        const data = (await response.json().catch(() => null)) as
-          | {
-              success?: boolean;
-              message?: string;
-              teacher?: Record<string, unknown>;
-            }
-          | null;
-
-        if (!response.ok || !data?.success) {
-          setLoginError(
-            data?.message || "Email/mã giảng viên hoặc mật khẩu không đúng.",
-          );
-          return;
-        }
-
-        const row = data.teacher;
-        const id = String(row?.MaGV ?? "").trim();
-        const name = String(row?.HoTen ?? "").trim();
-        const teacherEmail = String(row?.Email ?? "").trim();
-        if (!row || !id || !name || !teacherEmail) {
-          setLoginError("Máy chủ trả về thông tin giảng viên không hợp lệ.");
-          return;
-        }
-
-        const knownTeacher = teachers.find((teacher) => teacher.id === id);
-        const apiActiveCourses = Number(row.ActiveCourses);
-        const isoDate = row.NgaySinh ? String(row.NgaySinh).slice(0, 10) : "";
-        const [year, month, day] = isoDate.split("-");
-        const account: TeacherAccount = {
-          id,
-          name,
-          email: teacherEmail,
-          password: "",
-          faculty: String(row.TenKhoa ?? row.MaKhoa ?? "").trim(),
-          title: String(row.HocHamHocVi ?? "").trim(),
-          activeCourses: Number.isFinite(apiActiveCourses)
-            ? apiActiveCourses
-            : (knownTeacher?.activeCourses ?? 0),
-          status: String(row.TrangThai ?? "").trim() === "Đình chỉ"
-            ? "suspended"
-            : "active",
-          createdAt:
-            knownTeacher?.createdAt ?? new Date().toLocaleDateString("vi-VN"),
-          dateOfBirth:
-            year && month && day ? `${day}/${month}/${year}` : isoDate,
-          phone: String(row.DienThoai ?? "").trim(),
-        };
-
-        sessionStorage.setItem(
-          TEACHER_SESSION_KEY,
-          JSON.stringify({ ...account, password: undefined }),
-        );
-        setLoggedInTeacher(account);
-        navigate("/teacher/dashboard");
-      } catch (error) {
-        console.error("Lỗi gọi API đăng nhập giảng viên:", error);
-        setLoginError(error instanceof TypeError
-          ? "Không thể kết nối tới máy chủ. Hãy kiểm tra Backend Server."
-          : "Không thể lưu phiên đăng nhập giảng viên trong trình duyệt.");
-      } finally {
-        setLoading(false);
+    try {
+      const response = await fetch(`${API_BASE}/api/sinhvien/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ identifier: email.trim(), password }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || result.success !== true || !result.student?.id) {
+        throw new Error(result.message || "MSSV/email hoặc mật khẩu không đúng.");
       }
-      return;
-    }
 
-    setTimeout(() => {
-      setLoading(false);
-      const found = students.find(
-        (s) =>
-          (s.email === email || s.id === email) &&
-          s.password === password &&
-          s.status !== "suspended",
-      );
-      if (found) {
-        try {
-        if (remember) {
-          localStorage.setItem(STUDENT_SESSION_KEY, found.id);
-          sessionStorage.removeItem(STUDENT_SESSION_KEY);
-        } else {
-          sessionStorage.setItem(STUDENT_SESSION_KEY, found.id);
-          localStorage.removeItem(STUDENT_SESSION_KEY);
-        }
-      } catch (error) {
-          console.error("Không thể lưu phiên đăng nhập sinh viên:", error);
-          setLoginError("Không thể lưu phiên đăng nhập trong trình duyệt.");
-          return;
-        }
-        setLoggedInStudent(found);
-        setStudentSessionReady(true);
-        navigate("/dashboard");
+      const found = result.student as StudentAccount;
+      if (remember) {
+        localStorage.setItem(STUDENT_SESSION_KEY, found.id);
+        sessionStorage.removeItem(STUDENT_SESSION_KEY);
       } else {
-        setLoginError(
-          "Email/MSSV hoặc mật khẩu không đúng, hoặc tài khoản chưa được kích hoạt.",
-        );
+        sessionStorage.setItem(STUDENT_SESSION_KEY, found.id);
+        localStorage.removeItem(STUDENT_SESSION_KEY);
       }
-    }, 1000);
-  };
-
-  const switchRole = (r: Role) => {
-    setRole(r);
-    setEmail("");
-    setPassword("");
-    setLoginError("");
-    setLoading(false);
+      setLoggedInStudent(found);
+      setStudentSessionReady(true);
+      navigate("/dashboard");
+    } catch (error) {
+      console.error("Lỗi đăng nhập sinh viên:", error);
+      setLoginError(error instanceof Error ? error.message : "Không thể kết nối máy chủ đăng nhập.");
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -351,14 +163,6 @@ function LoginPage({
         <div
           className="animated-gradient-student absolute inset-0"
           style={{
-            opacity: isStudent ? 1 : 0,
-            transition: "opacity 0.7s ease",
-          }}
-        />
-        <div
-          className="animated-gradient-teacher absolute inset-0"
-          style={{
-            opacity: isStudent ? 0 : 1,
             transition: "opacity 0.7s ease",
           }}
         />
@@ -445,19 +249,10 @@ function LoginPage({
             <img
               src={PANELS.student.imgSrc}
               alt={PANELS.student.imgAlt}
-              style={{ opacity: isStudent ? 1 : 0 }}
-            />
-            <img
-              src={PANELS.teacher.imgSrc}
-              alt={PANELS.teacher.imgAlt}
-              style={{ opacity: isStudent ? 0 : 1 }}
             />
             <div className="lp-illustration-overlay" />
-            <p className="lp-caption" style={{ opacity: isStudent ? 1 : 0 }}>
+            <p className="lp-caption">
               {PANELS.student.captionImg}
-            </p>
-            <p className="lp-caption" style={{ opacity: isStudent ? 0 : 1 }}>
-              {PANELS.teacher.captionImg}
             </p>
           </div>
         </div>
@@ -496,75 +291,16 @@ function LoginPage({
             <span className="lp-mobile-logo-name">StudentHub</span>
           </div>
 
-          {/* Tab switcher */}
-          <div className="lp-switcher">
-            <div
-              className="lp-switcher-pill"
-              style={{
-                left: isStudent ? 4 : "calc(50% + 2px)",
-                boxShadow: `0 1px 6px ${colors.pillShadow}`,
-              }}
-            />
-            <button
-              className="lp-switcher-btn"
-              onClick={() => switchRole("student")}
-              style={{ color: isStudent ? colors.switcherColor : "#94a3b8" }}
-            >
-              <svg
-                width="14"
-                height="14"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M22 10v6M2 10l10-5 10 5-10 5z" />
-                <path d="M6 12v5c3 3 9 3 12 0v-5" />
-              </svg>
-              Sinh viên
-            </button>
-            <button
-              className="lp-switcher-btn"
-              onClick={() => switchRole("teacher")}
-              style={{ color: !isStudent ? colors.switcherColor : "#94a3b8" }}
-            >
-              <svg
-                width="14"
-                height="14"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
-                <circle cx="9" cy="7" r="4" />
-                <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
-                <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-              </svg>
-              Giảng viên
-            </button>
-          </div>
-
           {/* Heading */}
           <div className="lp-heading">
-            <h2 className="lp-title">
-              {isStudent ? "Đăng nhập sinh viên" : "Đăng nhập giảng viên"}
-            </h2>
-            <p className="lp-subtitle">
-              {isStudent
-                ? "Nhập MSSV và mật khẩu để xem tiến độ học tập của bạn"
-                : "Nhập email giảng viên để quản lý lớp học và sinh viên"}
-            </p>
+            <h2 className="lp-title">Đăng nhập sinh viên</h2>
+            <p className="lp-subtitle">Nhập MSSV và mật khẩu để xem tiến độ học tập của bạn</p>
           </div>
 
           {/* Form */}
           <form className="lp-form" onSubmit={handleSubmit}>
             <div className="lp-field">
-              <label>{isStudent ? "Email / MSSV" : "Email giảng viên"}</label>
+              <label>Email / MSSV</label>
               <div className="lp-input-wrap">
                 <span className="lp-input-icon">
                   <svg
@@ -589,11 +325,7 @@ function LoginPage({
                     setEmail(e.target.value);
                     setLoginError("");
                   }}
-                  placeholder={
-                    isStudent
-                      ? "sv@student.edu.vn hoặc MSSV"
-                      : "gv@university.edu.vn"
-                  }
+                  placeholder="sv@student.edu.vn hoặc MSSV"
                   required
                 />
               </div>
@@ -762,7 +494,7 @@ function LoginPage({
                 </>
               ) : (
                 <>
-                  {isStudent ? "Đăng nhập" : "Vào cổng giảng viên"}
+                  Đăng nhập
                   <svg
                     width="15"
                     height="15"
@@ -903,10 +635,7 @@ export default function App() {
   const [pendingWarningChanges, setPendingWarningChanges] = useState<
     Record<string, "active" | "warning">
   >({});
-  const [teachers, setTeachers] = useState<TeacherAccount[]>([]);
-  const [teachingAssignments, setTeachingAssignments] = useState<
-    TeachingAssignment[]
-  >([]);
+  const teachers: TeacherAccount[] = [];
   const [courses, setCourses] = useState<Course[]>(() =>
     loadStorage("et_courses", INITIAL_COURSES),
   );
@@ -977,9 +706,6 @@ export default function App() {
       !localStorage.getItem(STUDENT_SESSION_KEY) &&
       !sessionStorage.getItem(STUDENT_SESSION_KEY),
   );
-  const [loggedInTeacher, setLoggedInTeacher] = useState<
-    TeacherAccount | undefined
-  >(restoreTeacherSession);
   const [loggedInAdminId, setLoggedInAdminId] = useState<string>("");
   const [adminSessionError, setAdminSessionError] = useState("");
   const [adminSessionRetryKey, setAdminSessionRetryKey] = useState(0);
@@ -993,6 +719,7 @@ export default function App() {
       "Hoạt động": "active",
       "Cảnh báo": "warning",
       "Đình chỉ": "suspended",
+      "Tạm khóa": "suspended",
       "Bảo lưu": "reserved",
       "Tốt nghiệp": "graduated",
       "Thôi học": "dropout",
@@ -1019,6 +746,7 @@ export default function App() {
       email: String(row.Email ?? "").trim(),
       password: String(row.MatKhau ?? ""),
       class: String(row.TenLop ?? row.MaLop ?? "").trim(),
+      classCode: String(row.MaLop ?? "").trim(),
       major: String(row.TenNganh ?? "").trim(),
       faculty: String(row.TenKhoa ?? "").trim(),
       year: Number(row.NamHoc ?? 1),
@@ -1131,7 +859,6 @@ export default function App() {
   // Khi App mở lên: lấy dữ liệu chính từ SQL Server.
   useEffect(() => {
     void loadStudentsFromApi();
-    void loadTeachersFromApi();
     void loadFacultiesFromApi();
     void loadMajorsFromApi();
     void loadCoursesFromApi();
@@ -1141,7 +868,6 @@ export default function App() {
     }
     void loadClassroomsFromApi();
     void loadCourseSectionsFromApi();
-    void loadTeachingAssignmentsFromApi();
   }, []);
 
   useEffect(() => {
@@ -1386,54 +1112,7 @@ export default function App() {
     }
   };
 
-  // ── Giảng viên: đồng bộ trực tiếp với SQL Server qua Backend API ──
-  const mapApiTeacher = (row: any): TeacherAccount => {
-    const status = String(row.TrangThai ?? "Hoạt động").trim();
-
-    return {
-      id: String(row.MaGV ?? "").trim(),
-      name: String(row.HoTen ?? "").trim(),
-      email: String(row.Email ?? "").trim(),
-      password: String(row.MatKhau ?? ""),
-      faculty: String(row.TenKhoa ?? row.MaKhoa ?? "").trim(),
-      title: String(row.HocHamHocVi ?? "").trim(),
-      dateOfBirth: row.NgaySinh
-        ? (() => {
-            const iso = String(row.NgaySinh).slice(0, 10);
-            const [y, m, d] = iso.split("-");
-            return y && m && d ? `${d}/${m}/${y}` : iso;
-          })()
-        : "",
-      phone: String(row.DienThoai ?? "").trim(),
-      status: status === "Đình chỉ" ? "suspended" : "active",
-      activeCourses: Number(row.ActiveCourses ?? 0),
-      createdAt: row.NgayTao
-        ? new Date(row.NgayTao).toLocaleDateString("vi-VN")
-        : new Date().toLocaleDateString("vi-VN"),
-    };
-  };
-
-  const loadTeachersFromApi = async () => {
-    try {
-      const res = await fetch(`${API_BASE}/api/giangvien`, {
-        method: "GET",
-        cache: "no-store",
-      });
-      const rows = await res.json();
-
-      if (!res.ok || !Array.isArray(rows)) {
-        throw new Error(rows?.message || `API lỗi ${res.status}`);
-      }
-
-      setTeachers(rows.map(mapApiTeacher));
-      console.log(`✅ Backend trả về ${rows.length} giảng viên.`);
-    } catch (err) {
-      console.error("❌ Không tải được giảng viên từ Backend:", err);
-      setTeachers([]);
-    }
-  };
-
-  const loadFacultiesFromApi = async () => {
+    const loadFacultiesFromApi = async () => {
     try {
       const res = await fetch(`${API_BASE}/api/khoa`, {
         method: "GET",
@@ -1752,22 +1431,6 @@ export default function App() {
         })),
       );
       setGradeDataAvailable(true);
-      try {
-        const response = await fetch(
-          `${API_BASE}/api/admin/canhbao/tu-dong`,
-          {
-            method: "POST",
-            headers: adminAuthHeaders(),
-          },
-        );
-        const result = await response.json().catch(() => ({}));
-        if (!response.ok) {
-          throw new Error(result.message || "Không thể đồng bộ cảnh báo.");
-        }
-        await loadStudentsFromApi();
-      } catch (error) {
-        console.error("Lỗi tự động đồng bộ cảnh báo học vụ:", error);
-      }
     } catch (error) {
       console.warn("Không tải được điểm từ backend:", error);
       setGrades([]);
@@ -1876,213 +1539,6 @@ export default function App() {
       active = false;
     };
   }, [adminSessionRetryKey]);
-
-  const loadTeachingAssignmentsFromApi = async () => {
-    try {
-      const res = await fetch(`${API_BASE}/api/phancong`, {
-        method: "GET",
-        cache: "no-store",
-      });
-      if (res.ok) {
-        const data = await res.json();
-        if (Array.isArray(data)) {
-          setTeachingAssignments(data);
-          console.log(`✅ Backend trả về ${data.length} phân công giảng dạy.`);
-        }
-      }
-    } catch (err) {
-      console.error("❌ Không tải được phân công từ Backend:", err);
-    }
-  };
-
-  const teacherPayload = (t: TeacherAccount) => {
-    const facultyName = String(t.faculty ?? "").trim();
-    const faculty = faculties.find(
-      (f) => f.name.trim() === facultyName || f.code.trim() === facultyName,
-    );
-
-    return {
-      MaGV: t.id.trim(),
-      HoTen: t.name.trim(),
-      Email: t.email.trim(),
-      NgaySinh: t.dateOfBirth || null,
-      DienThoai: t.phone || null,
-      MatKhau: t.password,
-      MaKhoa: faculty?.code?.trim() || null,
-      HocHamHocVi: t.title || null,
-      TrangThai: t.status === "suspended" ? "Đình chỉ" : "Hoạt động",
-    };
-  };
-
-  const addTeacher = async (
-    t: TeacherAccount,
-  ): Promise<{ success: boolean; message?: string }> => {
-    try {
-      const res = await fetch(`${API_BASE}/api/giangvien`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...adminAuthHeaders(),
-        },
-        body: JSON.stringify(teacherPayload(t)),
-      });
-      const data = await res.json().catch(() => ({}));
-
-      if (!res.ok) {
-        return {
-          success: false,
-          message: data.message || "Thêm giảng viên thất bại.",
-        };
-      }
-
-      await loadTeachersFromApi();
-      return {
-        success: true,
-        message: data.message || "Thêm giảng viên thành công!",
-      };
-    } catch (err) {
-      console.error("❌ Lỗi API thêm giảng viên:", err);
-      return {
-        success: false,
-        message: "Không kết nối được Backend tại cổng 5000.",
-      };
-    }
-  };
-
-  const updateTeacher = async (
-    t: TeacherAccount,
-  ): Promise<{ success: boolean; message?: string }> => {
-    try {
-      const res = await fetch(
-        `${API_BASE}/api/giangvien/${encodeURIComponent(t.id.trim())}`,
-        {
-          method: "PUT",
-          headers: {
-            "Content-Type": "application/json",
-            ...adminAuthHeaders(),
-          },
-          body: JSON.stringify(teacherPayload(t)),
-        },
-      );
-      const data = await res.json().catch(() => ({}));
-
-      if (!res.ok) {
-        return {
-          success: false,
-          message: data.message || "Cập nhật giảng viên thất bại.",
-        };
-      }
-
-      await loadTeachersFromApi();
-      return {
-        success: true,
-        message: data.message || "Cập nhật giảng viên thành công!",
-      };
-    } catch (err) {
-      console.error("❌ Lỗi API cập nhật giảng viên:", err);
-      return {
-        success: false,
-        message: "Không kết nối được Backend tại cổng 5000.",
-      };
-    }
-  };
-
-  const deleteTeacher = async (
-    id: string,
-  ): Promise<{ success: boolean; message?: string }> => {
-    try {
-      const cleanId = id.trim();
-      const res = await fetch(
-        `${API_BASE}/api/giangvien/${encodeURIComponent(cleanId)}`,
-        { method: "DELETE", headers: adminAuthHeaders() },
-      );
-      const data = await res.json().catch(() => ({}));
-
-      if (!res.ok) {
-        return {
-          success: false,
-          message: data.message || "Xóa giảng viên thất bại.",
-        };
-      }
-
-      setTeachers((prev) => prev.filter((t) => t.id.trim() !== cleanId));
-      return {
-        success: true,
-        message: data.message || "Xóa giảng viên thành công!",
-      };
-    } catch (err) {
-      console.error("❌ Lỗi API xóa giảng viên:", err);
-      return {
-        success: false,
-        message: "Không kết nối được Backend tại cổng 5000.",
-      };
-    }
-  };
-
-  const addTeachingAssignment = async (data: {
-    MaGV: string;
-    MaMon: string;
-    MaLHP?: number;
-    VaiTro?: string;
-  }): Promise<{ success: boolean; message?: string }> => {
-    try {
-      const res = await fetch(`${API_BASE}/api/phancong`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data),
-      });
-      const resData = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        return {
-          success: false,
-          message: resData.message || "Phân công giảng dạy thất bại.",
-        };
-      }
-      await loadTeachingAssignmentsFromApi();
-      await loadTeachersFromApi();
-      return {
-        success: true,
-        message: resData.message || "Phân công giảng dạy thành công!",
-      };
-    } catch (err) {
-      console.error("❌ Lỗi API phân công giảng dạy:", err);
-      return {
-        success: false,
-        message: "Không kết nối được Backend tại cổng 5000.",
-      };
-    }
-  };
-
-  const deleteTeachingAssignment = async (
-    maLhp: number,
-    maGv: string,
-  ): Promise<{ success: boolean; message?: string }> => {
-    try {
-      const res = await fetch(
-        `${API_BASE}/api/phancong/${maLhp}/${encodeURIComponent(maGv.trim())}`,
-        { method: "DELETE" },
-      );
-      const resData = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        return {
-          success: false,
-          message: resData.message || "Hủy phân công thất bại.",
-        };
-      }
-      await loadTeachingAssignmentsFromApi();
-      await loadTeachersFromApi();
-      return {
-        success: true,
-        message: resData.message || "Đã hủy phân công thành công!",
-      };
-    } catch (err) {
-      console.error("❌ Lỗi API hủy phân công:", err);
-      return {
-        success: false,
-        message: "Không kết nối được Backend tại cổng 5000.",
-      };
-    }
-  };
 
   const getCoursePayload = (course: Course) => {
     const faculty = faculties.find(
@@ -3155,16 +2611,13 @@ export default function App() {
   return (
     <BrowserRouter>
       <Routes>
-        {/* Trang đăng nhập Sinh viên/Giảng viên (Trang chủ) */}
+        {/* Trang đăng nhập sinh viên */}
         <Route
           path="/"
           element={
             <LoginPage
-              students={students}
-              teachers={teachers}
               setLoggedInStudent={setLoggedInStudent}
               setStudentSessionReady={setStudentSessionReady}
-              setLoggedInTeacher={setLoggedInTeacher}
             />
           }
         />
@@ -3245,9 +2698,6 @@ export default function App() {
               schedule={schedule}
               classrooms={classrooms}
               onReloadClassrooms={loadClassroomsFromApi}
-              teachingAssignments={teachingAssignments}
-              onAddAssignment={addTeachingAssignment}
-              onDeleteAssignment={deleteTeachingAssignment}
               admins={admins}
               faculties={faculties}
               majors={majors}
@@ -3262,9 +2712,6 @@ export default function App() {
               onAddStudent={addStudent}
               onUpdateStudent={updateStudent}
               onDeleteStudent={deleteStudent}
-              onAddTeacher={addTeacher}
-              onUpdateTeacher={updateTeacher}
-              onDeleteTeacher={deleteTeacher}
               onAddCourse={addCourse}
               onUpdateCourse={updateCourse}
               onDeleteCourse={deleteCourse}
@@ -3317,9 +2764,6 @@ export default function App() {
               onViewStudentDashboard={() =>
                 (window.location.href = "/dashboard")
               }
-              onViewTeacherDashboard={() =>
-                (window.location.href = "/teacher/dashboard")
-              }
             />
             )
           }
@@ -3361,26 +2805,6 @@ export default function App() {
                   window.location.href = "/";
                 }}
               />
-            )
-          }
-        />
-
-        {/* Dashboard Giảng viên */}
-        <Route
-          path="/teacher/dashboard"
-          element={
-            loggedInTeacher ? (
-              <TeacherDashboard
-                account={loggedInTeacher}
-                faculties={faculties}
-                onLogout={() => {
-                  clearTeacherSession();
-                  setLoggedInTeacher(undefined);
-                  window.location.href = "/";
-                }}
-              />
-            ) : (
-              <Navigate to="/" replace />
             )
           }
         />
