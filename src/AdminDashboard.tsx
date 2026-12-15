@@ -1893,7 +1893,7 @@ function AcademicWarningsPage({
       currentLevel === 0 &&
       student.hasGradedCourses !== false &&
       threshold !== null &&
-      (Number(student.gpa) < threshold || (termGpaFor(student) != null && termGpaFor(student)! < 2) || (failedCountFor(student) ?? 0) > 0)
+      (Number(student.gpa) < threshold || (failedCountFor(student) ?? 0) > 0)
     );
   };
 
@@ -1912,8 +1912,6 @@ function AcademicWarningsPage({
       );
     }
 
-    const semesterGpa = termGpaFor(student);
-    if (semesterGpa != null && semesterGpa < 2) reasons.push(`Điểm TB học kỳ thấp (${semesterGpa.toFixed(2)}/4.0)`);
     const failedCount = failedCountFor(student);
     if (failedCount != null && failedCount > 0) reasons.push(`${failedCount} môn chưa đạt trong dữ liệu API`);
 
@@ -3067,16 +3065,25 @@ function StudentsPage({
     return () => controller.abort();
   }, [apiClassId, apiReloadKey]);
   const filteredApiStudents = apiStudents.filter((student) => {
-    const query = apiStudentSearch.trim().toLocaleLowerCase("vi-VN");
+    const normalizeSearch = (value: unknown) => String(value ?? "")
+      .trim()
+      .toLocaleLowerCase("vi-VN")
+      .normalize("NFD")
+      .replace(/\p{Diacritic}/gu, "")
+      .replace(/đ/g, "d");
+    const query = normalizeSearch(apiStudentSearch);
     if (!query) return true;
-    const name = String(
-      student.StudentNameWithoutID ??
-        student.StudentName ??
-        [student.FirstName, student.LastName].filter(Boolean).join(" ") ??
-        "",
-    ).toLocaleLowerCase("vi-VN");
-    const id = String(student.StudentID ?? student.StudentId ?? "").toLocaleLowerCase("vi-VN");
-    return name.includes(query) || id.includes(query);
+    const name = normalizeSearch([
+      student.StudentNameWithoutID,
+      student.StudentName,
+      student.FirstName,
+      student.HoLot,
+      student.LastName,
+    ].filter(Boolean).join(" "));
+    const id = normalizeSearch(student.StudentID ?? student.StudentId);
+    const queryWords = query.split(/\s+/).filter(Boolean);
+    const nameWords = name.split(/\s+/).filter(Boolean);
+    return id.includes(query) || queryWords.every((word) => nameWords.some((nameWord) => nameWord.includes(word)));
   });
   const cumulativeGpaByStudent = new Map(
     academicGrades.map((row) => [String(row.StudentID ?? "").trim(), row.AverageGatherScore4 ?? row.AverageGatherScore]),

@@ -31,12 +31,16 @@ function makeAvatar(name: string) {
 type StudentWarningItem = {
   id: string;
   type: "danger" | "warning" | "info";
+  level?: number;
+  academicWarning?: boolean;
+  activeWarning?: boolean;
   icon: string;
   title: string;
   desc: string;
   course: string | null;
   note?: string | null;
   time?: string;
+  sortAt?: string;
   isRead?: boolean;
 };
 
@@ -1034,6 +1038,9 @@ function WarningsPage({
       (warning.isRead !== true && !read.has(warning.id)),
   );
   const displayed = filter === "unread" ? unread : warnings;
+  const currentWarning = warnings
+    .filter((warning) => warning.academicWarning && warning.activeWarning !== false)
+    .sort((a, b) => new Date(b.sortAt ?? 0).getTime() - new Date(a.sortAt ?? 0).getTime())[0];
 
   useEffect(() => {
     let cancelled = false;
@@ -1042,13 +1049,15 @@ function WarningsPage({
       setError("");
       try {
         const baseUrl = `http://${window.location.hostname}:5000/api/sinhvien/${encodeURIComponent(studentId)}`;
-        const [reminderResponse, warningResponse] = await Promise.all([
+        const [reminderResponse, warningResponse, notificationResponse] = await Promise.all([
           fetch(`${baseUrl}/nhacnho`, { cache: "no-store" }),
           fetch(`${baseUrl}/canhbao-hocvu`, { cache: "no-store" }),
+          fetch(`${baseUrl}/thongbao`, { cache: "no-store" }),
         ]);
-        const [reminderData, warningResult] = await Promise.all([
+        const [reminderData, warningResult, notificationResult] = await Promise.all([
           reminderResponse.json().catch(() => null),
           warningResponse.json().catch(() => null),
+          notificationResponse.json().catch(() => null),
         ]);
         if (!reminderResponse.ok || !Array.isArray(reminderData)) {
           throw new Error(
@@ -1059,6 +1068,9 @@ function WarningsPage({
         if (!warningResponse.ok || warningResult?.success !== true || !Array.isArray(warningResult.warnings)) {
           throw new Error(warningResult?.message || `Không thể tải cảnh báo đã lưu (HTTP ${warningResponse.status}).`);
         }
+        const directWarningNotices = notificationResponse.ok && notificationResult?.success === true && Array.isArray(notificationResult.notifications)
+          ? (notificationResult.notifications as StudentNotification[]).filter((item) => item.type === "CanhBao" && item.source === "admin")
+          : [];
         const warningItems: StudentWarningItem[] = warningResult.warnings.map(
           (item: { MaCanhBao: number; MucDo: number; NguyenNhan?: string | null; TrangThaiXuLy?: string; GhiChuXuLy?: string | null; NgayCanhBao?: string; NgayCapNhat?: string }, index: number) => {
             const level = Number(item.MucDo);
@@ -1066,6 +1078,9 @@ function WarningsPage({
             return {
               id: `academic-warning-${item.MaCanhBao ?? `${studentId}-${index}`}`,
               type: "danger",
+              level,
+              academicWarning: true,
+              activeWarning: item.TrangThaiXuLy !== "improved",
               icon: "⚠️",
               title: `Cảnh báo học vụ mức ${level}`,
               desc: `Trạng thái: ${workflowLabel}. Vui lòng liên hệ cố vấn học tập nếu cần hỗ trợ.`,
@@ -1074,6 +1089,7 @@ function WarningsPage({
               time: item.NgayCanhBao
                 ? new Date(item.NgayCanhBao).toLocaleString("vi-VN")
                 : "",
+              sortAt: item.NgayCanhBao,
             };
           },
         );
@@ -1094,10 +1110,29 @@ function WarningsPage({
           time: item.happenedAt
             ? new Date(item.happenedAt).toLocaleString("vi-VN")
             : "",
+          sortAt: item.happenedAt,
           isRead: item.isRead,
           }));
-        const items = [...warningItems, ...reminderItems].sort((a, b) =>
-          (b.time ?? "").localeCompare(a.time ?? ""),
+        const directWarningItems: StudentWarningItem[] = directWarningNotices.map((item) => {
+          const levelMatch = `${item.title} ${item.message}`.match(/mức(?:\s*độ)?\s*([1-3])/i);
+          const level = levelMatch ? Number(levelMatch[1]) : undefined;
+          return {
+            id: `admin-warning-${item.id}`,
+            type: "danger",
+            level,
+            academicWarning: true,
+            icon: "⚠️",
+            title: item.title || (level ? `Thông báo cảnh báo học vụ mức ${level}` : "Thông báo cảnh báo học vụ"),
+            desc: item.message,
+            note: null,
+            course: null,
+            time: item.createdAt ? new Date(item.createdAt).toLocaleString("vi-VN") : "",
+            sortAt: item.createdAt,
+            isRead: item.isRead,
+          };
+        });
+        const items = [...warningItems, ...directWarningItems, ...reminderItems].sort((a, b) =>
+          new Date(b.sortAt ?? 0).getTime() - new Date(a.sortAt ?? 0).getTime(),
         );
         if (!cancelled) {
           setWarnings(items);
@@ -1193,6 +1228,17 @@ function WarningsPage({
             )}
           </div>
         </div>
+        {!loading && !error && (
+          <section className={`db-warning-level-card ${currentWarning ? `level-${currentWarning.level ?? "unrated"}` : "level-clear"}`} aria-live="polite">
+            <span className="db-warning-level-icon" aria-hidden="true">{currentWarning ? "!" : "✓"}</span>
+            <div className="db-warning-level-copy">
+              <span className="db-warning-level-eyebrow">TÌNH TRẠNG HỌC VỤ</span>
+              <strong>{currentWarning ? (currentWarning.level ? `Bạn đang được cảnh báo mức ${currentWarning.level}` : "Bạn có thông báo cảnh báo học vụ") : "Hiện chưa có cảnh báo học vụ theo mức độ"}</strong>
+              <p>{currentWarning ? (currentWarning.note || currentWarning.desc) : "Thông báo mới từ nhà trường sẽ hiển thị tại danh sách bên dưới."}</p>
+            </div>
+            {currentWarning?.level && <span className="db-warning-level-badge">MỨC {currentWarning.level}</span>}
+          </section>
+        )}
         {loading && warnings.length === 0 && (
           <div role="status" style={{ padding: "18px 0", color: "#64748b" }}>
             Đang tải cảnh báo học vụ...
@@ -1295,7 +1341,9 @@ function WarningsPage({
                     <span
                       className={`db-status-pill ${w.type === "danger" ? "bad" : w.type === "warning" ? "warning" : "ongoing"}`}
                     >
-                      {w.type === "danger"
+                      {w.academicWarning && w.level
+                        ? `Mức ${w.level}`
+                        : w.type === "danger"
                         ? "Cảnh báo"
                         : w.type === "warning"
                           ? "Chú ý"
