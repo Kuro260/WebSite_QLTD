@@ -1037,6 +1037,9 @@ function WarningsPage({
       markedUnread.has(warning.id) ||
       (warning.isRead !== true && !read.has(warning.id)),
   );
+  useEffect(() => {
+    onCountChange(unread.length);
+  }, [unread.length, onCountChange]);
   const displayed = filter === "unread" ? unread : warnings;
   const currentWarning = warnings
     .filter((warning) => warning.academicWarning && warning.activeWarning !== false)
@@ -1135,8 +1138,28 @@ function WarningsPage({
           new Date(b.sortAt ?? 0).getTime() - new Date(a.sortAt ?? 0).getTime(),
         );
         if (!cancelled) {
-          setWarnings(items);
-          onCountChange(items.length);
+          // WarningsPage chỉ được mount khi sinh viên mở tab này, nên các mục
+          // vừa tải đã được xem. Lưu trạng thái theo MSSV để badge không hiện lại
+          // khi chuyển tab rồi quay lại.
+          const seenKey = `student-academic-warnings-seen:${studentId}`;
+          let seenIds: string[] = [];
+          try {
+            const saved = JSON.parse(localStorage.getItem(seenKey) || "[]");
+            if (Array.isArray(saved)) seenIds = saved.map(String);
+          } catch {
+            seenIds = [];
+          }
+          const updatedSeenIds = [...new Set([...seenIds, ...items.map((item) => item.id)])];
+          localStorage.setItem(seenKey, JSON.stringify(updatedSeenIds));
+          const seen = new Set(updatedSeenIds);
+          const viewedItems = items.map((item) => ({
+            ...item,
+            isRead: seen.has(item.id) || item.isRead === true,
+          }));
+          setRead(new Set(viewedItems.filter((item) => item.isRead).map((item) => item.id)));
+          setMarkedUnread(new Set());
+          setWarnings(viewedItems);
+          onCountChange(viewedItems.filter((item) => !item.isRead).length);
         }
       } catch (reason) {
         console.error("Lỗi tải cảnh báo học vụ sinh viên:", reason);
