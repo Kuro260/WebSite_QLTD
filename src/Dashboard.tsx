@@ -571,16 +571,21 @@ function NotificationsPage({
   markingAll: boolean;
 }) {
   const [filter, setFilter] = useState<"all" | "unread">("all");
+  const [selectedNotification, setSelectedNotification] = useState<StudentNotification | null>(null);
   const visibleNotifications = filter === "unread"
     ? notifications.filter((notification) => !notification.isRead)
     : notifications;
   const unreadCount = notifications.filter((notification) => !notification.isRead).length;
+  const activeNotification = selectedNotification
+    ? notifications.find((notification) => notification.id === selectedNotification.id && notification.source === selectedNotification.source) ?? selectedNotification
+    : null;
 
   return <div className="db-page db-notifications-page"><section className="db-notifications-heading"><div><span className="db-overview-kicker">TRUNG TÂM CẬP NHẬT</span><h2>Thông báo</h2><p>Theo dõi điểm số, cảnh báo học vụ và các cập nhật liên quan.</p></div><button className="db-btn-outline" type="button" onClick={onRetry} disabled={loading}>↻ Tải lại</button></section>
     <section className="db-card db-notifications-card"><div className="db-notifications-toolbar"><div className="db-notifications-tabs" role="group" aria-label="Lọc thông báo"><button type="button" aria-pressed={filter === "all"} className={filter === "all" ? "active" : ""} onClick={() => setFilter("all")}>Tất cả <span>{notifications.length}</span></button><button type="button" aria-pressed={filter === "unread"} className={filter === "unread" ? "active" : ""} onClick={() => setFilter("unread")}>Chưa đọc <span>{unreadCount}</span></button></div><button className="db-overview-link" type="button" onClick={onMarkAllRead} disabled={markingAll || unreadCount === 0}>{markingAll ? "Đang cập nhật…" : "Đánh dấu tất cả đã đọc"}</button></div>
       {error && <div className="db-notifications-error" role="alert">{error}</div>}
-      {loading && notifications.length === 0 ? <div className="db-notifications-state" role="status"><span className="db-curriculum-spinner"/>Đang tải thông báo…</div> : visibleNotifications.length === 0 ? <div className="db-notifications-state"><span className="db-notifications-empty-icon">✓</span><strong>{filter === "unread" ? "Bạn đã xem hết thông báo mới" : "Chưa có thông báo"}</strong><p>{filter === "unread" ? "Các thông báo mới sẽ xuất hiện tại đây." : "Khi có cập nhật học tập, thông báo sẽ hiển thị tại đây."}</p></div> : <div className="db-notifications-list">{visibleNotifications.map((notification) => <button className={`db-notification-item ${notification.isRead ? "read" : "unread"}`} type="button" key={`${notification.source ?? "activity"}:${notification.id}`} onClick={() => onOpen(notification)}><span className={`db-notification-type ${notification.type.toLowerCase()}`} aria-hidden="true">{notification.type === "Diem" ? "✓" : notification.type === "CanhBao" ? "!" : notification.type === "LichHoc" ? "◷" : notification.type === "LichThi" ? "▣" : "•"}</span><span className="db-notification-copy"><strong>{notification.title || "Thông báo mới"}</strong><span>{notification.message}</span><small>{Number.isNaN(new Date(notification.createdAt).getTime()) ? "" : new Date(notification.createdAt).toLocaleString("vi-VN")}</small></span><span className={`db-notification-read-state ${notification.isRead ? "" : "new"}`}>{notification.isRead ? "Đã đọc" : "Chưa đọc"}</span></button>)}</div>}
+      {loading && notifications.length === 0 ? <div className="db-notifications-state" role="status"><span className="db-curriculum-spinner"/>Đang tải thông báo…</div> : visibleNotifications.length === 0 ? <div className="db-notifications-state"><span className="db-notifications-empty-icon">✓</span><strong>{filter === "unread" ? "Bạn đã xem hết thông báo mới" : "Chưa có thông báo"}</strong><p>{filter === "unread" ? "Các thông báo mới sẽ xuất hiện tại đây." : "Khi có cập nhật học tập, thông báo sẽ hiển thị tại đây."}</p></div> : <div className="db-notifications-list">{visibleNotifications.map((notification) => <button className={`db-notification-item ${notification.isRead ? "read" : "unread"}`} type="button" key={`${notification.source ?? "activity"}:${notification.id}`} onClick={() => { setSelectedNotification(notification); onOpen(notification); }}><span className={`db-notification-type ${notification.type.toLowerCase()}`} aria-hidden="true">{notification.type === "Diem" ? "✓" : notification.type === "CanhBao" ? "!" : notification.type === "LichHoc" ? "◷" : notification.type === "LichThi" ? "▣" : "•"}</span><span className="db-notification-copy"><strong>{notification.title || "Thông báo mới"}</strong><span>{notification.message}</span><small>{Number.isNaN(new Date(notification.createdAt).getTime()) ? "" : new Date(notification.createdAt).toLocaleString("vi-VN")}</small></span><span className={`db-notification-read-state ${notification.isRead ? "" : "new"}`}>{notification.isRead ? "Đã đọc" : "Chưa đọc"}</span></button>)}</div>}
     </section>
+    {activeNotification && <div className="db-notification-detail-backdrop" onClick={() => setSelectedNotification(null)}><section className="db-notification-detail" role="dialog" aria-modal="true" aria-labelledby="db-notification-detail-title" onClick={(event) => event.stopPropagation()}><header><div><span className={`db-notification-type ${activeNotification.type.toLowerCase()}`} aria-hidden="true">{activeNotification.type === "CanhBao" ? "!" : activeNotification.type === "Diem" ? "✓" : "•"}</span><div><span className="db-notification-detail-kicker">CHI TIẾT THÔNG BÁO</span><h3 id="db-notification-detail-title">{activeNotification.title || "Thông báo mới"}</h3></div></div><button type="button" aria-label="Đóng chi tiết thông báo" onClick={() => setSelectedNotification(null)}>×</button></header><div className="db-notification-detail-meta"><span>{Number.isNaN(new Date(activeNotification.createdAt).getTime()) ? "" : new Date(activeNotification.createdAt).toLocaleString("vi-VN")}</span><span className={activeNotification.isRead ? "read" : "unread"}>{activeNotification.isRead ? "Đã đọc" : "Chưa đọc"}</span></div><p className="db-notification-detail-message">{activeNotification.message || "Thông báo không có nội dung chi tiết."}</p><footer><button type="button" className="db-btn-outline" onClick={() => setSelectedNotification(null)}>Đóng</button></footer></section></div>}
   </div>;
 }
 
@@ -2425,10 +2430,12 @@ export default function Dashboard({
     }
   };
 
-  const openNotification = async (notification: StudentNotification) => {
+  const openNotification = async (notification: StudentNotification, navigateToTarget = true) => {
     const target = NAV_ITEMS.find((item) => item.id === notification.target);
-    setNav(target?.id ?? "study");
-    setShowNotif(false);
+    if (navigateToTarget) {
+      setNav(target?.id ?? "study");
+      setShowNotif(false);
+    }
     if (notification.isRead) return;
 
     if (notification.source === "local-warning") {
@@ -2858,7 +2865,7 @@ export default function Dashboard({
               notifications={notifications}
               loading={notificationsLoading}
               error={notificationsError}
-              onOpen={(notification) => void openNotification(notification)}
+              onOpen={(notification) => void openNotification(notification, false)}
               onRetry={() => setNotificationsReload((value) => value + 1)}
               onMarkAllRead={() => void markAllNotificationsRead()}
               markingAll={markingNotificationsRead}
