@@ -699,7 +699,6 @@ export default function App() {
   const [loggedInStudent, setLoggedInStudent] = useState<
     StudentAccount | undefined
   >();
-  const [studentsLoaded, setStudentsLoaded] = useState(false);
   const [studentLoadError, setStudentLoadError] = useState("");
   const [studentSessionReady, setStudentSessionReady] = useState(
     () =>
@@ -713,94 +712,70 @@ export default function App() {
     () => !localStorage.getItem("et_admin_session"),
   );
 
-  // ── Sinh viên: đồng bộ trực tiếp với SQL Server qua Backend API ──
-  const mapApiStudent = (row: any): StudentAccount => {
-    const statusMap: Record<string, StudentAccount["status"]> = {
-      "Hoạt động": "active",
-      "Cảnh báo": "warning",
-      "Đình chỉ": "suspended",
-      "Tạm khóa": "suspended",
-      "Bảo lưu": "reserved",
-      "Tốt nghiệp": "graduated",
-      "Thôi học": "dropout",
-    };
-
-    return {
-      id: String(row.MSSV ?? "").trim(),
-      name: String(row.HoTen ?? "").trim(),
-      gender: (String(row.GioiTinh ?? "Nam").trim() === "Nữ"
-        ? "Nữ"
-        : String(row.GioiTinh ?? "Nam").trim() === "Khác"
-          ? "Khác"
-          : "Nam") as StudentAccount["gender"],
-      dateOfBirth:
-        row.NgaySinh || row.dateOfBirth
-          ? (() => {
-              const iso = String(row.NgaySinh ?? row.dateOfBirth).slice(0, 10);
-              const parts = iso.split("-");
-              return parts.length === 3
-                ? `${parts[2]}/${parts[1]}/${parts[0]}`
-                : iso;
-            })()
-          : "",
-      email: String(row.Email ?? "").trim(),
-      password: String(row.MatKhau ?? ""),
-      class: String(row.TenLop ?? row.MaLop ?? "").trim(),
-      classCode: String(row.MaLop ?? "").trim(),
-      major: String(row.TenNganh ?? "").trim(),
-      faculty: String(row.TenKhoa ?? "").trim(),
-      year: Number(row.NamHoc ?? 1),
-      status: statusMap[row.TrangThai] ?? "active",
-      gpa: Number(row.GPA ?? 0),
-      attendance: Number(row.Attendance ?? 100),
-      credits: Number(row.Credits ?? 0),
-      failedCourses: Number(row.FailedCourses ?? 0),
-      debtCredits: Number(row.DebtCredits ?? 0),
-      dGrades: Number(row.DGrades ?? 0),
-      warningLevel: Number(row.MucDoCanhBao ?? 0),
-      hasGradedCourses: Number(row.SoMonCoDiem ?? 0) > 0,
-      createdAt: row.NgayTao
-        ? new Date(row.NgayTao).toLocaleDateString("vi-VN")
-        : new Date().toLocaleDateString("vi-VN"),
-    } as StudentAccount;
-  };
-
-  const loadStudentsFromApi = async () => {
-    try {
-      console.log("🔄 Đang tải danh sách sinh viên từ SQL Server...");
-
-      const res = await fetch(`${API_BASE}/api/sinhvien`, {
-        method: "GET",
-        cache: "no-store",
-      });
-
-      const rows = await res.json();
-
-      if (!res.ok) {
-        throw new Error(rows?.message || `API lỗi ${res.status}`);
-      }
-
-      if (!Array.isArray(rows)) {
-        throw new Error("Backend không trả về mảng sinh viên.");
-      }
-
-      const mappedStudents = rows.map(mapApiStudent);
-
-      console.log(
-        `✅ Backend trả về ${mappedStudents.length} sinh viên:`,
-        mappedStudents,
-      );
+  // Khôi phục đúng hồ sơ của phiên đã lưu, không tải toàn bộ danh sách SV từ DB.
+  const loadSavedStudentSession = async (signal?: AbortSignal) => {
+    const savedStudentId = localStorage.getItem(STUDENT_SESSION_KEY) ||
+      sessionStorage.getItem(STUDENT_SESSION_KEY);
+    if (!savedStudentId) {
+      setLoggedInStudent(undefined);
       setStudentLoadError("");
-      setStudents(mappedStudents);
-    } catch (err) {
-      console.error("❌ Không tải được sinh viên từ Backend:", err);
-      setStudentLoadError(
-        err instanceof Error
-          ? err.message
-          : "Không thể tải danh sách sinh viên từ máy chủ.",
+      setStudentSessionReady(true);
+      return;
+    }
+
+    setStudentLoadError("");
+    try {
+      const response = await fetch(
+        `${API_BASE}/api/sinhvien/${encodeURIComponent(savedStudentId.trim())}/ho-so`,
+        { cache: "no-store", signal },
       );
-    } finally {
-      setStudentsLoaded(true);
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || result.success !== true || !result.profile?.id) {
+        throw new Error(result.message || `Không thể khôi phục phiên sinh viên (HTTP ${response.status}).`);
+      }
+
+      const profile = result.profile;
+      const statusMap: Record<string, StudentAccount["status"]> = {
+        "Hoạt động": "active", "Cảnh báo": "warning",
+        "Đình chỉ": "suspended", "Tạm khóa": "suspended",
+        "Bảo lưu": "reserved", "Tốt nghiệp": "graduated", "Thôi học": "dropout",
+      };
+      const date = String(profile.dateOfBirth ?? "").slice(0, 10);
+      const restoredStudent: StudentAccount = {
+        id: String(profile.id).trim(),
+        name: String(profile.name ?? "").trim(),
+        gender: (profile.gender === "Nữ" || profile.gender === "Khác" ? profile.gender : "Nam") as StudentAccount["gender"],
+        dateOfBirth: /^\d{4}-\d{2}-\d{2}$/.test(date) ? `${date.slice(8, 10)}/${date.slice(5, 7)}/${date.slice(0, 4)}` : date,
+        email: String(profile.email ?? "").trim(),
+        password: "",
+        class: String(profile.className ?? "").trim(),
+        classCode: String(profile.classCode ?? "").trim(),
+        major: String(profile.major ?? "").trim(),
+        faculty: String(profile.faculty ?? "").trim(),
+        year: Number(profile.year ?? 1),
+        status: statusMap[String(profile.status ?? "").trim()] ?? "active",
+        gpa: Number(profile.academic?.gpa ?? 0),
+        attendance: Number(profile.academic?.attendance ?? 0),
+        credits: Number(profile.academic?.earnedCredits ?? 0),
+        failedCourses: 0, debtCredits: 0, dGrades: 0, warningLevel: 0,
+        hasGradedCourses: Number(profile.academic?.gradedCredits ?? 0) > 0,
+        createdAt: "",
+      };
+
+      if (restoredStudent.status === "suspended" || restoredStudent.status === "dropout") {
+        localStorage.removeItem(STUDENT_SESSION_KEY);
+        sessionStorage.removeItem(STUDENT_SESSION_KEY);
+        setLoggedInStudent(undefined);
+      } else {
+        setLoggedInStudent(restoredStudent);
+        setStudents([restoredStudent]);
+      }
+      setStudentLoadError("");
+      setStudentSessionReady(true);
+    } catch (err) {
+      if (signal?.aborted) return;
+      console.error("❌ Không thể khôi phục phiên sinh viên:", err);
+      setStudentLoadError(err instanceof Error ? err.message : "Không thể khôi phục phiên sinh viên từ máy chủ.");
     }
   };
 
@@ -858,7 +833,6 @@ export default function App() {
 
   // Khi App mở lên: lấy dữ liệu chính từ SQL Server.
   useEffect(() => {
-    void loadStudentsFromApi();
     void loadFacultiesFromApi();
     void loadMajorsFromApi();
     void loadCoursesFromApi();
@@ -872,28 +846,10 @@ export default function App() {
 
   useEffect(() => {
     if (studentSessionReady) return;
-    const savedStudentId =
-      localStorage.getItem(STUDENT_SESSION_KEY) ||
-      sessionStorage.getItem(STUDENT_SESSION_KEY);
-    if (!savedStudentId) {
-      setLoggedInStudent(undefined);
-      setStudentSessionReady(true);
-      return;
-    }
-    if (!studentsLoaded || studentLoadError) return;
-
-    const restoredStudent = students.find(
-      (student) => student.id.trim() === savedStudentId.trim(),
-    );
-    if (restoredStudent && restoredStudent.status !== "suspended") {
-      setLoggedInStudent(restoredStudent);
-    } else {
-      localStorage.removeItem(STUDENT_SESSION_KEY);
-      sessionStorage.removeItem(STUDENT_SESSION_KEY);
-      setLoggedInStudent(undefined);
-    }
-    setStudentSessionReady(true);
-  }, [studentSessionReady, students, studentsLoaded, studentLoadError]);
+    const controller = new AbortController();
+    void loadSavedStudentSession(controller.signal);
+    return () => controller.abort();
+  }, [studentSessionReady]);
 
   // Lớp phải tải lại sau khi Khoa/Ngành đã có dữ liệu.
   // Nếu tải Lớp cùng lúc với Khoa/Ngành, mapping MaNganh -> majorId có thể chạy quá sớm.
@@ -2781,8 +2737,7 @@ export default function App() {
                     type="button"
                     className="ad-btn-outline"
                     onClick={() => {
-                      setStudentsLoaded(false);
-                      void loadStudentsFromApi();
+                      void loadSavedStudentSession();
                     }}
                   >
                     Thử tải lại

@@ -1651,6 +1651,16 @@
   background: #fffbeb;
 }
 
+.ad-warning-context-action:disabled {
+  color: #94a3b8 !important;
+  cursor: not-allowed;
+  opacity: 0.72;
+}
+
+.ad-warning-context-action:disabled:hover {
+  background: transparent;
+}
+
 .ad-warning-toolbar input[type="checkbox"] {
   accent-color: #4f46e5;
   cursor: pointer;

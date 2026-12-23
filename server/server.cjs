@@ -4,6 +4,7 @@ const cors = require("cors");
 const crypto = require("node:crypto");
 const os = require("node:os");
 const { sql, poolPromise } = require("./db.cjs");
+const { json } = require("node:stream/consumers");
 
 const app = express();
 const adminSessions = new Map();
@@ -14,7 +15,10 @@ function markAcademicApiSuccess() {
   lastAcademicApiSyncAt = new Date().toISOString();
 }
 function markAcademicApiError(message) {
-  recentAcademicApiError = { message: String(message || "Lỗi API đào tạo"), happenedAt: new Date().toISOString() };
+  recentAcademicApiError = {
+    message: String(message || "Lỗi API đào tạo"),
+    happenedAt: new Date().toISOString(),
+  };
 }
 const DLU_STUDENT_API_URL =
   "https://quan-ly-dao-tao-api.nguyentronghieu.io.vn/api/v1/LayDanhSachSinhVienTheoLop";
@@ -26,7 +30,9 @@ const DLU_PROGRAM_COURSES_API_URL =
   "https://quan-ly-dao-tao-api.nguyentronghieu.io.vn/api/v1/LayDanhSachHocPhanTheoCTDT";
 const DLU_STUDENT_API_KEY = process.env.DLU_STUDENT_API_KEY || "";
 if (!DLU_STUDENT_API_KEY) {
-  console.warn("⚠️ Chưa cấu hình DLU_STUDENT_API_KEY; các API đào tạo cần khóa sẽ không hoạt động.");
+  console.warn(
+    "⚠️ Chưa cấu hình DLU_STUDENT_API_KEY; các API đào tạo cần khóa sẽ không hoạt động.",
+  );
 }
 
 function parseVietnameseDate(value) {
@@ -46,7 +52,9 @@ function parseVietnameseDate(value) {
     return null;
   }
 
-  const parsed = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
+  const parsed = new Date(
+    Date.UTC(Number(year), Number(month) - 1, Number(day)),
+  );
   if (
     parsed.getUTCFullYear() !== Number(year) ||
     parsed.getUTCMonth() !== Number(month) - 1 ||
@@ -80,8 +88,7 @@ async function recordAdminActivity(executor, activity) {
     .input("MSSV", sql.Char(10), activity.studentId ?? null)
     .input("LoaiHoatDong", sql.VarChar(30), activity.type)
     .input("TieuDe", sql.NVarChar(200), activity.title)
-    .input("NoiDung", sql.NVarChar(1000), activity.content ?? null)
-    .query(`
+    .input("NoiDung", sql.NVarChar(1000), activity.content ?? null).query(`
       INSERT INTO NHATKYHOATDONG (MaAdmin, MSSV, LoaiHoatDong, TieuDe, NoiDung)
       VALUES (@MaAdmin, @MSSV, @LoaiHoatDong, @TieuDe, @NoiDung)
     `);
@@ -100,8 +107,16 @@ app.get("/api/test", (req, res) => {
 app.post("/api/academia/sinhvien-theo-lop", async (req, res) => {
   const classId = String(req.body?.Id ?? "").trim();
   const validClassIds = new Set([
-    "ITK46A", "ITK46B", "ITK47A", "ITK47B", "ITK47C",
-    "ITK48A", "ITK48B", "ITK49A", "ITK49B", "ITK49C",
+    "ITK46A",
+    "ITK46B",
+    "ITK47A",
+    "ITK47B",
+    "ITK47C",
+    "ITK48A",
+    "ITK48B",
+    "ITK49A",
+    "ITK49B",
+    "ITK49C",
   ]);
   if (!validClassIds.has(classId)) {
     return res.status(400).json({ message: "Mã lớp không hợp lệ." });
@@ -127,17 +142,30 @@ app.post("/api/academia/sinhvien-theo-lop", async (req, res) => {
           `API đào tạo trả mã lỗi ${upstream.status}.`,
       });
     }
-    if (!responseBody || responseBody.ok === false || Number(responseBody.status) >= 400) {
-      markAcademicApiError(responseBody?.message || responseBody?.Message || "API danh sách sinh viên trả dữ liệu không hợp lệ.");
+    if (
+      !responseBody ||
+      responseBody.ok === false ||
+      Number(responseBody.status) >= 400
+    ) {
+      markAcademicApiError(
+        responseBody?.message ||
+          responseBody?.Message ||
+          "API danh sách sinh viên trả dữ liệu không hợp lệ.",
+      );
       return res.status(502).json({
-        message: responseBody?.message || responseBody?.Message || "API đào tạo trả dữ liệu không hợp lệ.",
+        message:
+          responseBody?.message ||
+          responseBody?.Message ||
+          "API đào tạo trả dữ liệu không hợp lệ.",
       });
     }
     markAcademicApiSuccess();
     res.set("Cache-Control", "no-store");
     res.json(responseBody);
   } catch (error) {
-    markAcademicApiError(error?.message || "Không kết nối được API danh sách sinh viên.");
+    markAcademicApiError(
+      error?.message || "Không kết nối được API danh sách sinh viên.",
+    );
     console.error("Lỗi gọi API danh sách sinh viên theo lớp:", error);
     res.status(502).json({
       message:
@@ -149,8 +177,16 @@ app.post("/api/academia/sinhvien-theo-lop", async (req, res) => {
 });
 
 const ACADEMIC_CLASS_IDS = [
-  "ITK46A", "ITK46B", "ITK47A", "ITK47B", "ITK47C",
-  "ITK48A", "ITK48B", "ITK49A", "ITK49B", "ITK49C",
+  "ITK46A",
+  "ITK46B",
+  "ITK47A",
+  "ITK47B",
+  "ITK47C",
+  "ITK48A",
+  "ITK48B",
+  "ITK49A",
+  "ITK49B",
+  "ITK49C",
 ];
 const academicStudentContextCache = new Map();
 
@@ -160,50 +196,115 @@ async function findAcademicStudentContext(studentId) {
   if (cached && cached.expiresAt > Date.now()) return cached.value;
 
   const idCohort = /^(?:\d{2})(46|47|48|49)/.exec(cacheKey)?.[1];
-  const candidates = idCohort ? ACADEMIC_CLASS_IDS.filter((classId) => classId.startsWith(`ITK${idCohort}`)) : ACADEMIC_CLASS_IDS;
-  const outcomes = await Promise.allSettled(candidates.map(async (classId) => {
-    const response = await fetch(DLU_STUDENT_API_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-API-KEY": DLU_STUDENT_API_KEY },
-      body: JSON.stringify({ Id: classId }),
-      signal: AbortSignal.timeout(15000),
-    });
-    const payload = await response.json().catch(() => null);
-    if (!response.ok || !payload || payload.ok === false || Number(payload.status) >= 400) {
-      throw new Error(payload?.message || payload?.Message || `Không tải được danh sách ${classId} từ API đào tạo.`);
-    }
-    const rows = Array.isArray(payload.body) ? payload.body : Array.isArray(payload.data) ? payload.data : [];
-    const student = rows.find((row) => String(row.StudentID ?? row.StudentId ?? row.MSSV ?? "").trim() === cacheKey);
-    return student ? { classId, student } : null;
-  }));
-  const match = outcomes.find((outcome) => outcome.status === "fulfilled" && outcome.value)?.value ?? null;
+  const candidates = idCohort
+    ? ACADEMIC_CLASS_IDS.filter((classId) =>
+        classId.startsWith(`ITK${idCohort}`),
+      )
+    : ACADEMIC_CLASS_IDS;
+  const outcomes = await Promise.allSettled(
+    candidates.map(async (classId) => {
+      const response = await fetch(DLU_STUDENT_API_URL, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-API-KEY": DLU_STUDENT_API_KEY,
+        },
+        body: JSON.stringify({ Id: classId }),
+        signal: AbortSignal.timeout(15000),
+      });
+      const payload = await response.json().catch(() => null);
+      if (
+        !response.ok ||
+        !payload ||
+        payload.ok === false ||
+        Number(payload.status) >= 400
+      ) {
+        throw new Error(
+          payload?.message ||
+            payload?.Message ||
+            `Không tải được danh sách ${classId} từ API đào tạo.`,
+        );
+      }
+      const rows = Array.isArray(payload.body)
+        ? payload.body
+        : Array.isArray(payload.data)
+          ? payload.data
+          : [];
+      const student = rows.find(
+        (row) =>
+          String(row.StudentID ?? row.StudentId ?? row.MSSV ?? "").trim() ===
+          cacheKey,
+      );
+      return student ? { classId, student } : null;
+    }),
+  );
+  const match =
+    outcomes.find((outcome) => outcome.status === "fulfilled" && outcome.value)
+      ?.value ?? null;
   if (match) {
-    academicStudentContextCache.set(cacheKey, { value: match, expiresAt: Date.now() + 5 * 60 * 1000 });
+    academicStudentContextCache.set(cacheKey, {
+      value: match,
+      expiresAt: Date.now() + 5 * 60 * 1000,
+    });
     markAcademicApiSuccess();
     return match;
   }
   const failures = outcomes.filter((outcome) => outcome.status === "rejected");
   if (failures.length === outcomes.length) {
     const firstError = failures[0]?.reason;
-    throw new Error(firstError instanceof Error ? firstError.message : "Không kết nối được API danh sách sinh viên.");
+    throw new Error(
+      firstError instanceof Error
+        ? firstError.message
+        : "Không kết nối được API danh sách sinh viên.",
+    );
   }
   return null;
 }
 
 app.get("/api/academia/student-context/:mssv", async (req, res) => {
   const studentId = String(req.params.mssv ?? "").trim();
-  if (!/^[A-Za-z0-9]{5,12}$/.test(studentId)) return res.status(400).json({ success: false, message: "Mã sinh viên không hợp lệ." });
+  if (!/^[A-Za-z0-9]{5,12}$/.test(studentId))
+    return res
+      .status(400)
+      .json({ success: false, message: "Mã sinh viên không hợp lệ." });
   try {
     const context = await findAcademicStudentContext(studentId);
-    if (!context) return res.status(404).json({ success: false, message: "Không tìm thấy sinh viên trong danh sách lớp của API đào tạo." });
+    if (!context)
+      return res.status(404).json({
+        success: false,
+        message:
+          "Không tìm thấy sinh viên trong danh sách lớp của API đào tạo.",
+      });
     const cohort = Number(/ITK(\d{2})/.exec(context.classId)?.[1] ?? 0);
-    const programId = String(context.student.StudyProgramID ?? context.student.StudyProgramId ?? (cohort ? `CQ${cohort - 24}CT` : "")).trim();
-    if (!programId) return res.status(502).json({ success: false, message: "API chưa xác định được chương trình đào tạo của sinh viên." });
+    const programId = String(
+      context.student.StudyProgramID ??
+        context.student.StudyProgramId ??
+        (cohort ? `CQ${cohort - 24}CT` : ""),
+    ).trim();
+    if (!programId)
+      return res.status(502).json({
+        success: false,
+        message: "API chưa xác định được chương trình đào tạo của sinh viên.",
+      });
     res.set("Cache-Control", "no-store");
-    return res.json({ success: true, studentId, classCode: context.classId, programId, student: context.student });
+    return res.json({
+      success: true,
+      studentId,
+      classCode: context.classId,
+      programId,
+      student: context.student,
+    });
   } catch (error) {
-    markAcademicApiError(error?.message || "Không tải được thông tin sinh viên từ API đào tạo.");
-    return res.status(502).json({ success: false, message: error instanceof Error ? error.message : "Không tải được thông tin sinh viên từ API đào tạo." });
+    markAcademicApiError(
+      error?.message || "Không tải được thông tin sinh viên từ API đào tạo.",
+    );
+    return res.status(502).json({
+      success: false,
+      message:
+        error instanceof Error
+          ? error.message
+          : "Không tải được thông tin sinh viên từ API đào tạo.",
+    });
   }
 });
 
@@ -212,15 +313,25 @@ app.post("/api/academia/diem-theo-lop", async (req, res) => {
   const yearStudy = String(req.body?.YearStudy ?? "").trim();
   const termId = String(req.body?.TermId ?? "").trim();
   const validClassIds = new Set([
-    "ITK46A", "ITK46B", "ITK47A", "ITK47B", "ITK47C",
-    "ITK48A", "ITK48B", "ITK49A", "ITK49B", "ITK49C",
+    "ITK46A",
+    "ITK46B",
+    "ITK47A",
+    "ITK47B",
+    "ITK47C",
+    "ITK48A",
+    "ITK48B",
+    "ITK49A",
+    "ITK49B",
+    "ITK49C",
   ]);
   if (
     !validClassIds.has(classId) ||
     !/^\d{4}-\d{4}$/.test(yearStudy) ||
     !/^HK\d{2}$/i.test(termId)
   ) {
-    return res.status(400).json({ message: "Năm học, học kỳ hoặc mã lớp không hợp lệ." });
+    return res
+      .status(400)
+      .json({ message: "Năm học, học kỳ hoặc mã lớp không hợp lệ." });
   }
 
   try {
@@ -230,20 +341,38 @@ app.post("/api/academia/diem-theo-lop", async (req, res) => {
         "Content-Type": "application/json",
         "X-API-KEY": DLU_STUDENT_API_KEY,
       },
-      body: JSON.stringify({ YearStudy: yearStudy, TermId: termId, Id: classId }),
+      body: JSON.stringify({
+        YearStudy: yearStudy,
+        TermId: termId,
+        Id: classId,
+      }),
       signal: AbortSignal.timeout(20000),
     });
     const responseBody = await upstream.json().catch(() => null);
     if (!upstream.ok) {
       console.error("API điểm đào tạo trả lỗi:", upstream.status, responseBody);
       return res.status(upstream.status).json({
-        message: responseBody?.message || responseBody?.Message || `API điểm đào tạo trả mã lỗi ${upstream.status}.`,
+        message:
+          responseBody?.message ||
+          responseBody?.Message ||
+          `API điểm đào tạo trả mã lỗi ${upstream.status}.`,
       });
     }
-    if (!responseBody || responseBody.ok === false || Number(responseBody.status) >= 400) {
-      markAcademicApiError(responseBody?.message || responseBody?.Message || "API điểm trả dữ liệu không hợp lệ.");
+    if (
+      !responseBody ||
+      responseBody.ok === false ||
+      Number(responseBody.status) >= 400
+    ) {
+      markAcademicApiError(
+        responseBody?.message ||
+          responseBody?.Message ||
+          "API điểm trả dữ liệu không hợp lệ.",
+      );
       return res.status(502).json({
-        message: responseBody?.message || responseBody?.Message || "API điểm đào tạo trả dữ liệu không hợp lệ.",
+        message:
+          responseBody?.message ||
+          responseBody?.Message ||
+          "API điểm đào tạo trả dữ liệu không hợp lệ.",
       });
     }
     markAcademicApiSuccess();
@@ -265,11 +394,22 @@ app.post("/api/academia/bang-diem-sinh-vien", async (req, res) => {
   const studentId = String(req.body?.p1 ?? "").trim();
   const programId = String(req.body?.p2 ?? "").trim();
   const validProgramIds = new Set([
-    "CQ25CT", "CQ24CT", "CQ23CT", "CQ23CT-PM", "CQ23CT-MMT",
-    "CQ22CT", "CQ22CT-PM", "CQ22CT-MMT",
+    "CQ25CT",
+    "CQ24CT",
+    "CQ23CT",
+    "CQ23CT-PM",
+    "CQ23CT-MMT",
+    "CQ22CT",
+    "CQ22CT-PM",
+    "CQ22CT-MMT",
   ]);
-  if (!/^[A-Za-z0-9]{5,12}$/.test(studentId) || !validProgramIds.has(programId)) {
-    return res.status(400).json({ message: "Mã sinh viên hoặc chương trình đào tạo không hợp lệ." });
+  if (
+    !/^[A-Za-z0-9]{5,12}$/.test(studentId) ||
+    !validProgramIds.has(programId)
+  ) {
+    return res.status(400).json({
+      message: "Mã sinh viên hoặc chương trình đào tạo không hợp lệ.",
+    });
   }
 
   try {
@@ -279,14 +419,31 @@ app.post("/api/academia/bang-diem-sinh-vien", async (req, res) => {
         "Content-Type": "application/json",
         "X-API-KEY": DLU_STUDENT_API_KEY,
       },
-      body: JSON.stringify({ p1: studentId, p2: programId, p3: "ALL", p4: "ALL" }),
+      body: JSON.stringify({
+        p1: studentId,
+        p2: programId,
+        p3: "ALL",
+        p4: "ALL",
+      }),
       signal: AbortSignal.timeout(20000),
     });
     const responseBody = await upstream.json().catch(() => null);
-    if (!upstream.ok || !responseBody || responseBody.ok === false || Number(responseBody.status) >= 400) {
-      markAcademicApiError(responseBody?.message || responseBody?.Message || `API bảng điểm trả mã lỗi ${upstream.status}.`);
+    if (
+      !upstream.ok ||
+      !responseBody ||
+      responseBody.ok === false ||
+      Number(responseBody.status) >= 400
+    ) {
+      markAcademicApiError(
+        responseBody?.message ||
+          responseBody?.Message ||
+          `API bảng điểm trả mã lỗi ${upstream.status}.`,
+      );
       return res.status(upstream.ok ? 502 : upstream.status).json({
-        message: responseBody?.message || responseBody?.Message || `API bảng điểm trả mã lỗi ${upstream.status}.`,
+        message:
+          responseBody?.message ||
+          responseBody?.Message ||
+          `API bảng điểm trả mã lỗi ${upstream.status}.`,
       });
     }
     markAcademicApiSuccess();
@@ -296,9 +453,10 @@ app.post("/api/academia/bang-diem-sinh-vien", async (req, res) => {
     markAcademicApiError(error?.message || "Không kết nối được API bảng điểm.");
     console.error("Lỗi gọi API bảng điểm chi tiết sinh viên:", error);
     res.status(502).json({
-      message: error?.name === "TimeoutError"
-        ? "API bảng điểm phản hồi quá thời gian chờ."
-        : "Backend không kết nối được API bảng điểm.",
+      message:
+        error?.name === "TimeoutError"
+          ? "API bảng điểm phản hồi quá thời gian chờ."
+          : "Backend không kết nối được API bảng điểm.",
     });
   }
 });
@@ -306,11 +464,19 @@ app.post("/api/academia/bang-diem-sinh-vien", async (req, res) => {
 app.post("/api/academia/hoc-phan-theo-chuong-trinh", async (req, res) => {
   const programId = String(req.body?.p1 ?? "").trim();
   const validProgramIds = new Set([
-    "CQ25CT", "CQ24CT", "CQ23CT", "CQ23CT-PM", "CQ23CT-MMT",
-    "CQ22CT", "CQ22CT-PM", "CQ22CT-MMT",
+    "CQ25CT",
+    "CQ24CT",
+    "CQ23CT",
+    "CQ23CT-PM",
+    "CQ23CT-MMT",
+    "CQ22CT",
+    "CQ22CT-PM",
+    "CQ22CT-MMT",
   ]);
   if (!validProgramIds.has(programId)) {
-    return res.status(400).json({ message: "Mã chương trình đào tạo không hợp lệ." });
+    return res
+      .status(400)
+      .json({ message: "Mã chương trình đào tạo không hợp lệ." });
   }
 
   try {
@@ -325,22 +491,42 @@ app.post("/api/academia/hoc-phan-theo-chuong-trinh", async (req, res) => {
     });
     const responseBody = await upstream.json().catch(() => null);
     if (!upstream.ok) {
-      console.error("API chương trình đào tạo trả lỗi:", upstream.status, responseBody);
+      console.error(
+        "API chương trình đào tạo trả lỗi:",
+        upstream.status,
+        responseBody,
+      );
       return res.status(upstream.status).json({
-        message: responseBody?.message || responseBody?.Message || `API chương trình đào tạo trả mã lỗi ${upstream.status}.`,
+        message:
+          responseBody?.message ||
+          responseBody?.Message ||
+          `API chương trình đào tạo trả mã lỗi ${upstream.status}.`,
       });
     }
-    if (!responseBody || responseBody.ok === false || Number(responseBody.status) >= 400) {
-      markAcademicApiError(responseBody?.message || responseBody?.Message || "API chương trình đào tạo trả dữ liệu không hợp lệ.");
+    if (
+      !responseBody ||
+      responseBody.ok === false ||
+      Number(responseBody.status) >= 400
+    ) {
+      markAcademicApiError(
+        responseBody?.message ||
+          responseBody?.Message ||
+          "API chương trình đào tạo trả dữ liệu không hợp lệ.",
+      );
       return res.status(502).json({
-        message: responseBody?.message || responseBody?.Message || "API chương trình đào tạo trả dữ liệu không hợp lệ.",
+        message:
+          responseBody?.message ||
+          responseBody?.Message ||
+          "API chương trình đào tạo trả dữ liệu không hợp lệ.",
       });
     }
     markAcademicApiSuccess();
     res.set("Cache-Control", "no-store");
     res.json(responseBody);
   } catch (error) {
-    markAcademicApiError(error?.message || "Không kết nối được API chương trình đào tạo.");
+    markAcademicApiError(
+      error?.message || "Không kết nối được API chương trình đào tạo.",
+    );
     console.error("Lỗi gọi API học phần theo chương trình:", error);
     res.status(502).json({
       message:
@@ -370,14 +556,16 @@ app.get(
         ORDER BY nk.NgayTao DESC, nk.MaNhatKy DESC
       `);
       res.set("Cache-Control", "no-store");
-      res.json(result.recordset.map((row) => ({
-        id: Number(row.id),
-        type: String(row.type).trim(),
-        title: String(row.title).trim(),
-        text: String(row.text || "").trim(),
-        adminName: String(row.adminName).trim(),
-        happenedAt: row.happenedAt,
-      })));
+      res.json(
+        result.recordset.map((row) => ({
+          id: Number(row.id),
+          type: String(row.type).trim(),
+          title: String(row.title).trim(),
+          text: String(row.text || "").trim(),
+          adminName: String(row.adminName).trim(),
+          happenedAt: row.happenedAt,
+        })),
+      );
     } catch (error) {
       console.error("Lỗi GET /api/admin/tongquan/hoat-dong:", error);
       res.status(500).json({
@@ -388,64 +576,44 @@ app.get(
   },
 );
 
-app.get("/api/admin/tongquan/system-health", requireAdminSession(true), (_req, res) => {
-  const now = Date.now();
-  const onlineAdmins = Array.from(adminSessions.values()).filter((session) => session.expiresAt > now).length;
-  res.set("Cache-Control", "no-store");
-  res.json({ onlineAdmins, lastSyncAt: lastAcademicApiSyncAt, recentError: recentAcademicApiError });
-});
-
-app.get("/api/sinhvien", async (req, res) => {
-  try {
-    const pool = await poolPromise;
-
-    const result = await pool.request().query(`
-      SELECT
-        RTRIM(sv.MSSV) AS MSSV,
-        sv.Ho,
-        sv.TenLot,
-        sv.Ten,
-        sv.HoTen,
-        sv.GioiTinh,
-        sv.Email,
-        sv.NgaySinh,
-        sv.TrangThai,
-        sv.NgayTao,
-        CONVERT(varchar(10), sv.NgaySinh, 23) AS dateOfBirth,
-        CAST('' AS nvarchar(50)) AS TenLop,
-        CAST('' AS nvarchar(100)) AS TenNganh,
-        CAST('' AS nvarchar(100)) AS TenKhoa,
-        CAST(0 AS int) AS MucDoCanhBao,
-        CAST(0 AS decimal(4,2)) AS GPA,
-        CAST(0 AS int) AS SoMonCoDiem
-      FROM SINHVIEN sv
-      ORDER BY RTRIM(sv.MSSV)
-    `);
-
-    res.json(result.recordset);
-  } catch (err) {
-    console.error("❌ Lỗi truy vấn CSDL:", err);
-
-    res.status(500).json({
-      success: false,
-      error: "Lỗi kết nối CSDL",
+app.get(
+  "/api/admin/tongquan/system-health",
+  requireAdminSession(true),
+  (_req, res) => {
+    const now = Date.now();
+    const onlineAdmins = Array.from(adminSessions.values()).filter(
+      (session) => session.expiresAt > now,
+    ).length;
+    res.set("Cache-Control", "no-store");
+    res.json({
+      onlineAdmins,
+      lastSyncAt: lastAcademicApiSyncAt,
+      recentError: recentAcademicApiError,
     });
-  }
-});
+  },
+);
 
 app.post("/api/sinhvien/login", async (req, res) => {
   const identifier = String(req.body?.identifier ?? "").trim();
   const password = String(req.body?.password ?? "");
-  if (!identifier || !password || identifier.length > 100 || password.length > 255) {
-    return res.status(400).json({ success: false, message: "Vui lòng nhập MSSV/email và mật khẩu." });
+  if (
+    !identifier ||
+    !password ||
+    identifier.length > 100 ||
+    password.length > 255
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: "Vui lòng nhập MSSV/email và mật khẩu.",
+    });
   }
 
   try {
     const pool = await poolPromise;
-    const result = await pool.request()
+    const result = await pool
+      .request()
       .input("Identifier", sql.VarChar(100), identifier)
-      .input("Password", sql.VarChar(255), password)
-      .query(`
+      .input("Password", sql.VarChar(255), password).query(`
         SELECT TOP (1)
           RTRIM(MSSV) AS MSSV,
           Ho, TenLot, Ten, HoTen, GioiTinh, Email,
@@ -457,11 +625,17 @@ app.post("/api/sinhvien/login", async (req, res) => {
       `);
     const row = result.recordset[0];
     if (!row) {
-      return res.status(401).json({ success: false, message: "MSSV/email hoặc mật khẩu không đúng." });
+      return res.status(401).json({
+        success: false,
+        message: "MSSV/email hoặc mật khẩu không đúng.",
+      });
     }
     const status = String(row.TrangThai ?? "").trim();
     if (["Tạm khóa", "Đình chỉ", "Thôi học"].includes(status)) {
-      return res.status(403).json({ success: false, message: "Tài khoản hiện không được phép đăng nhập." });
+      return res.status(403).json({
+        success: false,
+        message: "Tài khoản hiện không được phép đăng nhập.",
+      });
     }
     const statusMap = {
       "Hoạt động": "active",
@@ -476,7 +650,9 @@ app.post("/api/sinhvien/login", async (req, res) => {
         id: String(row.MSSV).trim(),
         name: String(row.HoTen ?? "").trim(),
         gender: String(row.GioiTinh ?? "Nam").trim() || "Nam",
-        dateOfBirth: dob ? `${dob.slice(8, 10)}/${dob.slice(5, 7)}/${dob.slice(0, 4)}` : "",
+        dateOfBirth: dob
+          ? `${dob.slice(8, 10)}/${dob.slice(5, 7)}/${dob.slice(0, 4)}`
+          : "",
         email: String(row.Email ?? "").trim(),
         password: "",
         class: "",
@@ -493,21 +669,30 @@ app.post("/api/sinhvien/login", async (req, res) => {
         dGrades: 0,
         warningLevel: 0,
         hasGradedCourses: false,
-        createdAt: row.NgayTao ? new Date(row.NgayTao).toLocaleDateString("vi-VN") : "",
+        createdAt: row.NgayTao
+          ? new Date(row.NgayTao).toLocaleDateString("vi-VN")
+          : "",
       },
     });
   } catch (error) {
     console.error("Lỗi POST /api/sinhvien/login:", error);
-    return res.status(500).json({ success: false, message: "Không thể xác thực tài khoản sinh viên." });
+    return res.status(500).json({
+      success: false,
+      message: "Không thể xác thực tài khoản sinh viên.",
+    });
   }
 });
 
 app.get("/api/sinhvien/:mssv/muc-tieu-hoc-tap", async (req, res) => {
   const mssv = String(req.params.mssv ?? "").trim();
-  if (!mssv || mssv.length > 10) return res.status(400).json({ success: false, message: "Mã sinh viên không hợp lệ." });
+  if (!mssv || mssv.length > 10)
+    return res
+      .status(400)
+      .json({ success: false, message: "Mã sinh viên không hợp lệ." });
   try {
     const pool = await poolPromise;
-    const result = await pool.request().input("MSSV", sql.Char(10), mssv).query(`
+    const result = await pool.request().input("MSSV", sql.Char(10), mssv)
+      .query(`
       SET NOCOUNT ON;
       SELECT TOP (10) MaKichBan, GpaMucTieu, TinChiMucTieu, NgayTao, NgayCapNhat
       FROM dbo.KICHBANHOCTAP WHERE RTRIM(MSSV) = @MSSV
@@ -524,7 +709,11 @@ app.get("/api/sinhvien/:mssv/muc-tieu-hoc-tap", async (req, res) => {
     return res.json({ success: true, goal: row, history });
   } catch (error) {
     console.error("Lỗi GET mục tiêu học tập:", error);
-    return res.status(500).json({ success: false, message: "Không thể tải mục tiêu học tập. Kiểm tra bảng KICHBANHOCTAP trong DB." });
+    return res.status(500).json({
+      success: false,
+      message:
+        "Không thể tải mục tiêu học tập. Kiểm tra bảng KICHBANHOCTAP trong DB.",
+    });
   }
 });
 
@@ -533,17 +722,30 @@ app.put("/api/sinhvien/:mssv/muc-tieu-hoc-tap", async (req, res) => {
   const rawGpa = req.body?.gpa;
   const rawCredits = req.body?.credits;
   const gpa = rawGpa === "" || rawGpa == null ? null : Number(rawGpa);
-  const credits = rawCredits === "" || rawCredits == null ? null : Number(rawCredits);
-  if (!mssv || mssv.length > 10) return res.status(400).json({ success: false, message: "Mã sinh viên không hợp lệ." });
-  if (gpa != null && (!Number.isFinite(gpa) || gpa < 0 || gpa > 4)) return res.status(400).json({ success: false, message: "GPA mục tiêu phải từ 0 đến 4." });
-  if (credits != null && (!Number.isInteger(credits) || credits < 1 || credits > 300)) return res.status(400).json({ success: false, message: "Tín chỉ mục tiêu phải từ 1 đến 300." });
+  const credits =
+    rawCredits === "" || rawCredits == null ? null : Number(rawCredits);
+  if (!mssv || mssv.length > 10)
+    return res
+      .status(400)
+      .json({ success: false, message: "Mã sinh viên không hợp lệ." });
+  if (gpa != null && (!Number.isFinite(gpa) || gpa < 0 || gpa > 4))
+    return res
+      .status(400)
+      .json({ success: false, message: "GPA mục tiêu phải từ 0 đến 4." });
+  if (
+    credits != null &&
+    (!Number.isInteger(credits) || credits < 1 || credits > 300)
+  )
+    return res
+      .status(400)
+      .json({ success: false, message: "Tín chỉ mục tiêu phải từ 1 đến 300." });
   try {
     const pool = await poolPromise;
-    const result = await pool.request()
+    const result = await pool
+      .request()
       .input("MSSV", sql.Char(10), mssv)
       .input("GpaMucTieu", sql.Decimal(3, 2), gpa)
-      .input("TinChiMucTieu", sql.Int, credits)
-      .query(`
+      .input("TinChiMucTieu", sql.Int, credits).query(`
         SET NOCOUNT ON;
         DECLARE @MaKichBan bigint;
         SELECT TOP (1) @MaKichBan = MaKichBan FROM dbo.KICHBANHOCTAP
@@ -571,7 +773,10 @@ app.put("/api/sinhvien/:mssv/muc-tieu-hoc-tap", async (req, res) => {
     return res.json({ success: true, goal: history[0] ?? null, history });
   } catch (error) {
     console.error("Lỗi PUT mục tiêu học tập:", error);
-    return res.status(500).json({ success: false, message: "Không thể lưu mục tiêu. Kiểm tra bảng KICHBANHOCTAP trong DB." });
+    return res.status(500).json({
+      success: false,
+      message: "Không thể lưu mục tiêu. Kiểm tra bảng KICHBANHOCTAP trong DB.",
+    });
   }
 });
 
@@ -586,9 +791,7 @@ app.get("/api/sinhvien/:mssv/ho-so", async (req, res) => {
 
   try {
     const pool = await poolPromise;
-    const result = await pool
-      .request()
-      .input("MSSV", sql.Char(10), mssv)
+    const result = await pool.request().input("MSSV", sql.Char(10), mssv)
       .query(`
         SELECT
           RTRIM(sv.MSSV) AS MSSV,
@@ -658,7 +861,12 @@ app.put("/api/sinhvien/:mssv/ho-so", async (req, res) => {
   const gender = String(req.body?.GioiTinh ?? "").trim();
   const dateOfBirthInput = String(req.body?.NgaySinh ?? "").trim();
 
-  if (!mssv || mssv.length > 10 || typeof currentPassword !== "string" || !currentPassword) {
+  if (
+    !mssv ||
+    mssv.length > 10 ||
+    typeof currentPassword !== "string" ||
+    !currentPassword
+  ) {
     return res.status(400).json({
       success: false,
       message: "Mã sinh viên và mật khẩu hiện tại là bắt buộc.",
@@ -700,7 +908,9 @@ app.put("/api/sinhvien/:mssv/ho-so", async (req, res) => {
       const student = await pool
         .request()
         .input("MSSV", sql.Char(10), mssv)
-        .query("SELECT 1 AS ExistsFlag FROM SINHVIEN WHERE RTRIM(MSSV) = @MSSV");
+        .query(
+          "SELECT 1 AS ExistsFlag FROM SINHVIEN WHERE RTRIM(MSSV) = @MSSV",
+        );
       return res.status(student.recordset.length ? 401 : 404).json({
         success: false,
         message: student.recordset.length
@@ -738,7 +948,8 @@ app.put("/api/sinhvien/:mssv/matkhau", async (req, res) => {
   ) {
     return res.status(400).json({
       success: false,
-      message: "Thông tin không hợp lệ; mật khẩu mới phải có từ 6 đến 255 ký tự.",
+      message:
+        "Thông tin không hợp lệ; mật khẩu mới phải có từ 6 đến 255 ký tự.",
     });
   }
 
@@ -748,8 +959,7 @@ app.put("/api/sinhvien/:mssv/matkhau", async (req, res) => {
       .request()
       .input("MSSV", sql.Char(10), mssv)
       .input("MatKhauHienTai", sql.VarChar(255), currentPassword)
-      .input("MatKhauMoi", sql.VarChar(255), newPassword)
-      .query(`
+      .input("MatKhauMoi", sql.VarChar(255), newPassword).query(`
         UPDATE SINHVIEN
         SET MatKhau = @MatKhauMoi
         WHERE RTRIM(MSSV) = @MSSV
@@ -760,7 +970,9 @@ app.put("/api/sinhvien/:mssv/matkhau", async (req, res) => {
       const student = await pool
         .request()
         .input("MSSV", sql.Char(10), mssv)
-        .query("SELECT 1 AS ExistsFlag FROM SINHVIEN WHERE RTRIM(MSSV) = @MSSV");
+        .query(
+          "SELECT 1 AS ExistsFlag FROM SINHVIEN WHERE RTRIM(MSSV) = @MSSV",
+        );
       return res.status(student.recordset.length ? 401 : 404).json({
         success: false,
         message: student.recordset.length
@@ -889,8 +1101,11 @@ function mapAdminRow(row) {
     name: String(row.HoTen || "").trim(),
     username: String(row.TenTaiKhoan || "").trim(),
     password: String(row.MatKhauHienThi ?? ""),
-    createdAt: row.NgayTao ? new Date(row.NgayTao).toLocaleDateString("vi-VN") : "",
-    role: String(row.VaiTro || "").trim() === "System Master" ? "master" : "staff",
+    createdAt: row.NgayTao
+      ? new Date(row.NgayTao).toLocaleDateString("vi-VN")
+      : "",
+    role:
+      String(row.VaiTro || "").trim() === "System Master" ? "master" : "staff",
   };
 }
 
@@ -902,27 +1117,42 @@ function requireAdminSession(masterOnly = false) {
       const session = adminSessions.get(token);
       if (!session || session.expiresAt <= Date.now()) {
         adminSessions.delete(token);
-        return res.status(401).json({ success: false, message: "Phiên đăng nhập hết hạn. Vui lòng đăng nhập lại." });
+        return res.status(401).json({
+          success: false,
+          message: "Phiên đăng nhập hết hạn. Vui lòng đăng nhập lại.",
+        });
       }
 
       const pool = await poolPromise;
-      const result = await pool.request()
+      const result = await pool
+        .request()
         .input("MaAdmin", sql.Int, session.adminId)
-        .query(`SELECT MaAdmin, VaiTro FROM QUANTRIVIEN WHERE MaAdmin = @MaAdmin`);
+        .query(
+          `SELECT MaAdmin, VaiTro FROM QUANTRIVIEN WHERE MaAdmin = @MaAdmin`,
+        );
       const admin = result.recordset[0];
       if (!admin) {
         adminSessions.delete(token);
-        return res.status(401).json({ success: false, message: "Tài khoản quản trị viên không còn tồn tại." });
+        return res.status(401).json({
+          success: false,
+          message: "Tài khoản quản trị viên không còn tồn tại.",
+        });
       }
       const isMaster = String(admin.VaiTro).trim() === "System Master";
       if (masterOnly && !isMaster) {
-        return res.status(403).json({ success: false, message: "Chỉ System Master mới có quyền này." });
+        return res.status(403).json({
+          success: false,
+          message: "Chỉ System Master mới có quyền này.",
+        });
       }
       req.adminSession = { id: Number(admin.MaAdmin), isMaster, token };
       next();
     } catch (error) {
       console.error("Lỗi xác thực phiên quản trị:", error);
-      res.status(500).json({ success: false, message: "Không thể xác thực phiên quản trị." });
+      res.status(500).json({
+        success: false,
+        message: "Không thể xác thực phiên quản trị.",
+      });
     }
   };
 }
@@ -949,9 +1179,9 @@ app.post("/api/admin/logout", requireAdminSession(), async (req, res) => {
 app.get("/api/admin/session", requireAdminSession(), async (req, res) => {
   try {
     const pool = await poolPromise;
-    const result = await pool.request()
-      .input("MaAdmin", sql.Int, req.adminSession.id)
-      .query(`
+    const result = await pool
+      .request()
+      .input("MaAdmin", sql.Int, req.adminSession.id).query(`
         SELECT MaAdmin, HoTen, TenTaiKhoan, VaiTro, NgayTao,
           CAST(NULL AS VARCHAR(255)) AS MatKhauHienThi
         FROM QUANTRIVIEN
@@ -978,9 +1208,9 @@ app.get("/api/admin/session", requireAdminSession(), async (req, res) => {
 app.get("/api/admins", requireAdminSession(true), async (req, res) => {
   try {
     const pool = await poolPromise;
-    const result = await pool.request()
-      .input("MaAdmin", sql.Int, req.adminSession.id)
-      .query(`
+    const result = await pool
+      .request()
+      .input("MaAdmin", sql.Int, req.adminSession.id).query(`
       SELECT MaAdmin, HoTen, TenTaiKhoan, VaiTro, NgayTao,
         CASE WHEN MaAdmin = @MaAdmin THEN MatKhau ELSE NULL END AS MatKhauHienThi
       FROM QUANTRIVIEN
@@ -989,7 +1219,10 @@ app.get("/api/admins", requireAdminSession(true), async (req, res) => {
     res.json(result.recordset.map(mapAdminRow));
   } catch (error) {
     console.error("Lỗi GET /api/admins:", error);
-    res.status(500).json({ success: false, message: "Không thể tải danh sách quản trị viên." });
+    res.status(500).json({
+      success: false,
+      message: "Không thể tải danh sách quản trị viên.",
+    });
   }
 });
 
@@ -999,15 +1232,25 @@ app.post("/api/admins", requireAdminSession(true), async (req, res) => {
     const name = String(req.body?.HoTen ?? "").trim();
     const username = String(req.body?.TenTaiKhoan ?? "").trim();
     const password = String(req.body?.MatKhau ?? "");
-    if (!name || name.length > 100 || !username || username.length > 50 || password.length < 6 || password.length > 255) {
-      return res.status(400).json({ success: false, message: "Họ tên, tài khoản và mật khẩu tối thiểu 6 ký tự là bắt buộc." });
+    if (
+      !name ||
+      name.length > 100 ||
+      !username ||
+      username.length > 50 ||
+      password.length < 6 ||
+      password.length > 255
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Họ tên, tài khoản và mật khẩu tối thiểu 6 ký tự là bắt buộc.",
+      });
     }
-    const result = await pool.request()
+    const result = await pool
+      .request()
       .input("HoTen", sql.NVarChar(100), name)
       .input("TenTaiKhoan", sql.VarChar(50), username)
       .input("MatKhau", sql.VarChar(255), password)
-      .input("VaiTro", sql.VarChar(20), "Staff Admin")
-      .query(`
+      .input("VaiTro", sql.VarChar(20), "Staff Admin").query(`
         INSERT INTO QUANTRIVIEN (HoTen, TenTaiKhoan, MatKhau, VaiTro)
         OUTPUT INSERTED.MaAdmin, INSERTED.HoTen, INSERTED.TenTaiKhoan, INSERTED.VaiTro, INSERTED.NgayTao
         VALUES (@HoTen, @TenTaiKhoan, @MatKhau, @VaiTro)
@@ -1018,45 +1261,69 @@ app.post("/api/admins", requireAdminSession(true), async (req, res) => {
       title: "Thêm tài khoản quản trị",
       content: `Đã tạo tài khoản quản trị viên ${name} (${username}).`,
     });
-    res.status(201).json({ success: true, admin: mapAdminRow(result.recordset[0]), message: "Đã thêm quản trị viên." });
+    res.status(201).json({
+      success: true,
+      admin: mapAdminRow(result.recordset[0]),
+      message: "Đã thêm quản trị viên.",
+    });
   } catch (error) {
     console.error("Lỗi POST /api/admins:", error);
     if (error.number === 2627 || error.number === 2601) {
-      return res.status(409).json({ success: false, message: "Tên tài khoản đã tồn tại." });
+      return res
+        .status(409)
+        .json({ success: false, message: "Tên tài khoản đã tồn tại." });
     }
-    res.status(500).json({ success: false, message: "Không thể thêm quản trị viên." });
+    res
+      .status(500)
+      .json({ success: false, message: "Không thể thêm quản trị viên." });
   }
 });
 
 app.put("/api/admins/:id", requireAdminSession(true), async (req, res) => {
   const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id < 1) return res.status(400).json({ success: false, message: "Mã quản trị viên không hợp lệ." });
+  if (!Number.isInteger(id) || id < 1)
+    return res
+      .status(400)
+      .json({ success: false, message: "Mã quản trị viên không hợp lệ." });
   try {
     const pool = await poolPromise;
     const name = String(req.body?.HoTen ?? "").trim();
     const username = String(req.body?.TenTaiKhoan ?? "").trim();
-    const newPassword = req.body?.MatKhauMoi == null ? "" : String(req.body.MatKhauMoi);
+    const newPassword =
+      req.body?.MatKhauMoi == null ? "" : String(req.body.MatKhauMoi);
     if (
       !name ||
       name.length > 100 ||
       !username ||
       username.length > 50 ||
-      (newPassword.length > 0 && (newPassword.length < 6 || newPassword.length > 255))
+      (newPassword.length > 0 &&
+        (newPassword.length < 6 || newPassword.length > 255))
     ) {
-      return res.status(400).json({ success: false, message: "Họ tên hoặc tài khoản không hợp lệ." });
+      return res.status(400).json({
+        success: false,
+        message: "Họ tên hoặc tài khoản không hợp lệ.",
+      });
     }
-    const target = await pool.request().input("MaAdmin", sql.Int, id)
+    const target = await pool
+      .request()
+      .input("MaAdmin", sql.Int, id)
       .query(`SELECT VaiTro FROM QUANTRIVIEN WHERE MaAdmin = @MaAdmin`);
-    if (!target.recordset.length) return res.status(404).json({ success: false, message: "Không tìm thấy quản trị viên." });
+    if (!target.recordset.length)
+      return res
+        .status(404)
+        .json({ success: false, message: "Không tìm thấy quản trị viên." });
     if (target.recordset[0].VaiTro === "System Master") {
-      return res.status(403).json({ success: false, message: "Không thể sửa tài khoản System Master mặc định." });
+      return res.status(403).json({
+        success: false,
+        message: "Không thể sửa tài khoản System Master mặc định.",
+      });
     }
-    const updated = await pool.request()
+    const updated = await pool
+      .request()
       .input("MaAdmin", sql.Int, id)
       .input("HoTen", sql.NVarChar(100), name)
       .input("TenTaiKhoan", sql.VarChar(50), username)
-      .input("MatKhauMoi", sql.VarChar(255), newPassword || null)
-      .query(`
+      .input("MatKhauMoi", sql.VarChar(255), newPassword || null).query(`
         UPDATE QUANTRIVIEN
         SET HoTen = @HoTen,
             TenTaiKhoan = @TenTaiKhoan,
@@ -1073,29 +1340,50 @@ app.put("/api/admins/:id", requireAdminSession(true), async (req, res) => {
     res.json({
       success: true,
       admin: mapAdminRow(updated.recordset[0]),
-      message: newPassword ? "Đã cập nhật thông tin và mật khẩu quản trị viên." : "Đã cập nhật quản trị viên.",
+      message: newPassword
+        ? "Đã cập nhật thông tin và mật khẩu quản trị viên."
+        : "Đã cập nhật quản trị viên.",
     });
   } catch (error) {
     console.error("Lỗi PUT /api/admins/:id:", error);
     if (error.number === 2627 || error.number === 2601) {
-      return res.status(409).json({ success: false, message: "Tên tài khoản đã tồn tại." });
+      return res
+        .status(409)
+        .json({ success: false, message: "Tên tài khoản đã tồn tại." });
     }
-    res.status(500).json({ success: false, message: "Không thể cập nhật quản trị viên." });
+    res
+      .status(500)
+      .json({ success: false, message: "Không thể cập nhật quản trị viên." });
   }
 });
 
 app.delete("/api/admins/:id", requireAdminSession(true), async (req, res) => {
   const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id < 1) return res.status(400).json({ success: false, message: "Mã quản trị viên không hợp lệ." });
+  if (!Number.isInteger(id) || id < 1)
+    return res
+      .status(400)
+      .json({ success: false, message: "Mã quản trị viên không hợp lệ." });
   try {
     const pool = await poolPromise;
-    const target = await pool.request().input("MaAdmin", sql.Int, id)
-      .query(`SELECT HoTen, TenTaiKhoan, VaiTro FROM QUANTRIVIEN WHERE MaAdmin = @MaAdmin`);
-    if (!target.recordset.length) return res.status(404).json({ success: false, message: "Không tìm thấy quản trị viên." });
+    const target = await pool
+      .request()
+      .input("MaAdmin", sql.Int, id)
+      .query(
+        `SELECT HoTen, TenTaiKhoan, VaiTro FROM QUANTRIVIEN WHERE MaAdmin = @MaAdmin`,
+      );
+    if (!target.recordset.length)
+      return res
+        .status(404)
+        .json({ success: false, message: "Không tìm thấy quản trị viên." });
     if (target.recordset[0].VaiTro === "System Master") {
-      return res.status(403).json({ success: false, message: "Không thể xóa tài khoản System Master." });
+      return res.status(403).json({
+        success: false,
+        message: "Không thể xóa tài khoản System Master.",
+      });
     }
-    await pool.request().input("MaAdmin", sql.Int, id)
+    await pool
+      .request()
+      .input("MaAdmin", sql.Int, id)
       .query(`DELETE FROM QUANTRIVIEN WHERE MaAdmin = @MaAdmin`);
     await recordAdminActivity(pool, {
       adminId: req.adminSession.id,
@@ -1106,79 +1394,82 @@ app.delete("/api/admins/:id", requireAdminSession(true), async (req, res) => {
     res.json({ success: true, message: "Đã xóa quản trị viên." });
   } catch (error) {
     console.error("Lỗi DELETE /api/admins/:id:", error);
-    res.status(500).json({ success: false, message: "Không thể xóa quản trị viên." });
+    res
+      .status(500)
+      .json({ success: false, message: "Không thể xóa quản trị viên." });
   }
 });
 
-app.post("/api/admin/change-password", requireAdminSession(), async (req, res) => {
-  const id = req.adminSession.id;
-  const currentPassword = req.body?.MatKhauHienTai;
-  const newPassword = req.body?.MatKhauMoi;
-  if (
-    typeof currentPassword !== "string" ||
-    currentPassword.length === 0 ||
-    currentPassword.length > 255 ||
-    typeof newPassword !== "string" ||
-    newPassword.length < 6 ||
-    newPassword.length > 255
-  ) {
-    return res.status(400).json({
-      success: false,
-      message: "Mật khẩu hiện tại là bắt buộc; mật khẩu mới phải có từ 6 đến 255 ký tự.",
-    });
-  }
-  if (currentPassword === newPassword) {
-    return res.status(400).json({
-      success: false,
-      message: "Mật khẩu mới phải khác mật khẩu hiện tại.",
-    });
-  }
-  try {
-    const pool = await poolPromise;
-    const result = await pool.request()
-      .input("MaAdmin", sql.Int, id)
-      .input("MatKhauHienTai", sql.VarChar(255), currentPassword)
-      .input("MatKhauMoi", sql.VarChar(255), newPassword)
-      .query(`
+app.post(
+  "/api/admin/change-password",
+  requireAdminSession(),
+  async (req, res) => {
+    const id = req.adminSession.id;
+    const currentPassword = req.body?.MatKhauHienTai;
+    const newPassword = req.body?.MatKhauMoi;
+    if (
+      typeof currentPassword !== "string" ||
+      currentPassword.length === 0 ||
+      currentPassword.length > 255 ||
+      typeof newPassword !== "string" ||
+      newPassword.length < 6 ||
+      newPassword.length > 255
+    ) {
+      return res.status(400).json({
+        success: false,
+        message:
+          "Mật khẩu hiện tại là bắt buộc; mật khẩu mới phải có từ 6 đến 255 ký tự.",
+      });
+    }
+    if (currentPassword === newPassword) {
+      return res.status(400).json({
+        success: false,
+        message: "Mật khẩu mới phải khác mật khẩu hiện tại.",
+      });
+    }
+    try {
+      const pool = await poolPromise;
+      const result = await pool
+        .request()
+        .input("MaAdmin", sql.Int, id)
+        .input("MatKhauHienTai", sql.VarChar(255), currentPassword)
+        .input("MatKhauMoi", sql.VarChar(255), newPassword).query(`
         UPDATE QUANTRIVIEN
         SET MatKhau = @MatKhauMoi
         OUTPUT INSERTED.MaAdmin
         WHERE MaAdmin = @MaAdmin
           AND MatKhau = @MatKhauHienTai;
       `);
-    if (!result.recordset.length) {
-      return res.status(401).json({
-        success: false,
-        message: "Mật khẩu hiện tại không đúng hoặc tài khoản không còn tồn tại.",
+      if (!result.recordset.length) {
+        return res.status(401).json({
+          success: false,
+          message:
+            "Mật khẩu hiện tại không đúng hoặc tài khoản không còn tồn tại.",
+        });
+      }
+      await recordAdminActivity(pool, {
+        adminId: id,
+        type: "HeThong",
+        title: "Đổi mật khẩu quản trị",
+        content: "Quản trị viên đã đổi mật khẩu tài khoản.",
       });
+      res.json({ success: true, message: "Đã đổi mật khẩu." });
+    } catch (error) {
+      console.error("Lỗi POST /api/admin/change-password:", error);
+      res
+        .status(500)
+        .json({ success: false, message: "Không thể đổi mật khẩu." });
     }
-    await recordAdminActivity(pool, {
-      adminId: id,
-      type: "HeThong",
-      title: "Đổi mật khẩu quản trị",
-      content: "Quản trị viên đã đổi mật khẩu tài khoản.",
-    });
-    res.json({ success: true, message: "Đã đổi mật khẩu." });
-  } catch (error) {
-    console.error("Lỗi POST /api/admin/change-password:", error);
-    res.status(500).json({ success: false, message: "Không thể đổi mật khẩu." });
-  }
-});
+  },
+);
 // ============================================================
 // 4. API THÊM SINH VIÊN
 // ============================================================
 
 app.post("/api/sinhvien", requireAdminSession(), async (req, res) => {
   try {
-    const {
-      MSSV,
-      HoTen,
-      GioiTinh,
-      Email,
-      NgaySinh,
-      MatKhau,
-      TrangThai,
-    } = req.body;
+    const { MSSV, HoTen, GioiTinh, Email, NgaySinh, MatKhau, TrangThai } =
+      req.body;
 
     // Kiểm tra dữ liệu bắt buộc
     if (!MSSV || !HoTen || !Email || !MatKhau) {
@@ -1282,14 +1573,7 @@ app.put("/api/sinhvien/:mssv", requireAdminSession(), async (req, res) => {
   try {
     const mssv = req.params.mssv;
 
-    const {
-      HoTen,
-      GioiTinh,
-      Email,
-      NgaySinh,
-      MatKhau,
-      TrangThai,
-    } = req.body;
+    const { HoTen, GioiTinh, Email, NgaySinh, MatKhau, TrangThai } = req.body;
 
     if (!HoTen || !Email) {
       return res.status(400).json({
@@ -1464,12 +1748,8 @@ app.post("/api/nganh", async (req, res) => {
     const facultyCode = String(req.body.MaKhoa ?? req.body.facultyId ?? "")
       .trim()
       .toUpperCase();
-    const credits = Number(
-      req.body.SoTinChiTotNghiep ?? req.body.credits ?? 0,
-    );
-    const duration = Number(
-      req.body.ThoiGianDaoTao ?? req.body.duration ?? 0,
-    );
+    const credits = Number(req.body.SoTinChiTotNghiep ?? req.body.credits ?? 0);
+    const duration = Number(req.body.ThoiGianDaoTao ?? req.body.duration ?? 0);
     const note = String(req.body.GhiChu ?? req.body.note ?? "").trim();
 
     if (
@@ -1483,13 +1763,15 @@ app.post("/api/nganh", async (req, res) => {
     ) {
       return res.status(400).json({
         success: false,
-        message: "Vui lòng nhập đầy đủ mã ngành, tên ngành, khoa và thời lượng đào tạo hợp lệ.",
+        message:
+          "Vui lòng nhập đầy đủ mã ngành, tên ngành, khoa và thời lượng đào tạo hợp lệ.",
       });
     }
     if (code.length > 10 || name.length > 100 || note.length > 500) {
       return res.status(400).json({
         success: false,
-        message: "Mã ngành tối đa 10 ký tự, tên ngành 100 ký tự và ghi chú 500 ký tự.",
+        message:
+          "Mã ngành tối đa 10 ký tự, tên ngành 100 ký tự và ghi chú 500 ký tự.",
       });
     }
 
@@ -1498,7 +1780,9 @@ app.post("/api/nganh", async (req, res) => {
     const faculty = await pool
       .request()
       .input("MaKhoa", sql.Char(10), facultyCode)
-      .query(`SELECT TOP 1 RTRIM(MaKhoa) AS MaKhoa FROM KHOA WHERE RTRIM(MaKhoa) = @MaKhoa`);
+      .query(
+        `SELECT TOP 1 RTRIM(MaKhoa) AS MaKhoa FROM KHOA WHERE RTRIM(MaKhoa) = @MaKhoa`,
+      );
     if (!faculty.recordset.length) {
       return res.status(400).json({
         success: false,
@@ -1513,8 +1797,7 @@ app.post("/api/nganh", async (req, res) => {
       .input("MaKhoa", sql.Char(10), faculty.recordset[0].MaKhoa)
       .input("SoTinChiTotNghiep", sql.Int, credits)
       .input("ThoiGianDaoTao", sql.Int, duration)
-      .input("GhiChu", sql.NVarChar(500), note || null)
-      .query(`
+      .input("GhiChu", sql.NVarChar(500), note || null).query(`
         INSERT INTO NGANH
           (MaNganh, TenNganh, MaKhoa, SoTinChiTotNghiep, ThoiGianDaoTao, GhiChu)
         VALUES
@@ -1530,23 +1813,23 @@ app.post("/api/nganh", async (req, res) => {
         message: "Mã ngành đã tồn tại trong hệ thống.",
       });
     }
-    res.status(500).json({ success: false, message: "Lỗi máy chủ khi thêm ngành." });
+    res
+      .status(500)
+      .json({ success: false, message: "Lỗi máy chủ khi thêm ngành." });
   }
 });
 
 app.put("/api/nganh/:manganh", async (req, res) => {
   try {
-    const code = String(req.params.manganh ?? "").trim().toUpperCase();
+    const code = String(req.params.manganh ?? "")
+      .trim()
+      .toUpperCase();
     const name = String(req.body.TenNganh ?? req.body.name ?? "").trim();
     const facultyCode = String(req.body.MaKhoa ?? req.body.facultyId ?? "")
       .trim()
       .toUpperCase();
-    const credits = Number(
-      req.body.SoTinChiTotNghiep ?? req.body.credits ?? 0,
-    );
-    const duration = Number(
-      req.body.ThoiGianDaoTao ?? req.body.duration ?? 0,
-    );
+    const credits = Number(req.body.SoTinChiTotNghiep ?? req.body.credits ?? 0);
+    const duration = Number(req.body.ThoiGianDaoTao ?? req.body.duration ?? 0);
     const note = String(req.body.GhiChu ?? req.body.note ?? "").trim();
 
     if (
@@ -1560,13 +1843,15 @@ app.put("/api/nganh/:manganh", async (req, res) => {
     ) {
       return res.status(400).json({
         success: false,
-        message: "Vui lòng nhập đầy đủ mã ngành, tên ngành, khoa và thời lượng đào tạo hợp lệ.",
+        message:
+          "Vui lòng nhập đầy đủ mã ngành, tên ngành, khoa và thời lượng đào tạo hợp lệ.",
       });
     }
     if (code.length > 10 || name.length > 100 || note.length > 500) {
       return res.status(400).json({
         success: false,
-        message: "Mã ngành tối đa 10 ký tự, tên ngành 100 ký tự và ghi chú 500 ký tự.",
+        message:
+          "Mã ngành tối đa 10 ký tự, tên ngành 100 ký tự và ghi chú 500 ký tự.",
       });
     }
 
@@ -1575,7 +1860,9 @@ app.put("/api/nganh/:manganh", async (req, res) => {
     const faculty = await pool
       .request()
       .input("MaKhoa", sql.Char(10), facultyCode)
-      .query(`SELECT TOP 1 RTRIM(MaKhoa) AS MaKhoa FROM KHOA WHERE RTRIM(MaKhoa) = @MaKhoa`);
+      .query(
+        `SELECT TOP 1 RTRIM(MaKhoa) AS MaKhoa FROM KHOA WHERE RTRIM(MaKhoa) = @MaKhoa`,
+      );
     if (!faculty.recordset.length) {
       return res.status(400).json({
         success: false,
@@ -1590,8 +1877,7 @@ app.put("/api/nganh/:manganh", async (req, res) => {
       .input("MaKhoa", sql.Char(10), faculty.recordset[0].MaKhoa)
       .input("SoTinChiTotNghiep", sql.Int, credits)
       .input("ThoiGianDaoTao", sql.Int, duration)
-      .input("GhiChu", sql.NVarChar(500), note || null)
-      .query(`
+      .input("GhiChu", sql.NVarChar(500), note || null).query(`
         UPDATE NGANH
         SET TenNganh = @TenNganh,
             MaKhoa = @MaKhoa,
@@ -1602,20 +1888,28 @@ app.put("/api/nganh/:manganh", async (req, res) => {
       `);
 
     if (!result.rowsAffected[0]) {
-      return res.status(404).json({ success: false, message: "Không tìm thấy ngành." });
+      return res
+        .status(404)
+        .json({ success: false, message: "Không tìm thấy ngành." });
     }
     res.json({ success: true, message: "Cập nhật ngành thành công." });
   } catch (error) {
     console.error("Lỗi cập nhật ngành:", error);
-    res.status(500).json({ success: false, message: "Lỗi máy chủ khi cập nhật ngành." });
+    res
+      .status(500)
+      .json({ success: false, message: "Lỗi máy chủ khi cập nhật ngành." });
   }
 });
 
 app.delete("/api/nganh/:manganh", async (req, res) => {
   try {
-    const code = String(req.params.manganh ?? "").trim().toUpperCase();
+    const code = String(req.params.manganh ?? "")
+      .trim()
+      .toUpperCase();
     if (!code) {
-      return res.status(400).json({ success: false, message: "Mã ngành không hợp lệ." });
+      return res
+        .status(400)
+        .json({ success: false, message: "Mã ngành không hợp lệ." });
     }
 
     const pool = await poolPromise;
@@ -1623,7 +1917,9 @@ app.delete("/api/nganh/:manganh", async (req, res) => {
     const classCount = await pool
       .request()
       .input("MaNganh", sql.Char(10), code)
-      .query(`SELECT COUNT(*) AS Total FROM LOP WHERE RTRIM(MaNganh) = @MaNganh`);
+      .query(
+        `SELECT COUNT(*) AS Total FROM LOP WHERE RTRIM(MaNganh) = @MaNganh`,
+      );
     if (Number(classCount.recordset[0]?.Total ?? 0) > 0) {
       return res.status(409).json({
         success: false,
@@ -1636,12 +1932,16 @@ app.delete("/api/nganh/:manganh", async (req, res) => {
       .input("MaNganh", sql.Char(10), code)
       .query(`DELETE FROM NGANH WHERE RTRIM(MaNganh) = @MaNganh`);
     if (!result.rowsAffected[0]) {
-      return res.status(404).json({ success: false, message: "Không tìm thấy ngành." });
+      return res
+        .status(404)
+        .json({ success: false, message: "Không tìm thấy ngành." });
     }
     res.json({ success: true, message: "Xóa ngành thành công." });
   } catch (error) {
     console.error("Lỗi xóa ngành:", error);
-    res.status(500).json({ success: false, message: "Lỗi máy chủ khi xóa ngành." });
+    res
+      .status(500)
+      .json({ success: false, message: "Lỗi máy chủ khi xóa ngành." });
   }
 });
 
@@ -1995,13 +2295,17 @@ app.get("/api/phonghoc", async (req, res) => {
     res.json(result.recordset);
   } catch (error) {
     console.error("Lỗi GET /api/phonghoc:", error);
-    res.status(500).json({ success: false, message: "Không thể tải danh mục phòng học." });
+    res
+      .status(500)
+      .json({ success: false, message: "Không thể tải danh mục phòng học." });
   }
 });
 
 app.post("/api/phonghoc", async (req, res) => {
   try {
-    const code = String(req.body?.MaPhong ?? "").trim().toUpperCase();
+    const code = String(req.body?.MaPhong ?? "")
+      .trim()
+      .toUpperCase();
     const name = String(req.body?.TenPhong ?? "").trim();
     const building = String(req.body?.ToaNha ?? "").trim();
     const capacity = Number(req.body?.SucChua);
@@ -2011,71 +2315,105 @@ app.post("/api/phonghoc", async (req, res) => {
     const allowedStatuses = ["Hoạt động", "Bảo trì", "Ngừng sử dụng"];
 
     if (!code || !name || !Number.isInteger(capacity) || capacity <= 0) {
-      return res.status(400).json({ success: false, message: "Mã phòng, tên phòng và sức chứa hợp lệ là bắt buộc." });
+      return res.status(400).json({
+        success: false,
+        message: "Mã phòng, tên phòng và sức chứa hợp lệ là bắt buộc.",
+      });
     }
     if (code.length > 20 || name.length > 100 || building.length > 50) {
-      return res.status(400).json({ success: false, message: "Mã phòng tối đa 20, tên phòng 100 và tòa nhà 50 ký tự." });
+      return res.status(400).json({
+        success: false,
+        message: "Mã phòng tối đa 20, tên phòng 100 và tòa nhà 50 ký tự.",
+      });
     }
     if (!allowedTypes.includes(type) || !allowedStatuses.includes(status)) {
-      return res.status(400).json({ success: false, message: "Loại phòng hoặc trạng thái không hợp lệ." });
+      return res.status(400).json({
+        success: false,
+        message: "Loại phòng hoặc trạng thái không hợp lệ.",
+      });
     }
 
     const pool = await poolPromise;
-    await pool.request()
+    await pool
+      .request()
       .input("MaPhong", sql.VarChar(20), code)
       .input("TenPhong", sql.NVarChar(100), name)
       .input("ToaNha", sql.NVarChar(50), building || null)
       .input("SucChua", sql.Int, capacity)
       .input("LoaiPhong", sql.NVarChar(30), type)
-      .input("TrangThai", sql.NVarChar(20), status)
-      .query(`
+      .input("TrangThai", sql.NVarChar(20), status).query(`
         INSERT INTO PHONGHOC (MaPhong, TenPhong, ToaNha, SucChua, LoaiPhong, TrangThai)
         VALUES (@MaPhong, @TenPhong, @ToaNha, @SucChua, @LoaiPhong, @TrangThai)
       `);
 
-    res.status(201).json({ success: true, message: `Đã thêm phòng "${name}" thành công.` });
+    res
+      .status(201)
+      .json({ success: true, message: `Đã thêm phòng "${name}" thành công.` });
   } catch (error) {
     console.error("Lỗi POST /api/phonghoc:", error);
     if (error.number === 2627 || error.number === 2601) {
-      return res.status(409).json({ success: false, message: "Mã phòng đã tồn tại." });
+      return res
+        .status(409)
+        .json({ success: false, message: "Mã phòng đã tồn tại." });
     }
     if (error.number === 547) {
-      return res.status(400).json({ success: false, message: "Sức chứa, loại phòng hoặc trạng thái không hợp lệ." });
+      return res.status(400).json({
+        success: false,
+        message: "Sức chứa, loại phòng hoặc trạng thái không hợp lệ.",
+      });
     }
-    res.status(500).json({ success: false, message: "Không thể thêm phòng học." });
+    res
+      .status(500)
+      .json({ success: false, message: "Không thể thêm phòng học." });
   }
 });
 
 app.put("/api/phonghoc/:maphong", async (req, res) => {
   try {
-    const code = String(req.params.maphong ?? "").trim().toUpperCase();
+    const code = String(req.params.maphong ?? "")
+      .trim()
+      .toUpperCase();
     const name = String(req.body?.TenPhong ?? "").trim();
     const building = String(req.body?.ToaNha ?? "").trim();
     const capacity = Number(req.body?.SucChua);
     const type = String(req.body?.LoaiPhong ?? "").trim();
     const status = String(req.body?.TrangThai ?? "Hoạt động").trim();
-    const allowedTypes = ["Lý thuyết", "Thực hành", "Phòng máy", "Phòng thí nghiệm"];
+    const allowedTypes = [
+      "Lý thuyết",
+      "Thực hành",
+      "Phòng máy",
+      "Phòng thí nghiệm",
+    ];
     const allowedStatuses = ["Hoạt động", "Bảo trì", "Ngừng sử dụng"];
 
     if (!code || !name || !Number.isInteger(capacity) || capacity <= 0) {
-      return res.status(400).json({ success: false, message: "Tên phòng và sức chứa hợp lệ là bắt buộc." });
+      return res.status(400).json({
+        success: false,
+        message: "Tên phòng và sức chứa hợp lệ là bắt buộc.",
+      });
     }
     if (code.length > 20 || name.length > 100 || building.length > 50) {
-      return res.status(400).json({ success: false, message: "Mã phòng tối đa 20, tên phòng 100 và tòa nhà 50 ký tự." });
+      return res.status(400).json({
+        success: false,
+        message: "Mã phòng tối đa 20, tên phòng 100 và tòa nhà 50 ký tự.",
+      });
     }
     if (!allowedTypes.includes(type) || !allowedStatuses.includes(status)) {
-      return res.status(400).json({ success: false, message: "Loại phòng hoặc trạng thái không hợp lệ." });
+      return res.status(400).json({
+        success: false,
+        message: "Loại phòng hoặc trạng thái không hợp lệ.",
+      });
     }
 
     const pool = await poolPromise;
-    const result = await pool.request()
+    const result = await pool
+      .request()
       .input("MaPhong", sql.VarChar(20), code)
       .input("TenPhong", sql.NVarChar(100), name)
       .input("ToaNha", sql.NVarChar(50), building || null)
       .input("SucChua", sql.Int, capacity)
       .input("LoaiPhong", sql.NVarChar(30), type)
-      .input("TrangThai", sql.NVarChar(20), status)
-      .query(`
+      .input("TrangThai", sql.NVarChar(20), status).query(`
         UPDATE PHONGHOC
         SET TenPhong = @TenPhong,
             ToaNha = @ToaNha,
@@ -2085,28 +2423,41 @@ app.put("/api/phonghoc/:maphong", async (req, res) => {
         WHERE RTRIM(MaPhong) = @MaPhong
       `);
     if (!result.rowsAffected[0]) {
-      return res.status(404).json({ success: false, message: "Không tìm thấy phòng học." });
+      return res
+        .status(404)
+        .json({ success: false, message: "Không tìm thấy phòng học." });
     }
-    res.json({ success: true, message: `Đã cập nhật phòng "${name}" thành công.` });
+    res.json({
+      success: true,
+      message: `Đã cập nhật phòng "${name}" thành công.`,
+    });
   } catch (error) {
     console.error("Lỗi PUT /api/phonghoc:", error);
     if (error.number === 547) {
-      return res.status(400).json({ success: false, message: "Sức chứa, loại phòng hoặc trạng thái không hợp lệ." });
+      return res.status(400).json({
+        success: false,
+        message: "Sức chứa, loại phòng hoặc trạng thái không hợp lệ.",
+      });
     }
-    res.status(500).json({ success: false, message: "Không thể cập nhật phòng học." });
+    res
+      .status(500)
+      .json({ success: false, message: "Không thể cập nhật phòng học." });
   }
 });
 
 app.delete("/api/phonghoc/:maphong", async (req, res) => {
   try {
-    const code = String(req.params.maphong ?? "").trim().toUpperCase();
+    const code = String(req.params.maphong ?? "")
+      .trim()
+      .toUpperCase();
     if (!code || code.length > 20) {
-      return res.status(400).json({ success: false, message: "Mã phòng không hợp lệ." });
+      return res
+        .status(400)
+        .json({ success: false, message: "Mã phòng không hợp lệ." });
     }
 
     const pool = await poolPromise;
-    const usage = await pool.request()
-      .input("MaPhong", sql.VarChar(20), code)
+    const usage = await pool.request().input("MaPhong", sql.VarChar(20), code)
       .query(`
         SELECT
           (SELECT COUNT(*) FROM LICHHOC WHERE RTRIM(MaPhong) = @MaPhong) AS SoLichHoc,
@@ -2121,19 +2472,27 @@ app.delete("/api/phonghoc/:maphong", async (req, res) => {
       });
     }
 
-    const result = await pool.request()
+    const result = await pool
+      .request()
       .input("MaPhong", sql.VarChar(20), code)
       .query(`DELETE FROM PHONGHOC WHERE RTRIM(MaPhong) = @MaPhong`);
     if (!result.rowsAffected[0]) {
-      return res.status(404).json({ success: false, message: "Không tìm thấy phòng học." });
+      return res
+        .status(404)
+        .json({ success: false, message: "Không tìm thấy phòng học." });
     }
     res.json({ success: true, message: "Xóa phòng học thành công." });
   } catch (error) {
     console.error("Lỗi DELETE /api/phonghoc:", error);
     if (error.number === 547) {
-      return res.status(409).json({ success: false, message: "Không thể xóa phòng đang có lịch liên kết." });
+      return res.status(409).json({
+        success: false,
+        message: "Không thể xóa phòng đang có lịch liên kết.",
+      });
     }
-    res.status(500).json({ success: false, message: "Không thể xóa phòng học." });
+    res
+      .status(500)
+      .json({ success: false, message: "Không thể xóa phòng học." });
   }
 });
 
@@ -2179,49 +2538,95 @@ app.get("/api/diem", requireAdminSession(), async (_req, res) => {
       LEFT JOIN DIEM d ON d.MaDK = dk.MaDK
       ORDER BY HoTen, mh.TenMonHoc, hk.TenHocKy
     `);
-    res.json(result.recordset.map((row) => ({
-      id: String(row.MaDK),
-      studentId: String(row.MSSV || "").trim(),
-      studentName: String(row.HoTen || "").trim(),
-      courseCode: String(row.MaMon || "").trim(),
-      courseName: String(row.TenMonHoc || "").trim(),
-      sectionId: String(row.MaLHP),
-      midterm: Number(row.DiemGiuaKy || 0),
-      final: Number(row.DiemCuoiKy || 0),
-      total: row.DiemTongKet == null ? null : Number(row.DiemTongKet),
-      semester: String(row.TenHocKy || row.MaHocKy || "").trim(),
-      credits: Number(row.SoTinChi || 0),
-    })));
+    res.json(
+      result.recordset.map((row) => ({
+        id: String(row.MaDK),
+        studentId: String(row.MSSV || "").trim(),
+        studentName: String(row.HoTen || "").trim(),
+        courseCode: String(row.MaMon || "").trim(),
+        courseName: String(row.TenMonHoc || "").trim(),
+        sectionId: String(row.MaLHP),
+        midterm: Number(row.DiemGiuaKy || 0),
+        final: Number(row.DiemCuoiKy || 0),
+        total: row.DiemTongKet == null ? null : Number(row.DiemTongKet),
+        semester: String(row.TenHocKy || row.MaHocKy || "").trim(),
+        credits: Number(row.SoTinChi || 0),
+      })),
+    );
   } catch (error) {
     console.error("Lỗi GET /api/diem:", error);
-    res.status(500).json({ success: false, message: "Không thể tải danh sách điểm." });
+    res
+      .status(500)
+      .json({ success: false, message: "Không thể tải danh sách điểm." });
   }
 });
 
 app.get("/api/sinhvien/:mssv/ketqua-hoc-tap", async (req, res) => {
   const mssv = String(req.params.mssv ?? "").trim();
-  if (!/^[A-Za-z0-9]{5,12}$/.test(mssv)) return res.status(400).json({ success: false, message: "Mã sinh viên không hợp lệ." });
+  if (!/^[A-Za-z0-9]{5,12}$/.test(mssv))
+    return res
+      .status(400)
+      .json({ success: false, message: "Mã sinh viên không hợp lệ." });
   try {
     const context = await findAcademicStudentContext(mssv);
-    if (!context) return res.status(404).json({ success: false, message: "Không tìm thấy sinh viên trong dữ liệu API đào tạo." });
+    if (!context)
+      return res.status(404).json({
+        success: false,
+        message: "Không tìm thấy sinh viên trong dữ liệu API đào tạo.",
+      });
     const cohort = Number(/ITK(\d{2})/.exec(context.classId)?.[1] ?? 0);
-    const programId = String(context.student.StudyProgramID ?? context.student.StudyProgramId ?? (cohort ? `CQ${cohort - 24}CT` : "")).trim();
-    const validProgramIds = new Set(["CQ25CT", "CQ24CT", "CQ23CT", "CQ23CT-PM", "CQ23CT-MMT", "CQ22CT", "CQ22CT-PM", "CQ22CT-MMT"]);
-    if (!validProgramIds.has(programId)) return res.status(502).json({ success: false, message: "Không xác định được chương trình đào tạo hợp lệ cho sinh viên." });
+    const programId = String(
+      context.student.StudyProgramID ??
+        context.student.StudyProgramId ??
+        (cohort ? `CQ${cohort - 24}CT` : ""),
+    ).trim();
+    const validProgramIds = new Set([
+      "CQ25CT",
+      "CQ24CT",
+      "CQ23CT",
+      "CQ23CT-PM",
+      "CQ23CT-MMT",
+      "CQ22CT",
+      "CQ22CT-PM",
+      "CQ22CT-MMT",
+    ]);
+    if (!validProgramIds.has(programId))
+      return res.status(502).json({
+        success: false,
+        message:
+          "Không xác định được chương trình đào tạo hợp lệ cho sinh viên.",
+      });
 
     const upstream = await fetch(DLU_STUDENT_TRANSCRIPT_API_URL, {
       method: "POST",
-      headers: { "Content-Type": "application/json", "X-API-KEY": DLU_STUDENT_API_KEY },
+      headers: {
+        "Content-Type": "application/json",
+        "X-API-KEY": DLU_STUDENT_API_KEY,
+      },
       body: JSON.stringify({ p1: mssv, p2: programId, p3: "ALL", p4: "ALL" }),
       signal: AbortSignal.timeout(20000),
     });
     const payload = await upstream.json().catch(() => null);
-    if (!upstream.ok || !payload || payload.ok === false || Number(payload.status) >= 400) {
-      const message = payload?.message || payload?.Message || `API bảng điểm trả mã lỗi ${upstream.status}.`;
+    if (
+      !upstream.ok ||
+      !payload ||
+      payload.ok === false ||
+      Number(payload.status) >= 400
+    ) {
+      const message =
+        payload?.message ||
+        payload?.Message ||
+        `API bảng điểm trả mã lỗi ${upstream.status}.`;
       markAcademicApiError(message);
-      return res.status(upstream.ok ? 502 : upstream.status).json({ success: false, message });
+      return res
+        .status(upstream.ok ? 502 : upstream.status)
+        .json({ success: false, message });
     }
-    const years = Array.isArray(payload.body) ? payload.body : Array.isArray(payload.data) ? payload.data : [];
+    const years = Array.isArray(payload.body)
+      ? payload.body
+      : Array.isArray(payload.data)
+        ? payload.data
+        : [];
     const gradePoint = (score) => {
       if (score >= 8.5) return 4;
       if (score >= 8) return 3.5;
@@ -2234,67 +2639,138 @@ app.get("/api/sinhvien/:mssv/ketqua-hoc-tap", async (req, res) => {
     };
     const bySemester = new Map();
     years.forEach((year, yearIndex) => {
-      (Array.isArray(year.DanhSachDiem) ? year.DanhSachDiem : []).forEach((term, termIndex) => {
-        const termId = String(term.TermID ?? term.TermId ?? term.HocKy ?? term.MaHocKy ?? `HK${termIndex + 1}`).trim();
-        const yearName = String(year.NamHoc ?? year.YearStudy ?? "").trim();
-        const code = `${yearName || `Y${yearIndex + 1}`}-${termId}`;
-        const semesterName = `${yearName ? `${yearName} · ` : ""}${term.HocKy ?? termId}`;
-        if (!bySemester.has(code)) bySemester.set(code, { code, name: semesterName, startDate: "", endDate: "", courses: [], credits: 0, gradedCredits: 0, earnedCredits: 0, weightedGradePoints: 0 });
-        const semester = bySemester.get(code);
-        (Array.isArray(term.DanhSachDiemHK) ? term.DanhSachDiemHK : []).forEach((row, rowIndex) => {
-          const rawTotal = row.DiemTK_10 ?? row.TB_HK_10;
-          const total = rawTotal == null || String(rawTotal).trim() === "" ? null : Number(rawTotal);
-          const rawPoint = row.DiemTK_4 ?? row.TB_HK_4;
-          const point = rawPoint == null || String(rawPoint).trim() === "" ? (total == null ? null : gradePoint(total)) : Number(rawPoint);
-          const credits = Number(row.Credits ?? row.STC ?? row.SoTinChi ?? 0) || 0;
-          const passValue = String(row.IsPass ?? "").trim().toLocaleLowerCase("vi-VN");
-          const passed = ["x", "1", "true", "yes", "đạt", "dat"].includes(passValue)
-            ? true
-            : ["0", "false", "no", "không đạt", "khong dat"].includes(passValue)
-              ? false
-              : total != null && Number.isFinite(total) ? total >= 4 : null;
-          semester.credits += credits;
-          if (total != null && Number.isFinite(total) && credits > 0) {
-            semester.gradedCredits += credits;
-            semester.weightedGradePoints += (Number.isFinite(point) ? point : gradePoint(total)) * credits;
-          }
-          if (passed === true && credits > 0) semester.earnedCredits += credits;
-          semester.courses.push({
-            id: `${code}-${row.StudyUnitID ?? row.CurriculumID ?? rowIndex}`,
-            sectionId: 0,
-            code: String(row.CurriculumID ?? row.MaHP ?? row.StudyUnitID ?? "").trim(),
-            name: String(row.CurriculumName ?? row.CurriculumNamePrint ?? row.StudyUnitName ?? "").trim(),
-            credits,
-            teacher: "",
-            attendance: null,
-            midterm: null,
-            final: null,
-            total: Number.isFinite(total) ? total : null,
-            passed,
-            letter: null,
-            gradePoint: Number.isFinite(point) ? point : null,
+      (Array.isArray(year.DanhSachDiem) ? year.DanhSachDiem : []).forEach(
+        (term, termIndex) => {
+          const termId = String(
+            term.TermID ??
+              term.TermId ??
+              term.HocKy ??
+              term.MaHocKy ??
+              `HK${termIndex + 1}`,
+          ).trim();
+          const yearName = String(year.NamHoc ?? year.YearStudy ?? "").trim();
+          const code = `${yearName || `Y${yearIndex + 1}`}-${termId}`;
+          const semesterName = `${yearName ? `${yearName} · ` : ""}${term.HocKy ?? termId}`;
+          if (!bySemester.has(code))
+            bySemester.set(code, {
+              code,
+              name: semesterName,
+              startDate: "",
+              endDate: "",
+              courses: [],
+              credits: 0,
+              gradedCredits: 0,
+              earnedCredits: 0,
+              weightedGradePoints: 0,
+            });
+          const semester = bySemester.get(code);
+          (Array.isArray(term.DanhSachDiemHK)
+            ? term.DanhSachDiemHK
+            : []
+          ).forEach((row, rowIndex) => {
+            const rawTotal = row.DiemTK_10 ?? row.TB_HK_10;
+            const total =
+              rawTotal == null || String(rawTotal).trim() === ""
+                ? null
+                : Number(rawTotal);
+            const rawPoint = row.DiemTK_4 ?? row.TB_HK_4;
+            const point =
+              rawPoint == null || String(rawPoint).trim() === ""
+                ? total == null
+                  ? null
+                  : gradePoint(total)
+                : Number(rawPoint);
+            const credits =
+              Number(row.Credits ?? row.STC ?? row.SoTinChi ?? 0) || 0;
+            const passValue = String(row.IsPass ?? "")
+              .trim()
+              .toLocaleLowerCase("vi-VN");
+            const passed = ["x", "1", "true", "yes", "đạt", "dat"].includes(
+              passValue,
+            )
+              ? true
+              : ["0", "false", "no", "không đạt", "khong dat"].includes(
+                    passValue,
+                  )
+                ? false
+                : total != null && Number.isFinite(total)
+                  ? total >= 4
+                  : null;
+            semester.credits += credits;
+            if (total != null && Number.isFinite(total) && credits > 0) {
+              semester.gradedCredits += credits;
+              semester.weightedGradePoints +=
+                (Number.isFinite(point) ? point : gradePoint(total)) * credits;
+            }
+            if (passed === true && credits > 0)
+              semester.earnedCredits += credits;
+            semester.courses.push({
+              id: `${code}-${row.StudyUnitID ?? row.CurriculumID ?? rowIndex}`,
+              sectionId: 0,
+              code: String(
+                row.CurriculumID ?? row.MaHP ?? row.StudyUnitID ?? "",
+              ).trim(),
+              name: String(
+                row.CurriculumName ??
+                  row.CurriculumNamePrint ??
+                  row.StudyUnitName ??
+                  "",
+              ).trim(),
+              credits,
+              teacher: "",
+              attendance: null,
+              midterm: null,
+              final: null,
+              total: Number.isFinite(total) ? total : null,
+              passed,
+              letter: null,
+              gradePoint: Number.isFinite(point) ? point : null,
+            });
           });
-        });
-      });
+        },
+      );
     });
     const semesters = Array.from(bySemester.values());
     let cumulativePoints = 0;
     let cumulativeCredits = 0;
     semesters.forEach((semester) => {
-      semester.gpa = semester.gradedCredits ? Math.round((semester.weightedGradePoints / semester.gradedCredits) * 100) / 100 : null;
+      semester.gpa = semester.gradedCredits
+        ? Math.round(
+            (semester.weightedGradePoints / semester.gradedCredits) * 100,
+          ) / 100
+        : null;
       cumulativePoints += semester.weightedGradePoints;
       cumulativeCredits += semester.gradedCredits;
-      semester.cumulativeGpa = cumulativeCredits ? Math.round((cumulativePoints / cumulativeCredits) * 100) / 100 : null;
+      semester.cumulativeGpa = cumulativeCredits
+        ? Math.round((cumulativePoints / cumulativeCredits) * 100) / 100
+        : null;
       delete semester.weightedGradePoints;
     });
-    const currentSemester = semesters.slice().reverse().find((semester) => semester.courses.length > 0);
+    const currentSemester = semesters
+      .slice()
+      .reverse()
+      .find((semester) => semester.courses.length > 0);
     markAcademicApiSuccess();
     res.set("Cache-Control", "no-store");
-    return res.json({ success: true, studentId: mssv, currentSemesterCode: currentSemester?.code ?? null, cumulativeGpa: currentSemester?.cumulativeGpa ?? null, semesters });
+    return res.json({
+      success: true,
+      studentId: mssv,
+      currentSemesterCode: currentSemester?.code ?? null,
+      cumulativeGpa: currentSemester?.cumulativeGpa ?? null,
+      semesters,
+    });
   } catch (error) {
-    markAcademicApiError(error?.message || "Không thể tải kết quả học tập từ API đào tạo.");
+    markAcademicApiError(
+      error?.message || "Không thể tải kết quả học tập từ API đào tạo.",
+    );
     console.error("Lỗi GET kết quả học tập từ API đào tạo:", error);
-    return res.status(502).json({ success: false, message: error instanceof Error ? error.message : "Không thể tải kết quả học tập từ API đào tạo." });
+    return res.status(502).json({
+      success: false,
+      message:
+        error instanceof Error
+          ? error.message
+          : "Không thể tải kết quả học tập từ API đào tạo.",
+    });
   }
 });
 
@@ -2309,10 +2785,16 @@ app.put("/api/diem/:maDk", requireAdminSession(), async (req, res) => {
     score >= 0 &&
     score <= 10 &&
     Math.abs(score * 10 - Math.round(score * 10)) < 1e-8;
-  if (!Number.isInteger(maDk) || maDk < 1 || !isValidScore(midterm) || !isValidScore(final)) {
+  if (
+    !Number.isInteger(maDk) ||
+    maDk < 1 ||
+    !isValidScore(midterm) ||
+    !isValidScore(final)
+  ) {
     return res.status(400).json({
       success: false,
-      message: "Mã đăng ký không hợp lệ; điểm phải từ 0 đến 10 và tối đa 1 chữ số thập phân.",
+      message:
+        "Mã đăng ký không hợp lệ; điểm phải từ 0 đến 10 và tối đa 1 chữ số thập phân.",
     });
   }
 
@@ -2324,9 +2806,11 @@ app.put("/api/diem/:maDk", requireAdminSession(), async (req, res) => {
     transaction = new sql.Transaction(await poolPromise);
     await transaction.begin(sql.ISOLATION_LEVEL.SERIALIZABLE);
     transactionStarted = true;
-    const registration = await new sql.Request(transaction)
-      .input("MaDK", sql.Int, maDk)
-      .query(`
+    const registration = await new sql.Request(transaction).input(
+      "MaDK",
+      sql.Int,
+      maDk,
+    ).query(`
         SELECT
           RTRIM(dk.MSSV) AS MSSV,
           LTRIM(RTRIM(CONCAT(sv.Ho, N' ', sv.TenLot, N' ', sv.Ten))) AS HoTen,
@@ -2340,7 +2824,9 @@ app.put("/api/diem/:maDk", requireAdminSession(), async (req, res) => {
     if (!registration.recordset.length) {
       await transaction.rollback();
       transactionStarted = false;
-      return res.status(404).json({ success: false, message: "Không tìm thấy đăng ký học." });
+      return res
+        .status(404)
+        .json({ success: false, message: "Không tìm thấy đăng ký học." });
     }
 
     const request = new sql.Request(transaction)
@@ -2372,7 +2858,14 @@ app.put("/api/diem/:maDk", requireAdminSession(), async (req, res) => {
     });
     await transaction.commit();
     transactionStarted = false;
-    res.json({ success: true, id: String(maDk), midterm, final, total, letter });
+    res.json({
+      success: true,
+      id: String(maDk),
+      midterm,
+      final,
+      total,
+      letter,
+    });
   } catch (error) {
     if (transactionStarted) {
       try {
@@ -2383,9 +2876,14 @@ app.put("/api/diem/:maDk", requireAdminSession(), async (req, res) => {
     }
     console.error("Lỗi PUT /api/diem/:maDk:", error);
     if (error.number === 547 || error.number === 2627) {
-      return res.status(400).json({ success: false, message: "Không thể lưu điểm cho đăng ký này." });
+      return res.status(400).json({
+        success: false,
+        message: "Không thể lưu điểm cho đăng ký này.",
+      });
     }
-    res.status(500).json({ success: false, message: "Không thể cập nhật điểm." });
+    res
+      .status(500)
+      .json({ success: false, message: "Không thể cập nhật điểm." });
   }
 });
 
@@ -2464,64 +2962,99 @@ app.get("/api/lichhoc", async (req, res) => {
     const courseBySection = new Map(
       courseRows.recordset.map((row) => [String(row.MaLHP), row]),
     );
-    const classNames = new Map(classRows.recordset.map((row) => [row.MaLop, row.TenLop]));
-    const roomNames = new Map(roomRows.recordset.map((row) => [row.MaPhong, row.TenPhong]));
-    const shiftNames = new Map(shiftRows.recordset.map((row) => [String(row.MaCa), row.TenCa]));
+    const classNames = new Map(
+      classRows.recordset.map((row) => [row.MaLop, row.TenLop]),
+    );
+    const roomNames = new Map(
+      roomRows.recordset.map((row) => [row.MaPhong, row.TenPhong]),
+    );
+    const shiftNames = new Map(
+      shiftRows.recordset.map((row) => [String(row.MaCa), row.TenCa]),
+    );
     const teachersBySection = new Map(
       teacherRows.recordset.map((row) => [String(row.MaLHP), row.TenGV]),
     );
 
-    const weekdays = ["CN", "Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7"];
-    res.json(scheduleRows.recordset.flatMap((row) => {
-      const course = courseBySection.get(String(row.MaLHP));
-      if (
-        faculty &&
-        ![course?.MaKhoa, course?.TenKhoa].some(
-          (value) => String(value ?? "").trim().toLocaleLowerCase("vi-VN") === normalizedFaculty,
-        )
-      ) {
-        return [];
-      }
+    const weekdays = [
+      "CN",
+      "Thứ 2",
+      "Thứ 3",
+      "Thứ 4",
+      "Thứ 5",
+      "Thứ 6",
+      "Thứ 7",
+    ];
+    res.json(
+      scheduleRows.recordset.flatMap((row) => {
+        const course = courseBySection.get(String(row.MaLHP));
+        if (
+          faculty &&
+          ![course?.MaKhoa, course?.TenKhoa].some(
+            (value) =>
+              String(value ?? "")
+                .trim()
+                .toLocaleLowerCase("vi-VN") === normalizedFaculty,
+          )
+        ) {
+          return [];
+        }
 
-      const date = String(row.NgayCuThe ?? "").trim();
-      const weekday = date ? weekdays[new Date(`${date}T00:00:00.000Z`).getUTCDay()] : "";
-      const maLop = String(row.MaLop ?? "").trim();
-      return [{
-        id: String(row.MaLich),
-        courseCode: String(course?.MaMon ?? "").trim(),
-        courseName: String(course?.TenMonHoc ?? "").trim(),
-        faculty: String(course?.TenKhoa ?? course?.MaKhoa ?? "").trim(),
-        facultyCode: String(course?.MaKhoa ?? "").trim(),
-        class: String(classNames.get(maLop) || maLop || (row.MaLHP ? `LHP ${row.MaLHP}` : "")).trim(),
-        maLop,
-        maLhp: row.MaLHP == null ? undefined : Number(row.MaLHP),
-        teacher: String(teachersBySection.get(String(row.MaLHP)) ?? "").trim(),
-        day: weekday,
-        startTime: String(row.GioBatDau ?? "").trim(),
-        endTime: String(row.GioKetThuc ?? "").trim(),
-        shift: String(shiftNames.get(String(row.MaCa)) ?? "").trim(),
-        room: String(roomNames.get(String(row.MaPhong)) ?? row.MaPhong ?? "").trim(),
-        type: String(row.LoaiTiet ?? "")
-          .toLocaleLowerCase("vi-VN")
-          .includes("thực hành")
-          ? "TH"
-          : String(row.LoaiTiet ?? "")
+        const date = String(row.NgayCuThe ?? "").trim();
+        const weekday = date
+          ? weekdays[new Date(`${date}T00:00:00.000Z`).getUTCDay()]
+          : "";
+        const maLop = String(row.MaLop ?? "").trim();
+        return [
+          {
+            id: String(row.MaLich),
+            courseCode: String(course?.MaMon ?? "").trim(),
+            courseName: String(course?.TenMonHoc ?? "").trim(),
+            faculty: String(course?.TenKhoa ?? course?.MaKhoa ?? "").trim(),
+            facultyCode: String(course?.MaKhoa ?? "").trim(),
+            class: String(
+              classNames.get(maLop) ||
+                maLop ||
+                (row.MaLHP ? `LHP ${row.MaLHP}` : ""),
+            ).trim(),
+            maLop,
+            maLhp: row.MaLHP == null ? undefined : Number(row.MaLHP),
+            teacher: String(
+              teachersBySection.get(String(row.MaLHP)) ?? "",
+            ).trim(),
+            day: weekday,
+            startTime: String(row.GioBatDau ?? "").trim(),
+            endTime: String(row.GioKetThuc ?? "").trim(),
+            shift: String(shiftNames.get(String(row.MaCa)) ?? "").trim(),
+            room: String(
+              roomNames.get(String(row.MaPhong)) ?? row.MaPhong ?? "",
+            ).trim(),
+            type: String(row.LoaiTiet ?? "")
               .toLocaleLowerCase("vi-VN")
-              .includes("bài tập")
-            ? "BT"
-            : "LT",
-        semester: String(course?.TenHocKy || course?.MaHocKy || "").trim(),
-        date,
-      }];
-    }));
+              .includes("thực hành")
+              ? "TH"
+              : String(row.LoaiTiet ?? "")
+                    .toLocaleLowerCase("vi-VN")
+                    .includes("bài tập")
+                ? "BT"
+                : "LT",
+            semester: String(course?.TenHocKy || course?.MaHocKy || "").trim(),
+            date,
+          },
+        ];
+      }),
+    );
   } catch (error) {
     console.error("Lỗi GET /api/lichhoc:", error);
-    res.status(500).json({ success: false, message: "Không thể tải thời khóa biểu." });
+    res
+      .status(500)
+      .json({ success: false, message: "Không thể tải thời khóa biểu." });
   }
 });
 
 app.get("/api/lichhoc/lop-da-dang-ky", async (req, res) => {
-  const maMon = String(req.query.maMon ?? "").trim().toUpperCase();
+  const maMon = String(req.query.maMon ?? "")
+    .trim()
+    .toUpperCase();
   if (!maMon) {
     return res.status(400).json({
       success: false,
@@ -2531,8 +3064,7 @@ app.get("/api/lichhoc/lop-da-dang-ky", async (req, res) => {
 
   try {
     const pool = await poolPromise;
-    const result = await pool.request()
-      .input("MaMon", sql.Char(10), maMon)
+    const result = await pool.request().input("MaMon", sql.Char(10), maMon)
       .query(`
         SELECT DISTINCT
           lhp.MaLHP,
@@ -2553,14 +3085,16 @@ app.get("/api/lichhoc/lop-da-dang-ky", async (req, res) => {
         ORDER BY TenLop, MaLHP
       `);
     res.set("Cache-Control", "no-store");
-    res.json(result.recordset.map((row) => ({
-      maLhp: Number(row.MaLHP),
-      courseCode: String(row.MaMon).trim(),
-      courseName: String(row.TenMonHoc).trim(),
-      maLop: String(row.MaLop).trim(),
-      className: String(row.TenLop).trim(),
-      semester: String(row.TenHocKy || row.MaHocKy).trim(),
-    })));
+    res.json(
+      result.recordset.map((row) => ({
+        maLhp: Number(row.MaLHP),
+        courseCode: String(row.MaMon).trim(),
+        courseName: String(row.TenMonHoc).trim(),
+        maLop: String(row.MaLop).trim(),
+        className: String(row.TenLop).trim(),
+        semester: String(row.TenHocKy || row.MaHocKy).trim(),
+      })),
+    );
   } catch (error) {
     console.error("Lỗi GET /api/lichhoc/lop-da-dang-ky:", error);
     res.status(500).json({
@@ -2578,11 +3112,14 @@ app.post("/api/lichhoc", requireAdminSession(), async (req, res) => {
   const endTime = String(req.body?.GioKetThuc ?? "").trim();
   const room = String(req.body?.PhongHoc ?? "").trim();
   const requestedType = String(req.body?.LoaiTiet ?? "").trim();
-  const type = requestedType === "LT" || requestedType === "Lý Thuyết" || requestedType === "Lý thuyết"
-    ? "Lý Thuyết"
-    : requestedType === "TH" || requestedType === "Thực hành"
-      ? "Thực hành"
-      : "";
+  const type =
+    requestedType === "LT" ||
+    requestedType === "Lý Thuyết" ||
+    requestedType === "Lý thuyết"
+      ? "Lý Thuyết"
+      : requestedType === "TH" || requestedType === "Thực hành"
+        ? "Thực hành"
+        : "";
 
   if (
     !Number.isInteger(maLhp) ||
@@ -2603,15 +3140,15 @@ app.post("/api/lichhoc", requireAdminSession(), async (req, res) => {
 
   try {
     const pool = await poolPromise;
-    const result = await pool.request()
+    const result = await pool
+      .request()
       .input("MaLHP", sql.Int, maLhp)
       .input("MaLop", sql.Char(10), maLop)
       .input("NgayCuThe", sql.VarChar(10), date)
       .input("GioBatDau", sql.VarChar(5), startTime)
       .input("GioKetThuc", sql.VarChar(5), endTime)
       .input("MaPhong", sql.VarChar(20), room)
-      .input("LoaiTiet", sql.NVarChar(20), type)
-      .query(`
+      .input("LoaiTiet", sql.NVarChar(20), type).query(`
         IF TRY_CONVERT(date, @NgayCuThe, 23) IS NULL
           THROW 50001, 'Ngày học không hợp lệ.', 1;
         IF TRY_CONVERT(time, @GioBatDau) IS NULL
@@ -2680,9 +3217,10 @@ app.post("/api/lichhoc", requireAdminSession(), async (req, res) => {
     }
     res.status(500).json({
       success: false,
-      message: error.number >= 50001 && error.number <= 50006
-        ? error.message
-        : "Không thể lưu lịch học.",
+      message:
+        error.number >= 50001 && error.number <= 50006
+          ? error.message
+          : "Không thể lưu lịch học.",
     });
   }
 });
@@ -2698,7 +3236,8 @@ app.delete("/api/lichhoc/:id", requireAdminSession(), async (req, res) => {
 
   try {
     const pool = await poolPromise;
-    const result = await pool.request()
+    const result = await pool
+      .request()
       .input("MaLich", sql.Int, id)
       .query("DELETE FROM LICHHOC WHERE MaLich = @MaLich");
     if (result.rowsAffected[0] === 0) {
@@ -2730,13 +3269,18 @@ app.delete("/api/lichhoc/:id", requireAdminSession(), async (req, res) => {
 let examNoteSchemaPromise;
 async function ensureExamNoteSchema(pool) {
   if (!examNoteSchemaPromise) {
-    examNoteSchemaPromise = pool.request().query(`
+    examNoteSchemaPromise = pool
+      .request()
+      .query(
+        `
       IF COL_LENGTH(N'dbo.LICHTHI', N'GhiChu') IS NULL
         ALTER TABLE dbo.LICHTHI ADD GhiChu NVARCHAR(500) NULL;
-    `).catch((error) => {
-      examNoteSchemaPromise = null;
-      throw error;
-    });
+    `,
+      )
+      .catch((error) => {
+        examNoteSchemaPromise = null;
+        throw error;
+      });
   }
   await examNoteSchemaPromise;
 }
@@ -2744,7 +3288,10 @@ async function ensureExamNoteSchema(pool) {
 let courseSectionStatusSchemaPromise;
 async function ensureCourseSectionStatusSchema(pool) {
   if (!courseSectionStatusSchemaPromise) {
-    courseSectionStatusSchemaPromise = pool.request().query(`
+    courseSectionStatusSchemaPromise = pool
+      .request()
+      .query(
+        `
       BEGIN TRY
         BEGIN TRANSACTION;
 
@@ -2781,10 +3328,12 @@ async function ensureCourseSectionStatusSchema(pool) {
         IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
         THROW;
       END CATCH
-    `).catch((error) => {
-      courseSectionStatusSchemaPromise = null;
-      throw error;
-    });
+    `,
+      )
+      .catch((error) => {
+        courseSectionStatusSchemaPromise = null;
+        throw error;
+      });
   }
   await courseSectionStatusSchemaPromise;
 }
@@ -2796,16 +3345,19 @@ const examFormatFromDb = (value) => {
   return "tu_luan";
 };
 
-const examFormatToDb = (value) => ({
-  trac_nghiem: "Trắc nghiệm",
-  tu_luan: "Tự luận",
-  thuc_hanh: "Thực hành",
-})[String(value || "").trim()];
+const examFormatToDb = (value) =>
+  ({
+    trac_nghiem: "Trắc nghiệm",
+    tu_luan: "Tự luận",
+    thuc_hanh: "Thực hành",
+  })[String(value || "").trim()];
 
 const mapExamRow = (row) => {
   const date = String(row.NgayThi || "").slice(0, 10);
   const weekdays = ["CN", "Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7"];
-  const weekday = date ? weekdays[new Date(`${date}T00:00:00.000Z`).getUTCDay()] : "";
+  const weekday = date
+    ? weekdays[new Date(`${date}T00:00:00.000Z`).getUTCDay()]
+    : "";
   return {
     id: String(row.MaLichThi),
     maLhp: Number(row.MaLHP),
@@ -2864,31 +3416,40 @@ app.get("/api/admin/hoc-ky", requireAdminSession(), async (_req, res) => {
       ORDER BY NgayBatDau DESC, MaHocKy DESC
     `);
     res.set("Cache-Control", "no-store");
-    return res.json({ success: true, semesters: result.recordset.map(mapSemesterRow) });
+    return res.json({
+      success: true,
+      semesters: result.recordset.map(mapSemesterRow),
+    });
   } catch (error) {
     console.error("Lỗi GET /api/admin/hoc-ky:", error);
-    return res.status(500).json({ success: false, message: "Không thể tải danh sách học kỳ." });
+    return res
+      .status(500)
+      .json({ success: false, message: "Không thể tải danh sách học kỳ." });
   }
 });
 
 app.post("/api/admin/hoc-ky", requireAdminSession(), async (req, res) => {
-  const code = String(req.body?.code ?? "").trim().toUpperCase();
+  const code = String(req.body?.code ?? "")
+    .trim()
+    .toUpperCase();
   const input = validateSemesterInput(req.body);
   if (!/^[A-Z0-9_]{1,10}$/.test(code) || input.error) {
     return res.status(400).json({
       success: false,
-      message: input.error || "Mã học kỳ chỉ được gồm chữ in hoa, số, dấu gạch dưới và tối đa 10 ký tự.",
+      message:
+        input.error ||
+        "Mã học kỳ chỉ được gồm chữ in hoa, số, dấu gạch dưới và tối đa 10 ký tự.",
     });
   }
 
   try {
     const pool = await poolPromise;
-    const result = await pool.request()
+    const result = await pool
+      .request()
       .input("MaHocKy", sql.Char(10), code)
       .input("TenHocKy", sql.NVarChar(50), input.name)
       .input("NgayBatDau", sql.Date, input.startDate)
-      .input("NgayKetThuc", sql.Date, input.endDate)
-      .query(`
+      .input("NgayKetThuc", sql.Date, input.endDate).query(`
         INSERT INTO HOCKY (MaHocKy, TenHocKy, NgayBatDau, NgayKetThuc)
         VALUES (@MaHocKy, @TenHocKy, @NgayBatDau, @NgayKetThuc);
         SELECT RTRIM(MaHocKy) AS MaHocKy,
@@ -2897,18 +3458,26 @@ app.post("/api/admin/hoc-ky", requireAdminSession(), async (req, res) => {
           CONVERT(varchar(10), NgayKetThuc, 23) AS NgayKetThuc
         FROM HOCKY WHERE RTRIM(MaHocKy) = @MaHocKy;
       `);
-    return res.status(201).json({ success: true, semester: mapSemesterRow(result.recordset[0]) });
+    return res
+      .status(201)
+      .json({ success: true, semester: mapSemesterRow(result.recordset[0]) });
   } catch (error) {
     if (error.number === 2627 || error.number === 2601) {
-      return res.status(409).json({ success: false, message: "Mã học kỳ đã tồn tại." });
+      return res
+        .status(409)
+        .json({ success: false, message: "Mã học kỳ đã tồn tại." });
     }
     console.error("Lỗi POST /api/admin/hoc-ky:", error);
-    return res.status(500).json({ success: false, message: "Không thể thêm học kỳ." });
+    return res
+      .status(500)
+      .json({ success: false, message: "Không thể thêm học kỳ." });
   }
 });
 
 app.put("/api/admin/hoc-ky/:code", requireAdminSession(), async (req, res) => {
-  const code = String(req.params.code ?? "").trim().toUpperCase();
+  const code = String(req.params.code ?? "")
+    .trim()
+    .toUpperCase();
   const input = validateSemesterInput(req.body);
   if (!/^[A-Z0-9_]{1,10}$/.test(code) || input.error) {
     return res.status(400).json({
@@ -2919,41 +3488,56 @@ app.put("/api/admin/hoc-ky/:code", requireAdminSession(), async (req, res) => {
 
   try {
     const pool = await poolPromise;
-    const result = await pool.request()
+    const result = await pool
+      .request()
       .input("MaHocKy", sql.Char(10), code)
       .input("TenHocKy", sql.NVarChar(50), input.name)
       .input("NgayBatDau", sql.Date, input.startDate)
-      .input("NgayKetThuc", sql.Date, input.endDate)
-      .query(`
+      .input("NgayKetThuc", sql.Date, input.endDate).query(`
         UPDATE HOCKY
         SET TenHocKy = @TenHocKy, NgayBatDau = @NgayBatDau, NgayKetThuc = @NgayKetThuc
         WHERE RTRIM(MaHocKy) = @MaHocKy;
         SELECT @@ROWCOUNT AS affected;
       `);
     if (!Number(result.recordset[0]?.affected)) {
-      return res.status(404).json({ success: false, message: "Không tìm thấy học kỳ." });
+      return res
+        .status(404)
+        .json({ success: false, message: "Không tìm thấy học kỳ." });
     }
     return res.json({
       success: true,
-      semester: { code, name: input.name, startDate: input.startDate, endDate: input.endDate },
+      semester: {
+        code,
+        name: input.name,
+        startDate: input.startDate,
+        endDate: input.endDate,
+      },
     });
   } catch (error) {
     console.error("Lỗi PUT /api/admin/hoc-ky/:code:", error);
-    return res.status(500).json({ success: false, message: "Không thể cập nhật học kỳ." });
+    return res
+      .status(500)
+      .json({ success: false, message: "Không thể cập nhật học kỳ." });
   }
 });
 
-app.delete("/api/admin/hoc-ky/:code", requireAdminSession(), async (req, res) => {
-  const code = String(req.params.code ?? "").trim().toUpperCase();
-  if (!/^[A-Z0-9_]{1,10}$/.test(code)) {
-    return res.status(400).json({ success: false, message: "Mã học kỳ không hợp lệ." });
-  }
+app.delete(
+  "/api/admin/hoc-ky/:code",
+  requireAdminSession(),
+  async (req, res) => {
+    const code = String(req.params.code ?? "")
+      .trim()
+      .toUpperCase();
+    if (!/^[A-Z0-9_]{1,10}$/.test(code)) {
+      return res
+        .status(400)
+        .json({ success: false, message: "Mã học kỳ không hợp lệ." });
+    }
 
-  try {
-    const pool = await poolPromise;
-    const result = await pool.request()
-      .input("MaHocKy", sql.Char(10), code)
-      .query(`
+    try {
+      const pool = await poolPromise;
+      const result = await pool.request().input("MaHocKy", sql.Char(10), code)
+        .query(`
         IF EXISTS (
           SELECT 1 FROM LOPHOCPHAN WHERE RTRIM(MaHocKy) = @MaHocKy
         )
@@ -2964,21 +3548,26 @@ app.delete("/api/admin/hoc-ky/:code", requireAdminSession(), async (req, res) =>
           SELECT CAST(0 AS bit) AS inUse, @@ROWCOUNT AS affected;
         END
       `);
-    if (result.recordset[0]?.inUse) {
-      return res.status(409).json({
-        success: false,
-        message: "Không thể xóa học kỳ đang được lớp học phần sử dụng.",
-      });
+      if (result.recordset[0]?.inUse) {
+        return res.status(409).json({
+          success: false,
+          message: "Không thể xóa học kỳ đang được lớp học phần sử dụng.",
+        });
+      }
+      if (!Number(result.recordset[0]?.affected)) {
+        return res
+          .status(404)
+          .json({ success: false, message: "Không tìm thấy học kỳ." });
+      }
+      return res.json({ success: true, message: "Đã xóa học kỳ." });
+    } catch (error) {
+      console.error("Lỗi DELETE /api/admin/hoc-ky/:code:", error);
+      return res
+        .status(500)
+        .json({ success: false, message: "Không thể xóa học kỳ." });
     }
-    if (!Number(result.recordset[0]?.affected)) {
-      return res.status(404).json({ success: false, message: "Không tìm thấy học kỳ." });
-    }
-    return res.json({ success: true, message: "Đã xóa học kỳ." });
-  } catch (error) {
-    console.error("Lỗi DELETE /api/admin/hoc-ky/:code:", error);
-    return res.status(500).json({ success: false, message: "Không thể xóa học kỳ." });
-  }
-});
+  },
+);
 
 app.get("/api/lichthi", requireAdminSession(), async (_req, res) => {
   try {
@@ -3002,15 +3591,21 @@ app.get("/api/lichthi", requireAdminSession(), async (_req, res) => {
     res.json(result.recordset.map(mapExamRow));
   } catch (error) {
     console.error("Lỗi GET /api/lichthi:", error);
-    res.status(500).json({ success: false, message: "Không thể tải lịch thi." });
+    res
+      .status(500)
+      .json({ success: false, message: "Không thể tải lịch thi." });
   }
 });
 
 async function saveExam(req, res, updateId = null) {
   const maLhp = Number(req.body?.MaLHP ?? req.body?.maLhp);
   const date = String(req.body?.NgayThi ?? req.body?.date ?? "").trim();
-  const startTime = String(req.body?.GioBatDau ?? req.body?.startTime ?? "").trim();
-  const endTime = String(req.body?.GioKetThuc ?? req.body?.endTime ?? "").trim();
+  const startTime = String(
+    req.body?.GioBatDau ?? req.body?.startTime ?? "",
+  ).trim();
+  const endTime = String(
+    req.body?.GioKetThuc ?? req.body?.endTime ?? "",
+  ).trim();
   const timeToMinutes = (value) => {
     const match = value.match(/^(\d{1,2}):(\d{2})$/);
     return match ? Number(match[1]) * 60 + Number(match[2]) : NaN;
@@ -3019,25 +3614,40 @@ async function saveExam(req, res, updateId = null) {
   const format = examFormatToDb(req.body?.HinhThucThi ?? req.body?.format);
   const note = String(req.body?.GhiChu ?? req.body?.note ?? "").trim();
 
-  if (!Number.isInteger(maLhp) || maLhp < 1 || !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
-      !Number.isFinite(timeToMinutes(startTime)) || !Number.isFinite(timeToMinutes(endTime)) ||
-      timeToMinutes(startTime) >= timeToMinutes(endTime) || !room || !format || note.length > 500) {
-    return res.status(400).json({ success: false, message: "Vui lòng nhập đầy đủ lớp học phần, ngày, giờ, phòng và hình thức thi hợp lệ." });
+  if (
+    !Number.isInteger(maLhp) ||
+    maLhp < 1 ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+    !Number.isFinite(timeToMinutes(startTime)) ||
+    !Number.isFinite(timeToMinutes(endTime)) ||
+    timeToMinutes(startTime) >= timeToMinutes(endTime) ||
+    !room ||
+    !format ||
+    note.length > 500
+  ) {
+    return res.status(400).json({
+      success: false,
+      message:
+        "Vui lòng nhập đầy đủ lớp học phần, ngày, giờ, phòng và hình thức thi hợp lệ.",
+    });
   }
 
   try {
     const pool = await poolPromise;
     await ensureExamNoteSchema(pool);
-    const section = await pool.request()
+    const section = await pool
+      .request()
       .input("MaLHP", sql.Int, maLhp)
       .query(`SELECT MaLHP FROM LOPHOCPHAN WHERE MaLHP = @MaLHP`);
     if (!section.recordset.length) {
-      return res.status(404).json({ success: false, message: "Không tìm thấy lớp học phần." });
+      return res
+        .status(404)
+        .json({ success: false, message: "Không tìm thấy lớp học phần." });
     }
 
-    const roomResult = await pool.request()
-      .input("Room", sql.NVarChar(100), room)
-      .query(`
+    const roomResult = await pool
+      .request()
+      .input("Room", sql.NVarChar(100), room).query(`
         SELECT TOP 1 RTRIM(MaPhong) AS MaPhong
         FROM PHONGHOC
         WHERE (RTRIM(MaPhong) = @Room OR LTRIM(RTRIM(TenPhong)) = @Room)
@@ -3051,7 +3661,8 @@ async function saveExam(req, res, updateId = null) {
     }
     const maPhong = String(roomResult.recordset[0].MaPhong).trim();
 
-    const request = pool.request()
+    const request = pool
+      .request()
       .input("MaLHP", sql.Int, maLhp)
       .input("NgayThi", sql.Date, date)
       .input("GioBatDau", sql.Time, startTime)
@@ -3069,8 +3680,7 @@ async function saveExam(req, res, updateId = null) {
       `);
       examId = Number(inserted.recordset[0].MaLichThi);
     } else {
-      const updated = await request
-        .input("MaLichThi", sql.Int, updateId)
+      const updated = await request.input("MaLichThi", sql.Int, updateId)
         .query(`
           UPDATE LICHTHI
           SET MaLHP = @MaLHP, NgayThi = @NgayThi, GioBatDau = @GioBatDau,
@@ -3079,12 +3689,13 @@ async function saveExam(req, res, updateId = null) {
           WHERE MaLichThi = @MaLichThi
         `);
       if (!updated.rowsAffected[0]) {
-        return res.status(404).json({ success: false, message: "Không tìm thấy lịch thi." });
+        return res
+          .status(404)
+          .json({ success: false, message: "Không tìm thấy lịch thi." });
       }
     }
 
-    const result = await pool.request()
-      .input("MaLichThi", sql.Int, examId)
+    const result = await pool.request().input("MaLichThi", sql.Int, examId)
       .query(`
         SELECT lt.MaLichThi, lt.MaLHP,
           CONVERT(varchar(10), lt.NgayThi, 23) AS NgayThi,
@@ -3107,31 +3718,54 @@ async function saveExam(req, res, updateId = null) {
       title: updateId == null ? "Thêm lịch thi" : "Cập nhật lịch thi",
       content: `Đã ${updateId == null ? "tạo" : "cập nhật"} lịch thi môn ${String(savedExam.TenMonHoc).trim()} ngày ${savedExam.NgayThi} (${savedExam.GioBatDau}-${savedExam.GioKetThuc}) tại phòng ${String(savedExam.TenPhong || savedExam.MaPhong).trim()}.`,
     });
-    res.status(updateId == null ? 201 : 200).json({ success: true, exam: mapExamRow(savedExam) });
+    res
+      .status(updateId == null ? 201 : 200)
+      .json({ success: true, exam: mapExamRow(savedExam) });
   } catch (error) {
-    console.error(`Lỗi ${updateId == null ? "POST" : "PUT"} /api/lichthi:`, error);
+    console.error(
+      `Lỗi ${updateId == null ? "POST" : "PUT"} /api/lichthi:`,
+      error,
+    );
     if (error.number === 547) {
-      return res.status(400).json({ success: false, message: "Lớp học phần hoặc hình thức thi không hợp lệ." });
+      return res.status(400).json({
+        success: false,
+        message: "Lớp học phần hoặc hình thức thi không hợp lệ.",
+      });
     }
-    res.status(500).json({ success: false, message: "Không thể lưu lịch thi." });
+    res
+      .status(500)
+      .json({ success: false, message: "Không thể lưu lịch thi." });
   }
 }
 
-app.post("/api/lichthi", requireAdminSession(), (req, res) => saveExam(req, res));
+app.post("/api/lichthi", requireAdminSession(), (req, res) =>
+  saveExam(req, res),
+);
 app.put("/api/lichthi/:id", requireAdminSession(), (req, res) => {
   const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id < 1) return res.status(400).json({ success: false, message: "Mã lịch thi không hợp lệ." });
+  if (!Number.isInteger(id) || id < 1)
+    return res
+      .status(400)
+      .json({ success: false, message: "Mã lịch thi không hợp lệ." });
   return saveExam(req, res, id);
 });
 
 app.delete("/api/lichthi/:id", requireAdminSession(), async (req, res) => {
   const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id < 1) return res.status(400).json({ success: false, message: "Mã lịch thi không hợp lệ." });
+  if (!Number.isInteger(id) || id < 1)
+    return res
+      .status(400)
+      .json({ success: false, message: "Mã lịch thi không hợp lệ." });
   try {
     const pool = await poolPromise;
-    const result = await pool.request().input("MaLichThi", sql.Int, id)
+    const result = await pool
+      .request()
+      .input("MaLichThi", sql.Int, id)
       .query(`DELETE FROM LICHTHI WHERE MaLichThi = @MaLichThi`);
-    if (!result.rowsAffected[0]) return res.status(404).json({ success: false, message: "Không tìm thấy lịch thi." });
+    if (!result.rowsAffected[0])
+      return res
+        .status(404)
+        .json({ success: false, message: "Không tìm thấy lịch thi." });
     await recordAdminActivity(pool, {
       adminId: req.adminSession.id,
       type: "LichThi",
@@ -3141,14 +3775,14 @@ app.delete("/api/lichthi/:id", requireAdminSession(), async (req, res) => {
     res.json({ success: true, message: "Đã xóa lịch thi." });
   } catch (error) {
     console.error("Lỗi DELETE /api/lichthi:", error);
-    res.status(500).json({ success: false, message: "Không thể xóa lịch thi." });
+    res
+      .status(500)
+      .json({ success: false, message: "Không thể xóa lịch thi." });
   }
 });
 
 async function getCurrentFacultyOfficer(executor, maGV) {
-  const result = await executor
-    .request()
-    .input("MaGV", sql.Char(10), maGV)
+  const result = await executor.request().input("MaGV", sql.Char(10), maGV)
     .query(`
       SELECT TOP 1
         RTRIM(cvk.MaKhoa) AS MaKhoa,
@@ -3196,12 +3830,20 @@ app.get("/api/monhoc", async (req, res) => {
 
 app.post("/api/monhoc", async (req, res) => {
   try {
-    const code = String(req.body?.MaMon ?? "").trim().toUpperCase();
+    const code = String(req.body?.MaMon ?? "")
+      .trim()
+      .toUpperCase();
     const name = String(req.body?.TenMonHoc ?? "").trim();
     const credits = Number(req.body?.SoTinChi ?? 3);
     const facultyNameOrCode = String(req.body?.MaKhoa ?? "").trim();
 
-    if (!code || !name || !Number.isInteger(credits) || credits < 1 || credits > 6) {
+    if (
+      !code ||
+      !name ||
+      !Number.isInteger(credits) ||
+      credits < 1 ||
+      credits > 6
+    ) {
       return res.status(400).json({
         success: false,
         message: "Mã môn, tên môn và số tín chỉ từ 1 đến 6 là bắt buộc.",
@@ -3219,8 +3861,7 @@ app.post("/api/monhoc", async (req, res) => {
     if (facultyNameOrCode) {
       const faculty = await pool
         .request()
-        .input("Faculty", sql.NVarChar(100), facultyNameOrCode)
-        .query(`
+        .input("Faculty", sql.NVarChar(100), facultyNameOrCode).query(`
           SELECT TOP 1 RTRIM(MaKhoa) AS MaKhoa
           FROM KHOA
           WHERE RTRIM(MaKhoa) = @Faculty
@@ -3240,33 +3881,49 @@ app.post("/api/monhoc", async (req, res) => {
       .input("MaMon", sql.Char(10), code)
       .input("TenMonHoc", sql.NVarChar(150), name)
       .input("SoTinChi", sql.Int, credits)
-      .input("MaKhoa", sql.Char(10), facultyCode)
-      .query(`
+      .input("MaKhoa", sql.Char(10), facultyCode).query(`
         INSERT INTO MONHOC (MaMon, TenMonHoc, SoTinChi, MaKhoa)
         VALUES (@MaMon, @TenMonHoc, @SoTinChi, @MaKhoa)
       `);
 
-    res.status(201).json({ success: true, message: `Đã thêm môn học "${name}" thành công.` });
+    res.status(201).json({
+      success: true,
+      message: `Đã thêm môn học "${name}" thành công.`,
+    });
   } catch (error) {
     console.error("Lỗi POST /api/monhoc:", error);
     if (error.number === 2627 || error.number === 2601) {
-      return res.status(409).json({ success: false, message: "Mã môn học đã tồn tại." });
+      return res
+        .status(409)
+        .json({ success: false, message: "Mã môn học đã tồn tại." });
     }
     if (error.number === 547) {
-      return res.status(400).json({ success: false, message: "Khoa được chọn không hợp lệ." });
+      return res
+        .status(400)
+        .json({ success: false, message: "Khoa được chọn không hợp lệ." });
     }
-    res.status(500).json({ success: false, message: "Không thể thêm môn học." });
+    res
+      .status(500)
+      .json({ success: false, message: "Không thể thêm môn học." });
   }
 });
 
 app.put("/api/monhoc/:mamon", async (req, res) => {
   try {
-    const code = String(req.params.mamon ?? "").trim().toUpperCase();
+    const code = String(req.params.mamon ?? "")
+      .trim()
+      .toUpperCase();
     const name = String(req.body?.TenMonHoc ?? "").trim();
     const credits = Number(req.body?.SoTinChi ?? 3);
     const facultyNameOrCode = String(req.body?.MaKhoa ?? "").trim();
 
-    if (!code || !name || !Number.isInteger(credits) || credits < 1 || credits > 6) {
+    if (
+      !code ||
+      !name ||
+      !Number.isInteger(credits) ||
+      credits < 1 ||
+      credits > 6
+    ) {
       return res.status(400).json({
         success: false,
         message: "Tên môn và số tín chỉ từ 1 đến 6 là bắt buộc.",
@@ -3284,8 +3941,7 @@ app.put("/api/monhoc/:mamon", async (req, res) => {
     if (facultyNameOrCode) {
       const faculty = await pool
         .request()
-        .input("Faculty", sql.NVarChar(100), facultyNameOrCode)
-        .query(`
+        .input("Faculty", sql.NVarChar(100), facultyNameOrCode).query(`
           SELECT TOP 1 RTRIM(MaKhoa) AS MaKhoa
           FROM KHOA
           WHERE RTRIM(MaKhoa) = @Faculty
@@ -3305,8 +3961,7 @@ app.put("/api/monhoc/:mamon", async (req, res) => {
       .input("MaMon", sql.Char(10), code)
       .input("TenMonHoc", sql.NVarChar(150), name)
       .input("SoTinChi", sql.Int, credits)
-      .input("MaKhoa", sql.Char(10), facultyCode)
-      .query(`
+      .input("MaKhoa", sql.Char(10), facultyCode).query(`
         UPDATE MONHOC
         SET TenMonHoc = @TenMonHoc,
             SoTinChi = @SoTinChi,
@@ -3315,29 +3970,40 @@ app.put("/api/monhoc/:mamon", async (req, res) => {
       `);
 
     if (!result.rowsAffected[0]) {
-      return res.status(404).json({ success: false, message: "Không tìm thấy môn học." });
+      return res
+        .status(404)
+        .json({ success: false, message: "Không tìm thấy môn học." });
     }
-    res.json({ success: true, message: `Đã cập nhật môn học "${name}" thành công.` });
+    res.json({
+      success: true,
+      message: `Đã cập nhật môn học "${name}" thành công.`,
+    });
   } catch (error) {
     console.error("Lỗi PUT /api/monhoc/:mamon:", error);
     if (error.number === 547) {
-      return res.status(400).json({ success: false, message: "Khoa được chọn không hợp lệ." });
+      return res
+        .status(400)
+        .json({ success: false, message: "Khoa được chọn không hợp lệ." });
     }
-    res.status(500).json({ success: false, message: "Không thể cập nhật môn học." });
+    res
+      .status(500)
+      .json({ success: false, message: "Không thể cập nhật môn học." });
   }
 });
 
 app.delete("/api/monhoc/:mamon", async (req, res) => {
   try {
-    const code = String(req.params.mamon ?? "").trim().toUpperCase();
+    const code = String(req.params.mamon ?? "")
+      .trim()
+      .toUpperCase();
     if (!code || code.length > 10) {
-      return res.status(400).json({ success: false, message: "Mã môn học không hợp lệ." });
+      return res
+        .status(400)
+        .json({ success: false, message: "Mã môn học không hợp lệ." });
     }
 
     const pool = await poolPromise;
-    const sectionCount = await pool
-      .request()
-      .input("MaMon", sql.Char(10), code)
+    const sectionCount = await pool.request().input("MaMon", sql.Char(10), code)
       .query(`
         SELECT COUNT(*) AS Total
         FROM LOPHOCPHAN
@@ -3356,7 +4022,9 @@ app.delete("/api/monhoc/:mamon", async (req, res) => {
       .input("MaMon", sql.Char(10), code)
       .query(`DELETE FROM MONHOC WHERE RTRIM(MaMon) = @MaMon`);
     if (!result.rowsAffected[0]) {
-      return res.status(404).json({ success: false, message: "Không tìm thấy môn học." });
+      return res
+        .status(404)
+        .json({ success: false, message: "Không tìm thấy môn học." });
     }
     res.json({ success: true, message: "Đã xóa môn học thành công." });
   } catch (error) {
@@ -3394,12 +4062,14 @@ async function ensureSectionRoomColumn(pool) {
   if (!sectionRoomSchemaReady) {
     sectionRoomSchemaReady = pool
       .request()
-      .query(`
+      .query(
+        `
         IF COL_LENGTH(N'dbo.LOPHOCPHAN', N'PhongHoc') IS NULL
         BEGIN
           ALTER TABLE dbo.LOPHOCPHAN ADD PhongHoc NVARCHAR(20) NULL;
         END
-      `)
+      `,
+      )
       .catch((error) => {
         sectionRoomSchemaReady = null;
         throw error;
@@ -3467,7 +4137,9 @@ app.get("/api/lophocphan", async (req, res) => {
     );
   } catch (error) {
     console.error("Lỗi GET /api/lophocphan:", error);
-    res.status(500).json({ success: false, message: "Không thể tải lớp học phần." });
+    res
+      .status(500)
+      .json({ success: false, message: "Không thể tải lớp học phần." });
   }
 });
 
@@ -3481,8 +4153,7 @@ app.post(
     if (
       !["all", "faculty", "section"].includes(scope) ||
       (scope === "faculty" && (!faculty || faculty.length > 100)) ||
-      (scope === "section" &&
-        (!Number.isInteger(sectionId) || sectionId < 1))
+      (scope === "section" && (!Number.isInteger(sectionId) || sectionId < 1))
     ) {
       return res.status(400).json({
         success: false,
@@ -3500,9 +4171,11 @@ app.post(
       transactionStarted = true;
 
       if (scope === "faculty") {
-        const facultyExists = await new sql.Request(transaction)
-          .input("TenKhoa", sql.NVarChar(100), faculty)
-          .query(`
+        const facultyExists = await new sql.Request(transaction).input(
+          "TenKhoa",
+          sql.NVarChar(100),
+          faculty,
+        ).query(`
             SELECT TOP 1 1 AS ExistsFlag
             FROM KHOA
             WHERE LTRIM(RTRIM(TenKhoa)) = @TenKhoa
@@ -3519,7 +4192,11 @@ app.post(
 
       const update = new sql.Request(transaction)
         .input("Scope", sql.VarChar(10), scope)
-        .input("TenKhoa", sql.NVarChar(100), scope === "faculty" ? faculty : null)
+        .input(
+          "TenKhoa",
+          sql.NVarChar(100),
+          scope === "faculty" ? faculty : null,
+        )
         .input("MaLHP", sql.Int, scope === "section" ? sectionId : null);
       const result = await update.query(`
         UPDATE lhp
@@ -3572,7 +4249,10 @@ app.post(
         try {
           await transaction.rollback();
         } catch (rollbackError) {
-          console.error("Lỗi rollback đóng lớp học phần hàng loạt:", rollbackError);
+          console.error(
+            "Lỗi rollback đóng lớp học phần hàng loạt:",
+            rollbackError,
+          );
         }
       }
       console.error("Lỗi POST /api/lophocphan/dong-hang-loat:", error);
@@ -3590,7 +4270,9 @@ app.post("/api/lophocphan", async (req, res) => {
     const pool = await poolPromise;
     await ensureSectionRoomColumn(pool);
     transaction = new sql.Transaction(pool);
-    const maMon = String(req.body?.MaMon ?? "").trim().toUpperCase();
+    const maMon = String(req.body?.MaMon ?? "")
+      .trim()
+      .toUpperCase();
     const maHocKy = String(req.body?.MaHocKy ?? "").trim();
     const maxStudents = Number(req.body?.SoSVToiDa ?? 60);
     const room = String(req.body?.PhongHoc ?? "").trim();
@@ -3599,20 +4281,38 @@ app.post("/api/lophocphan", async (req, res) => {
       ? req.body.MaGVs.map((id) => String(id).trim()).filter(Boolean)
       : [];
 
-    if (!maMon || !maHocKy || !Number.isInteger(maxStudents) || maxStudents < 1 || note.length > 500) {
-      return res.status(400).json({ success: false, message: "Môn học, học kỳ, sĩ số tối đa hợp lệ và ghi chú tối đa 500 ký tự là bắt buộc." });
+    if (
+      !maMon ||
+      !maHocKy ||
+      !Number.isInteger(maxStudents) ||
+      maxStudents < 1 ||
+      note.length > 500
+    ) {
+      return res.status(400).json({
+        success: false,
+        message:
+          "Môn học, học kỳ, sĩ số tối đa hợp lệ và ghi chú tối đa 500 ký tự là bắt buộc.",
+      });
     }
     await transaction.begin();
     const request = new sql.Request(transaction);
-    const course = await request.input("MaMon", sql.Char(10), maMon).query(
-      `SELECT TOP 1 MaMon FROM MONHOC WHERE RTRIM(MaMon) = @MaMon`,
-    );
-    if (!course.recordset.length) throw Object.assign(new Error("Môn học không tồn tại."), { statusCode: 400 });
+    const course = await request
+      .input("MaMon", sql.Char(10), maMon)
+      .query(`SELECT TOP 1 MaMon FROM MONHOC WHERE RTRIM(MaMon) = @MaMon`);
+    if (!course.recordset.length)
+      throw Object.assign(new Error("Môn học không tồn tại."), {
+        statusCode: 400,
+      });
 
     const semester = await new sql.Request(transaction)
       .input("MaHocKy", sql.NVarChar(100), maHocKy)
-      .query(`SELECT TOP 1 MaHocKy FROM HOCKY WHERE RTRIM(MaHocKy) = @MaHocKy OR LTRIM(RTRIM(TenHocKy)) = @MaHocKy`);
-    if (!semester.recordset.length) throw Object.assign(new Error("Học kỳ không tồn tại."), { statusCode: 400 });
+      .query(
+        `SELECT TOP 1 MaHocKy FROM HOCKY WHERE RTRIM(MaHocKy) = @MaHocKy OR LTRIM(RTRIM(TenHocKy)) = @MaHocKy`,
+      );
+    if (!semester.recordset.length)
+      throw Object.assign(new Error("Học kỳ không tồn tại."), {
+        statusCode: 400,
+      });
     const dbMaHocKy = String(semester.recordset[0].MaHocKy).trim();
 
     const insert = await new sql.Request(transaction)
@@ -3621,8 +4321,7 @@ app.post("/api/lophocphan", async (req, res) => {
       .input("SoSVToiDa", sql.Int, maxStudents)
       .input("PhongHoc", sql.NVarChar(20), room || null)
       .input("GhiChu", sql.NVarChar(500), note || null)
-      .input("TrangThai", sql.NVarChar(20), "Đang mở")
-      .query(`
+      .input("TrangThai", sql.NVarChar(20), "Đang mở").query(`
         INSERT INTO LOPHOCPHAN (MaMon, MaHocKy, SoSVToiDa, PhongHoc, GhiChu, TrangThai)
         OUTPUT INSERTED.MaLHP
         VALUES (@MaMon, @MaHocKy, @SoSVToiDa, @PhongHoc, @GhiChu, @TrangThai)
@@ -3633,17 +4332,30 @@ app.post("/api/lophocphan", async (req, res) => {
       await new sql.Request(transaction)
         .input("MaLHP", sql.Int, maLhp)
         .input("MaGV", sql.Char(10), maGv)
-        .query(`INSERT INTO LOPHOCPHAN_GIANGVIEN (MaLHP, MaGV) VALUES (@MaLHP, @MaGV)`);
+        .query(
+          `INSERT INTO LOPHOCPHAN_GIANGVIEN (MaLHP, MaGV) VALUES (@MaLHP, @MaGV)`,
+        );
     }
     await transaction.commit();
-    res.status(201).json({ success: true, MaLHP: maLhp, message: "Mở lớp học phần thành công." });
+    res.status(201).json({
+      success: true,
+      MaLHP: maLhp,
+      message: "Mở lớp học phần thành công.",
+    });
   } catch (error) {
-    try { await transaction.rollback(); } catch {}
+    try {
+      await transaction.rollback();
+    } catch {}
     console.error("Lỗi POST /api/lophocphan:", error);
     if (error.statusCode === 400 || error.number === 547) {
-      return res.status(400).json({ success: false, message: error.message || "Dữ liệu lớp học phần không hợp lệ." });
+      return res.status(400).json({
+        success: false,
+        message: error.message || "Dữ liệu lớp học phần không hợp lệ.",
+      });
     }
-    res.status(500).json({ success: false, message: "Không thể mở lớp học phần." });
+    res
+      .status(500)
+      .json({ success: false, message: "Không thể mở lớp học phần." });
   }
 });
 
@@ -3654,7 +4366,9 @@ app.put("/api/lophocphan/:malhp", async (req, res) => {
     await ensureSectionRoomColumn(pool);
     transaction = new sql.Transaction(pool);
     const maLhp = Number(req.params.malhp);
-    const maMon = String(req.body?.MaMon ?? "").trim().toUpperCase();
+    const maMon = String(req.body?.MaMon ?? "")
+      .trim()
+      .toUpperCase();
     const maHocKy = String(req.body?.MaHocKy ?? "").trim();
     const maxStudents = Number(req.body?.SoSVToiDa ?? 60);
     const room = String(req.body?.PhongHoc ?? "").trim();
@@ -3670,31 +4384,60 @@ app.put("/api/lophocphan/:malhp", async (req, res) => {
       ? req.body.MaGVs.map((id) => String(id).trim()).filter(Boolean)
       : [];
 
-    if (!Number.isInteger(maLhp) || maLhp < 1 || !maMon || !maHocKy || !Number.isInteger(maxStudents) || maxStudents < 1 || note.length > 500 || status === undefined) {
-      return res.status(400).json({ success: false, message: "Dữ liệu lớp học phần không hợp lệ hoặc ghi chú vượt quá 500 ký tự." });
+    if (
+      !Number.isInteger(maLhp) ||
+      maLhp < 1 ||
+      !maMon ||
+      !maHocKy ||
+      !Number.isInteger(maxStudents) ||
+      maxStudents < 1 ||
+      note.length > 500 ||
+      status === undefined
+    ) {
+      return res.status(400).json({
+        success: false,
+        message:
+          "Dữ liệu lớp học phần không hợp lệ hoặc ghi chú vượt quá 500 ký tự.",
+      });
     }
 
     await transaction.begin();
-    const current = await new sql.Request(transaction)
-      .input("MaLHP", sql.Int, maLhp)
-      .query(`
+    const current = await new sql.Request(transaction).input(
+      "MaLHP",
+      sql.Int,
+      maLhp,
+    ).query(`
         SELECT SoSVToiDa,
           (SELECT COUNT(*) FROM DANGKYHOC WHERE MaLHP = @MaLHP) AS DaDangKy
         FROM LOPHOCPHAN WHERE MaLHP = @MaLHP
       `);
-    if (!current.recordset.length) throw Object.assign(new Error("Không tìm thấy lớp học phần."), { statusCode: 404 });
+    if (!current.recordset.length)
+      throw Object.assign(new Error("Không tìm thấy lớp học phần."), {
+        statusCode: 404,
+      });
     if (maxStudents < Number(current.recordset[0].DaDangKy || 0)) {
-      throw Object.assign(new Error("Sĩ số tối đa không được nhỏ hơn số sinh viên đã đăng ký."), { statusCode: 409 });
+      throw Object.assign(
+        new Error("Sĩ số tối đa không được nhỏ hơn số sinh viên đã đăng ký."),
+        { statusCode: 409 },
+      );
     }
 
     const course = await new sql.Request(transaction)
       .input("MaMon", sql.Char(10), maMon)
       .query(`SELECT TOP 1 MaMon FROM MONHOC WHERE RTRIM(MaMon) = @MaMon`);
-    if (!course.recordset.length) throw Object.assign(new Error("Môn học không tồn tại."), { statusCode: 400 });
+    if (!course.recordset.length)
+      throw Object.assign(new Error("Môn học không tồn tại."), {
+        statusCode: 400,
+      });
     const semester = await new sql.Request(transaction)
       .input("MaHocKy", sql.NVarChar(100), maHocKy)
-      .query(`SELECT TOP 1 MaHocKy FROM HOCKY WHERE RTRIM(MaHocKy) = @MaHocKy OR LTRIM(RTRIM(TenHocKy)) = @MaHocKy`);
-    if (!semester.recordset.length) throw Object.assign(new Error("Học kỳ không tồn tại."), { statusCode: 400 });
+      .query(
+        `SELECT TOP 1 MaHocKy FROM HOCKY WHERE RTRIM(MaHocKy) = @MaHocKy OR LTRIM(RTRIM(TenHocKy)) = @MaHocKy`,
+      );
+    if (!semester.recordset.length)
+      throw Object.assign(new Error("Học kỳ không tồn tại."), {
+        statusCode: 400,
+      });
     const dbMaHocKy = String(semester.recordset[0].MaHocKy).trim();
 
     await new sql.Request(transaction)
@@ -3704,45 +4447,77 @@ app.put("/api/lophocphan/:malhp", async (req, res) => {
       .input("SoSVToiDa", sql.Int, maxStudents)
       .input("PhongHoc", sql.NVarChar(20), room || null)
       .input("GhiChu", sql.NVarChar(500), note || null)
-      .input("TrangThai", sql.NVarChar(20), status)
-      .query(`
+      .input("TrangThai", sql.NVarChar(20), status).query(`
         UPDATE LOPHOCPHAN
         SET MaMon = @MaMon, MaHocKy = @MaHocKy,
         SoSVToiDa = @SoSVToiDa, PhongHoc = @PhongHoc,
         GhiChu = @GhiChu, TrangThai = COALESCE(@TrangThai, TrangThai)
         WHERE MaLHP = @MaLHP
       `);
-    await new sql.Request(transaction).input("MaLHP", sql.Int, maLhp).query(`DELETE FROM LOPHOCPHAN_GIANGVIEN WHERE MaLHP = @MaLHP`);
+    await new sql.Request(transaction)
+      .input("MaLHP", sql.Int, maLhp)
+      .query(`DELETE FROM LOPHOCPHAN_GIANGVIEN WHERE MaLHP = @MaLHP`);
     for (const maGv of teacherIds) {
       await new sql.Request(transaction)
         .input("MaLHP", sql.Int, maLhp)
         .input("MaGV", sql.Char(10), maGv)
-        .query(`INSERT INTO LOPHOCPHAN_GIANGVIEN (MaLHP, MaGV) VALUES (@MaLHP, @MaGV)`);
+        .query(
+          `INSERT INTO LOPHOCPHAN_GIANGVIEN (MaLHP, MaGV) VALUES (@MaLHP, @MaGV)`,
+        );
     }
     await transaction.commit();
     res.json({ success: true, message: "Cập nhật lớp học phần thành công." });
   } catch (error) {
-    try { await transaction.rollback(); } catch {}
+    try {
+      await transaction.rollback();
+    } catch {}
     console.error("Lỗi PUT /api/lophocphan:", error);
-    if (error.statusCode) return res.status(error.statusCode).json({ success: false, message: error.message });
-    if (error.number === 547) return res.status(400).json({ success: false, message: "Giảng viên được chọn không hợp lệ." });
-    res.status(500).json({ success: false, message: "Không thể cập nhật lớp học phần." });
+    if (error.statusCode)
+      return res
+        .status(error.statusCode)
+        .json({ success: false, message: error.message });
+    if (error.number === 547)
+      return res.status(400).json({
+        success: false,
+        message: "Giảng viên được chọn không hợp lệ.",
+      });
+    res
+      .status(500)
+      .json({ success: false, message: "Không thể cập nhật lớp học phần." });
   }
 });
 
 app.delete("/api/lophocphan/:malhp", async (req, res) => {
   try {
     const maLhp = Number(req.params.malhp);
-    if (!Number.isInteger(maLhp) || maLhp < 1) return res.status(400).json({ success: false, message: "Mã lớp học phần không hợp lệ." });
+    if (!Number.isInteger(maLhp) || maLhp < 1)
+      return res
+        .status(400)
+        .json({ success: false, message: "Mã lớp học phần không hợp lệ." });
     const pool = await poolPromise;
-    const registrations = await pool.request().input("MaLHP", sql.Int, maLhp).query(`SELECT COUNT(*) AS Total FROM DANGKYHOC WHERE MaLHP = @MaLHP`);
-    if (Number(registrations.recordset[0]?.Total || 0) > 0) return res.status(409).json({ success: false, message: "Không thể xóa lớp học phần đã có sinh viên đăng ký." });
-    const result = await pool.request().input("MaLHP", sql.Int, maLhp).query(`DELETE FROM LOPHOCPHAN WHERE MaLHP = @MaLHP`);
-    if (!result.rowsAffected[0]) return res.status(404).json({ success: false, message: "Không tìm thấy lớp học phần." });
+    const registrations = await pool
+      .request()
+      .input("MaLHP", sql.Int, maLhp)
+      .query(`SELECT COUNT(*) AS Total FROM DANGKYHOC WHERE MaLHP = @MaLHP`);
+    if (Number(registrations.recordset[0]?.Total || 0) > 0)
+      return res.status(409).json({
+        success: false,
+        message: "Không thể xóa lớp học phần đã có sinh viên đăng ký.",
+      });
+    const result = await pool
+      .request()
+      .input("MaLHP", sql.Int, maLhp)
+      .query(`DELETE FROM LOPHOCPHAN WHERE MaLHP = @MaLHP`);
+    if (!result.rowsAffected[0])
+      return res
+        .status(404)
+        .json({ success: false, message: "Không tìm thấy lớp học phần." });
     res.json({ success: true, message: "Xóa lớp học phần thành công." });
   } catch (error) {
     console.error("Lỗi DELETE /api/lophocphan:", error);
-    res.status(500).json({ success: false, message: "Không thể xóa lớp học phần." });
+    res
+      .status(500)
+      .json({ success: false, message: "Không thể xóa lớp học phần." });
   }
 });
 
@@ -4114,9 +4889,8 @@ app.delete("/api/lop/:malop", async (req, res) => {
 
     const pool = await poolPromise;
 
-    const check = await pool
-      .request()
-      .input("MaLop", sql.VarChar(10), maLop).query(`
+    const check = await pool.request().input("MaLop", sql.VarChar(10), maLop)
+      .query(`
         SELECT
           COUNT(DISTINCT sv.MSSV) AS SoSinhVien,
           COUNT(DISTINCT lh.MaLich) AS SoLichHoc
@@ -4191,9 +4965,7 @@ app.get("/api/sinhvien/:mssv/nhacnho", async (req, res) => {
 
   try {
     const pool = await poolPromise;
-    const result = await pool
-      .request()
-      .input("MSSV", sql.Char(10), mssv)
+    const result = await pool.request().input("MSSV", sql.Char(10), mssv)
       .query(`
         SELECT
           MaNhatKy AS id,
@@ -4237,11 +5009,11 @@ app.get("/api/admin/canhbao-hocvu", requireAdminSession(), async (req, res) => {
   const studentId = String(req.query?.mssv ?? "").trim();
   try {
     const pool = await poolPromise;
-    const result = await pool.request()
+    const result = await pool
+      .request()
       .input("NamHoc", sql.VarChar(9), yearStudy || null)
       .input("HocKy", sql.VarChar(10), termId || null)
-      .input("MSSV", sql.Char(10), studentId || null)
-      .query(`
+      .input("MSSV", sql.Char(10), studentId || null).query(`
         SELECT TOP (2000)
           c.MaCanhBao, RTRIM(c.MSSV) AS MSSV,
           COALESCE(NULLIF(LTRIM(RTRIM(sv.HoTen)), N''), LTRIM(RTRIM(CONCAT(sv.Ho, N' ', sv.TenLot, N' ', sv.Ten)))) AS HoTen,
@@ -4257,33 +5029,50 @@ app.get("/api/admin/canhbao-hocvu", requireAdminSession(), async (req, res) => {
     return res.json({ success: true, warnings: result.recordset });
   } catch (error) {
     console.error("Lỗi GET /api/admin/canhbao-hocvu:", error);
-    return res.status(500).json({ success: false, message: "Không thể tải danh sách cảnh báo học vụ." });
+    return res.status(500).json({
+      success: false,
+      message: "Không thể tải danh sách cảnh báo học vụ.",
+    });
   }
 });
 
-app.post("/api/admin/canhbao-hocvu", requireAdminSession(), async (req, res) => {
-  const studentId = String(req.body?.MSSV ?? "").trim();
-  const yearStudy = String(req.body?.NamHoc ?? "").trim();
-  const termId = String(req.body?.HocKy ?? "").trim();
-  const classId = String(req.body?.MaLopAPI ?? "").trim();
-  const level = Number(req.body?.MucDo);
-  const gpaRaw = req.body?.GPA;
-  const gpa = gpaRaw == null || gpaRaw === "" ? null : Number(gpaRaw);
-  const reason = String(req.body?.NguyenNhan ?? "").trim();
-  const source = String(req.body?.Nguon ?? "Admin").trim();
-  if (!studentId || studentId.length > 10 || !/^\d{4}-\d{4}$/.test(yearStudy) || !/^HK0[1-3]$/.test(termId) || ![1, 2, 3].includes(level) || !reason || reason.length > 1000 || !["HeThong", "Admin"].includes(source) || (gpa !== null && (!Number.isFinite(gpa) || gpa < 0 || gpa > 4))) {
-    return res.status(400).json({ success: false, message: "Thông tin cảnh báo không hợp lệ." });
-  }
-  let transaction;
-  try {
-    const pool = await poolPromise;
-    transaction = new sql.Transaction(pool);
-    await transaction.begin();
-    if (level > 1) {
-      const previousLevel = await new sql.Request(transaction)
-        .input("MSSV", sql.Char(10), studentId)
-        .input("RequiredLevel", sql.TinyInt, level - 1)
-        .query(`
+app.post(
+  "/api/admin/canhbao-hocvu",
+  requireAdminSession(),
+  async (req, res) => {
+    const studentId = String(req.body?.MSSV ?? "").trim();
+    const yearStudy = String(req.body?.NamHoc ?? "").trim();
+    const termId = String(req.body?.HocKy ?? "").trim();
+    const classId = String(req.body?.MaLopAPI ?? "").trim();
+    const level = Number(req.body?.MucDo);
+    const gpaRaw = req.body?.GPA;
+    const gpa = gpaRaw == null || gpaRaw === "" ? null : Number(gpaRaw);
+    const reason = String(req.body?.NguyenNhan ?? "").trim();
+    const source = String(req.body?.Nguon ?? "Admin").trim();
+    if (
+      !studentId ||
+      studentId.length > 10 ||
+      !/^\d{4}-\d{4}$/.test(yearStudy) ||
+      !/^HK0[1-3]$/.test(termId) ||
+      ![1, 2, 3].includes(level) ||
+      !reason ||
+      reason.length > 1000 ||
+      !["HeThong", "Admin"].includes(source) ||
+      (gpa !== null && (!Number.isFinite(gpa) || gpa < 0 || gpa > 4))
+    ) {
+      return res
+        .status(400)
+        .json({ success: false, message: "Thông tin cảnh báo không hợp lệ." });
+    }
+    let transaction;
+    try {
+      const pool = await poolPromise;
+      transaction = new sql.Transaction(pool);
+      await transaction.begin();
+      if (level > 1) {
+        const previousLevel = await new sql.Request(transaction)
+          .input("MSSV", sql.Char(10), studentId)
+          .input("RequiredLevel", sql.TinyInt, level - 1).query(`
           SELECT TOP (1) MaCanhBao
           FROM dbo.CANHBAO_HOCVU
           WHERE RTRIM(MSSV) = @MSSV
@@ -4291,24 +5080,23 @@ app.post("/api/admin/canhbao-hocvu", requireAdminSession(), async (req, res) => 
             AND TrangThaiXuLy <> 'improved'
           ORDER BY NgayCanhBao DESC, MaCanhBao DESC;
         `);
-      if (!previousLevel.recordset.length) {
-        await transaction.rollback();
-        return res.status(409).json({
-          success: false,
-          message: `Chỉ được xác nhận mức ${level} khi sinh viên đang có cảnh báo mức ${level - 1} chưa cải thiện.`,
-        });
+        if (!previousLevel.recordset.length) {
+          await transaction.rollback();
+          return res.status(409).json({
+            success: false,
+            message: `Chỉ được xác nhận mức ${level} khi sinh viên đang có cảnh báo mức ${level - 1} chưa cải thiện.`,
+          });
+        }
       }
-    }
-    const inserted = await new sql.Request(transaction)
-      .input("MSSV", sql.Char(10), studentId)
-      .input("NamHoc", sql.VarChar(9), yearStudy)
-      .input("HocKy", sql.VarChar(10), termId)
-      .input("MaLopAPI", sql.VarChar(20), classId || null)
-      .input("MucDo", sql.TinyInt, level)
-      .input("GPA", sql.Decimal(4, 2), gpa)
-      .input("NguyenNhan", sql.NVarChar(1000), reason)
-      .input("Nguon", sql.VarChar(20), source)
-      .query(`
+      const inserted = await new sql.Request(transaction)
+        .input("MSSV", sql.Char(10), studentId)
+        .input("NamHoc", sql.VarChar(9), yearStudy)
+        .input("HocKy", sql.VarChar(10), termId)
+        .input("MaLopAPI", sql.VarChar(20), classId || null)
+        .input("MucDo", sql.TinyInt, level)
+        .input("GPA", sql.Decimal(4, 2), gpa)
+        .input("NguyenNhan", sql.NVarChar(1000), reason)
+        .input("Nguon", sql.VarChar(20), source).query(`
         INSERT INTO dbo.CANHBAO_HOCVU
           (MSSV, NamHoc, HocKy, MaLopAPI, MucDo, GPA, NguyenNhan, Nguon)
         OUTPUT INSERTED.MaCanhBao, INSERTED.MSSV, INSERTED.NamHoc, INSERTED.HocKy,
@@ -4317,104 +5105,154 @@ app.post("/api/admin/canhbao-hocvu", requireAdminSession(), async (req, res) => 
           INSERTED.NgayCanhBao, INSERTED.NgayCapNhat
         VALUES (@MSSV, @NamHoc, @HocKy, @MaLopAPI, @MucDo, @GPA, @NguyenNhan, @Nguon);
       `);
-    const warning = inserted.recordset[0];
-    if (!warning) throw new Error("Không tạo được bản ghi cảnh báo.");
-    if (level === 3) {
-      const locked = await new sql.Request(transaction)
-        .input("MSSV", sql.Char(10), studentId)
-        .query(`UPDATE dbo.SINHVIEN SET TrangThai = N'Tạm khóa' WHERE RTRIM(MSSV) = @MSSV; SELECT @@ROWCOUNT AS affected;`);
-      if (!locked.recordset[0]?.affected) throw new Error("Không khóa được tài khoản sinh viên mức 3.");
-    }
-    await new sql.Request(transaction)
-      .input("MaCanhBao", sql.BigInt, warning.MaCanhBao)
-      .input("MaAdmin", sql.Int, source === "Admin" ? Number(req.adminSession.id) : null)
-      .input("TrangThaiXuLy", sql.VarChar(20), "pending")
-      .input("GhiChu", sql.NVarChar(2000), reason)
-      .query(`
+      const warning = inserted.recordset[0];
+      if (!warning) throw new Error("Không tạo được bản ghi cảnh báo.");
+      if (level === 3) {
+        const locked = await new sql.Request(transaction)
+          .input("MSSV", sql.Char(10), studentId)
+          .query(
+            `UPDATE dbo.SINHVIEN SET TrangThai = N'Tạm khóa' WHERE RTRIM(MSSV) = @MSSV; SELECT @@ROWCOUNT AS affected;`,
+          );
+        if (!locked.recordset[0]?.affected)
+          throw new Error("Không khóa được tài khoản sinh viên mức 3.");
+      }
+      await new sql.Request(transaction)
+        .input("MaCanhBao", sql.BigInt, warning.MaCanhBao)
+        .input(
+          "MaAdmin",
+          sql.Int,
+          source === "Admin" ? Number(req.adminSession.id) : null,
+        )
+        .input("TrangThaiXuLy", sql.VarChar(20), "pending")
+        .input("GhiChu", sql.NVarChar(2000), reason).query(`
         INSERT INTO dbo.CANHBAO_HOCVU_LICHSU (MaCanhBao, MaAdmin, TrangThaiXuLy, GhiChu)
         VALUES (@MaCanhBao, @MaAdmin, @TrangThaiXuLy, @GhiChu);
       `);
 
-    const noticeTitle = `Cảnh báo học vụ mức ${level}`;
-    const notice = await new sql.Request(transaction)
-      .input("TieuDe", sql.NVarChar(200), noticeTitle)
-      .input("NoiDung", sql.NVarChar(2000), reason)
-      .input("MaAdmin", sql.Int, source === "Admin" ? Number(req.adminSession.id) : null)
-      .input("NguoiGuiRole", sql.VarChar(20), source === "Admin" ? "Admin" : "HeThong")
-      .query(`
+      const noticeTitle = `Cảnh báo học vụ mức ${level}`;
+      const notice = await new sql.Request(transaction)
+        .input("TieuDe", sql.NVarChar(200), noticeTitle)
+        .input("NoiDung", sql.NVarChar(2000), reason)
+        .input(
+          "MaAdmin",
+          sql.Int,
+          source === "Admin" ? Number(req.adminSession.id) : null,
+        )
+        .input(
+          "NguoiGuiRole",
+          sql.VarChar(20),
+          source === "Admin" ? "Admin" : "HeThong",
+        ).query(`
         INSERT INTO dbo.THONGBAO (TieuDe, NoiDung, LoaiThongBao, NguoiGuiRole, MaAdminGui)
         OUTPUT INSERTED.MaThongBao AS MaThongBao
         VALUES (@TieuDe, @NoiDung, 'CanhBao', @NguoiGuiRole, @MaAdmin);
       `);
-    await new sql.Request(transaction)
-      .input("MaThongBao", sql.Int, notice.recordset[0].MaThongBao)
-      .input("MSSV", sql.Char(10), studentId)
-      .query(`INSERT INTO dbo.THONGBAO_NGUOINHAN (MaThongBao, MSSVNhan) VALUES (@MaThongBao, @MSSV);`);
-    await transaction.commit();
-    return res.status(201).json({ success: true, warning });
-  } catch (error) {
-    if (transaction) {
-      try { await transaction.rollback(); } catch (rollbackError) { console.error("Lỗi rollback tạo cảnh báo:", rollbackError); }
+      await new sql.Request(transaction)
+        .input("MaThongBao", sql.Int, notice.recordset[0].MaThongBao)
+        .input("MSSV", sql.Char(10), studentId)
+        .query(
+          `INSERT INTO dbo.THONGBAO_NGUOINHAN (MaThongBao, MSSVNhan) VALUES (@MaThongBao, @MSSV);`,
+        );
+      await transaction.commit();
+      return res.status(201).json({ success: true, warning });
+    } catch (error) {
+      if (transaction) {
+        try {
+          await transaction.rollback();
+        } catch (rollbackError) {
+          console.error("Lỗi rollback tạo cảnh báo:", rollbackError);
+        }
+      }
+      if (error.number === 2627 || error.number === 2601) {
+        return res.status(409).json({
+          success: false,
+          message: "Cảnh báo mức này đã được tạo cho sinh viên trong học kỳ.",
+        });
+      }
+      console.error("Lỗi POST /api/admin/canhbao-hocvu:", error);
+      return res
+        .status(500)
+        .json({ success: false, message: "Không thể lưu cảnh báo học vụ." });
     }
-    if (error.number === 2627 || error.number === 2601) {
-      return res.status(409).json({ success: false, message: "Cảnh báo mức này đã được tạo cho sinh viên trong học kỳ." });
-    }
-    console.error("Lỗi POST /api/admin/canhbao-hocvu:", error);
-    return res.status(500).json({ success: false, message: "Không thể lưu cảnh báo học vụ." });
-  }
-});
+  },
+);
 
-app.patch("/api/admin/canhbao-hocvu/:id/xu-ly", requireAdminSession(), async (req, res) => {
-  const warningId = Number(req.params.id);
-  const status = String(req.body?.TrangThaiXuLy ?? "").trim();
-  const note = String(req.body?.GhiChu ?? "").trim();
-  if (!Number.isInteger(warningId) || warningId < 1 || !["pending", "contacted", "supporting", "improved"].includes(status) || note.length > 2000) {
-    return res.status(400).json({ success: false, message: "Trạng thái hoặc ghi chú xử lý không hợp lệ." });
-  }
-  let transaction;
-  try {
-    const pool = await poolPromise;
-    transaction = new sql.Transaction(pool);
-    await transaction.begin();
-    const updated = await new sql.Request(transaction)
-      .input("MaCanhBao", sql.BigInt, warningId)
-      .input("TrangThaiXuLy", sql.VarChar(20), status)
-      .input("GhiChu", sql.NVarChar(2000), note || null)
-      .input("MaAdmin", sql.Int, Number(req.adminSession.id))
-      .query(`
+app.patch(
+  "/api/admin/canhbao-hocvu/:id/xu-ly",
+  requireAdminSession(),
+  async (req, res) => {
+    const warningId = Number(req.params.id);
+    const status = String(req.body?.TrangThaiXuLy ?? "").trim();
+    const note = String(req.body?.GhiChu ?? "").trim();
+    if (
+      !Number.isInteger(warningId) ||
+      warningId < 1 ||
+      !["pending", "contacted", "supporting", "improved"].includes(status) ||
+      note.length > 2000
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Trạng thái hoặc ghi chú xử lý không hợp lệ.",
+      });
+    }
+    let transaction;
+    try {
+      const pool = await poolPromise;
+      transaction = new sql.Transaction(pool);
+      await transaction.begin();
+      const updated = await new sql.Request(transaction)
+        .input("MaCanhBao", sql.BigInt, warningId)
+        .input("TrangThaiXuLy", sql.VarChar(20), status)
+        .input("GhiChu", sql.NVarChar(2000), note || null)
+        .input("MaAdmin", sql.Int, Number(req.adminSession.id)).query(`
         UPDATE dbo.CANHBAO_HOCVU
         SET TrangThaiXuLy = @TrangThaiXuLy, GhiChuXuLy = @GhiChu,
             MaAdminXuLy = @MaAdmin, NgayCapNhat = SYSDATETIME()
         WHERE MaCanhBao = @MaCanhBao;
         SELECT @@ROWCOUNT AS affected;
       `);
-    if (!updated.recordset[0]?.affected) {
-      await transaction.rollback();
-      return res.status(404).json({ success: false, message: "Không tìm thấy cảnh báo." });
+      if (!updated.recordset[0]?.affected) {
+        await transaction.rollback();
+        return res
+          .status(404)
+          .json({ success: false, message: "Không tìm thấy cảnh báo." });
+      }
+      await new sql.Request(transaction)
+        .input("MaCanhBao", sql.BigInt, warningId)
+        .input("MaAdmin", sql.Int, Number(req.adminSession.id))
+        .input("TrangThaiXuLy", sql.VarChar(20), status)
+        .input("GhiChu", sql.NVarChar(2000), note || null)
+        .query(
+          `INSERT INTO dbo.CANHBAO_HOCVU_LICHSU (MaCanhBao, MaAdmin, TrangThaiXuLy, GhiChu) VALUES (@MaCanhBao, @MaAdmin, @TrangThaiXuLy, @GhiChu);`,
+        );
+      await transaction.commit();
+      return res.json({ success: true, updatedAt: new Date().toISOString() });
+    } catch (error) {
+      if (transaction) {
+        try {
+          await transaction.rollback();
+        } catch (rollbackError) {
+          console.error("Lỗi rollback cập nhật cảnh báo:", rollbackError);
+        }
+      }
+      console.error("Lỗi PATCH /api/admin/canhbao-hocvu/:id/xu-ly:", error);
+      return res
+        .status(500)
+        .json({ success: false, message: "Không thể lưu xử lý cảnh báo." });
     }
-    await new sql.Request(transaction)
-      .input("MaCanhBao", sql.BigInt, warningId)
-      .input("MaAdmin", sql.Int, Number(req.adminSession.id))
-      .input("TrangThaiXuLy", sql.VarChar(20), status)
-      .input("GhiChu", sql.NVarChar(2000), note || null)
-      .query(`INSERT INTO dbo.CANHBAO_HOCVU_LICHSU (MaCanhBao, MaAdmin, TrangThaiXuLy, GhiChu) VALUES (@MaCanhBao, @MaAdmin, @TrangThaiXuLy, @GhiChu);`);
-    await transaction.commit();
-    return res.json({ success: true, updatedAt: new Date().toISOString() });
-  } catch (error) {
-    if (transaction) {
-      try { await transaction.rollback(); } catch (rollbackError) { console.error("Lỗi rollback cập nhật cảnh báo:", rollbackError); }
-    }
-    console.error("Lỗi PATCH /api/admin/canhbao-hocvu/:id/xu-ly:", error);
-    return res.status(500).json({ success: false, message: "Không thể lưu xử lý cảnh báo." });
-  }
-});
+  },
+);
 
 app.get("/api/sinhvien/:mssv/canhbao-hocvu", async (req, res) => {
   const studentId = String(req.params.mssv ?? "").trim();
-  if (!studentId || studentId.length > 10) return res.status(400).json({ success: false, message: "Mã sinh viên không hợp lệ." });
+  if (!studentId || studentId.length > 10)
+    return res
+      .status(400)
+      .json({ success: false, message: "Mã sinh viên không hợp lệ." });
   try {
     const pool = await poolPromise;
-    const result = await pool.request().input("MSSV", sql.Char(10), studentId).query(`
+    const result = await pool.request().input("MSSV", sql.Char(10), studentId)
+      .query(`
       SELECT MaCanhBao, RTRIM(MSSV) AS MSSV, NamHoc, HocKy, MaLopAPI, MucDo, GPA,
         NguyenNhan, TrangThaiXuLy, GhiChuXuLy, NgayCanhBao, NgayCapNhat
       FROM dbo.CANHBAO_HOCVU
@@ -4425,63 +5263,134 @@ app.get("/api/sinhvien/:mssv/canhbao-hocvu", async (req, res) => {
     return res.json({ success: true, warnings: result.recordset });
   } catch (error) {
     console.error("Lỗi GET /api/sinhvien/:mssv/canhbao-hocvu:", error);
-    return res.status(500).json({ success: false, message: "Không thể tải cảnh báo học vụ." });
+    return res
+      .status(500)
+      .json({ success: false, message: "Không thể tải cảnh báo học vụ." });
   }
 });
 
-app.post("/api/admin/thongbao/sinhvien", requireAdminSession(), async (req, res) => {
-  const title = String(req.body?.TieuDe ?? "").trim();
-  const content = String(req.body?.NoiDung ?? "").trim();
-  const type = String(req.body?.LoaiThongBao ?? "ThongBao").trim();
-  const hasRecipientTarget = Object.prototype.hasOwnProperty.call(req.body ?? {}, "MSSV");
-  const recipientId = req.body?.MSSV == null ? "" : String(req.body.MSSV).trim();
-  if (!title || title.length > 200 || !content || content.length > 2000 || !["ThongBao", "CanhBao"].includes(type) || recipientId.length > 10 || (hasRecipientTarget && !recipientId)) {
-    return res.status(400).json({ success: false, message: "Tiêu đề, nội dung, người nhận hoặc loại thông báo không hợp lệ." });
-  }
+app.get(
+  "/api/admin/thongbao/nguoi-nhan",
+  requireAdminSession(),
+  async (_req, res) => {
+    try {
+      const pool = await poolPromise;
+      const result = await pool.request().query(`
+        SELECT
+          RTRIM(MSSV) AS MSSV,
+          COALESCE(
+            NULLIF(LTRIM(RTRIM(HoTen)), N''),
+            LTRIM(RTRIM(CONCAT(Ho, N' ', TenLot, N' ', Ten)))
+          ) AS HoTen,
+          LTRIM(RTRIM(Email)) AS Email,
+          LTRIM(RTRIM(TrangThai)) AS TrangThai
+        FROM dbo.SINHVIEN
+        ORDER BY HoTen, MSSV;
+      `);
+      res.set("Cache-Control", "no-store");
+      return res.json({ success: true, students: result.recordset });
+    } catch (error) {
+      console.error("Lỗi GET /api/admin/thongbao/nguoi-nhan:", error);
+      return res.status(500).json({
+        success: false,
+        message: "Không thể tải danh sách sinh viên từ DB.",
+      });
+    }
+  },
+);
 
-  let transaction;
-  try {
-    const pool = await poolPromise;
-    transaction = new sql.Transaction(pool);
-    await transaction.begin();
-    const inserted = await new sql.Request(transaction)
-      .input("TieuDe", sql.NVarChar(200), title)
-      .input("NoiDung", sql.NVarChar(2000), content)
-      .input("LoaiThongBao", sql.VarChar(30), type)
-      .input("MaAdmin", sql.Int, Number(req.adminSession.id))
-      .query(`
+app.post(
+  "/api/admin/thongbao/sinhvien",
+  requireAdminSession(),
+  async (req, res) => {
+    const title = String(req.body?.TieuDe ?? "").trim();
+    const content = String(req.body?.NoiDung ?? "").trim();
+    const type = String(req.body?.LoaiThongBao ?? "ThongBao").trim();
+    const hasRecipientTarget = Object.prototype.hasOwnProperty.call(
+      req.body ?? {},
+      "MSSV",
+    );
+    const recipientId =
+      req.body?.MSSV == null ? "" : String(req.body.MSSV).trim();
+    if (
+      !title ||
+      title.length > 200 ||
+      !content ||
+      content.length > 2000 ||
+      !["ThongBao", "CanhBao"].includes(type) ||
+      recipientId.length > 10 ||
+      (hasRecipientTarget && !recipientId)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message:
+          "Tiêu đề, nội dung, người nhận hoặc loại thông báo không hợp lệ.",
+      });
+    }
+
+    let transaction;
+    try {
+      const pool = await poolPromise;
+      transaction = new sql.Transaction(pool);
+      await transaction.begin();
+      const inserted = await new sql.Request(transaction)
+        .input("TieuDe", sql.NVarChar(200), title)
+        .input("NoiDung", sql.NVarChar(2000), content)
+        .input("LoaiThongBao", sql.VarChar(30), type)
+        .input("MaAdmin", sql.Int, Number(req.adminSession.id)).query(`
         INSERT INTO THONGBAO (TieuDe, NoiDung, LoaiThongBao, NguoiGuiRole, MaAdminGui)
         OUTPUT INSERTED.MaThongBao AS id, INSERTED.NgayTao AS createdAt
         VALUES (@TieuDe, @NoiDung, @LoaiThongBao, 'Admin', @MaAdmin);
       `);
-    const notificationId = Number(inserted.recordset[0]?.id);
-    if (!Number.isInteger(notificationId) || notificationId <= 0) throw new Error("Không tạo được thông báo.");
+      const notificationId = Number(inserted.recordset[0]?.id);
+      if (!Number.isInteger(notificationId) || notificationId <= 0)
+        throw new Error("Không tạo được thông báo.");
 
-    const recipients = await new sql.Request(transaction)
-      .input("MaThongBao", sql.Int, notificationId)
-      .input("MSSV", sql.Char(10), recipientId || null)
-      .query(`
+      const recipients = await new sql.Request(transaction)
+        .input("MaThongBao", sql.Int, notificationId)
+        .input("MSSV", sql.Char(10), recipientId || null).query(`
         INSERT INTO THONGBAO_NGUOINHAN (MaThongBao, MSSVNhan)
         SELECT @MaThongBao, sv.MSSV
         FROM SINHVIEN sv
         WHERE @MSSV IS NULL OR RTRIM(sv.MSSV) = @MSSV;
         SELECT @@ROWCOUNT AS recipientCount;
       `);
-    const recipientCount = Number(recipients.recordset[0]?.recipientCount ?? 0);
-    if (recipientCount === 0) {
-      await transaction.rollback();
-      return res.status(409).json({ success: false, message: recipientId ? "Sinh viên này chưa có tài khoản trong DB nên chưa thể nhận thông báo." : "Chưa có sinh viên nào để nhận thông báo." });
+      const recipientCount = Number(
+        recipients.recordset[0]?.recipientCount ?? 0,
+      );
+      if (recipientCount === 0) {
+        await transaction.rollback();
+        return res.status(409).json({
+          success: false,
+          message: recipientId
+            ? "Sinh viên này chưa có tài khoản trong DB nên chưa thể nhận thông báo."
+            : "Chưa có sinh viên nào để nhận thông báo.",
+        });
+      }
+      await transaction.commit();
+      return res.status(201).json({
+        success: true,
+        id: notificationId,
+        recipientCount,
+        recipientMssv: recipientId || null,
+        createdAt: inserted.recordset[0].createdAt,
+      });
+    } catch (error) {
+      if (transaction) {
+        try {
+          await transaction.rollback();
+        } catch (rollbackError) {
+          console.error("Lỗi rollback gửi thông báo:", rollbackError);
+        }
+      }
+      console.error("Lỗi POST /api/admin/thongbao/sinhvien:", error);
+      return res.status(500).json({
+        success: false,
+        message: "Không thể gửi thông báo sinh viên.",
+      });
     }
-    await transaction.commit();
-    return res.status(201).json({ success: true, id: notificationId, recipientCount, recipientMssv: recipientId || null, createdAt: inserted.recordset[0].createdAt });
-  } catch (error) {
-    if (transaction) {
-      try { await transaction.rollback(); } catch (rollbackError) { console.error("Lỗi rollback gửi thông báo:", rollbackError); }
-    }
-    console.error("Lỗi POST /api/admin/thongbao/sinhvien:", error);
-    return res.status(500).json({ success: false, message: "Không thể gửi thông báo sinh viên." });
-  }
-});
+  },
+);
 
 app.get("/api/sinhvien/:mssv/thongbao", async (req, res) => {
   const mssv = String(req.params.mssv ?? "").trim();
@@ -4494,10 +5403,8 @@ app.get("/api/sinhvien/:mssv/thongbao", async (req, res) => {
 
   try {
     const pool = await poolPromise;
-    const [activityResult, directResult] = await Promise.all([pool
-      .request()
-      .input("MSSV", sql.Char(10), mssv)
-      .query(`
+    const [activityResult, directResult] = await Promise.all([
+      pool.request().input("MSSV", sql.Char(10), mssv).query(`
         SELECT TOP (50)
           MaNhatKy AS id,
           LoaiHoatDong AS type,
@@ -4509,10 +5416,8 @@ app.get("/api/sinhvien/:mssv/thongbao", async (req, res) => {
         WHERE RTRIM(MSSV) = @MSSV
           AND LoaiHoatDong IN ('Diem', 'CanhBao', 'LichHoc', 'LichThi', 'SinhVien')
         ORDER BY NgayTao DESC, MaNhatKy DESC;
-      `), pool
-      .request()
-      .input("MSSV", sql.Char(10), mssv)
-      .query(`
+      `),
+      pool.request().input("MSSV", sql.Char(10), mssv).query(`
         SELECT TOP (50)
           n.MaNguoiNhan AS id,
           tb.LoaiThongBao AS type,
@@ -4524,7 +5429,8 @@ app.get("/api/sinhvien/:mssv/thongbao", async (req, res) => {
         INNER JOIN THONGBAO tb ON tb.MaThongBao = n.MaThongBao
         WHERE RTRIM(n.MSSVNhan) = @MSSV
         ORDER BY tb.NgayTao DESC, n.MaNguoiNhan DESC;
-      `)]);
+      `),
+    ]);
 
     const notifications = [
       ...activityResult.recordset.map((row) => ({
@@ -4535,7 +5441,12 @@ app.get("/api/sinhvien/:mssv/thongbao", async (req, res) => {
         message: String(row.message ?? "").trim(),
         isRead: Boolean(row.isRead),
         createdAt: row.createdAt,
-        target: row.type === "Diem" ? "grades" : row.type === "CanhBao" ? "warnings" : "study",
+        target:
+          row.type === "Diem"
+            ? "grades"
+            : row.type === "CanhBao"
+              ? "warnings"
+              : "study",
       })),
       ...directResult.recordset.map((row) => ({
         id: Number(row.id),
@@ -4547,7 +5458,12 @@ app.get("/api/sinhvien/:mssv/thongbao", async (req, res) => {
         createdAt: row.createdAt,
         target: String(row.type ?? "") === "CanhBao" ? "warnings" : "study",
       })),
-    ].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()).slice(0, 50);
+    ]
+      .sort(
+        (a, b) =>
+          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+      )
+      .slice(0, 50);
 
     res.set("Cache-Control", "no-store");
     return res.json({
@@ -4575,9 +5491,7 @@ app.patch("/api/sinhvien/:mssv/thongbao/doc-tat-ca", async (req, res) => {
 
   try {
     const pool = await poolPromise;
-    const result = await pool
-      .request()
-      .input("MSSV", sql.Char(10), mssv)
+    const result = await pool.request().input("MSSV", sql.Char(10), mssv)
       .query(`
         DECLARE @ActivityCount INT = 0;
         DECLARE @DirectCount INT = 0;
@@ -4661,55 +5575,92 @@ app.patch("/api/sinhvien/:mssv/thongbao/:id/doc", async (req, res) => {
   }
 });
 
-app.patch("/api/sinhvien/:mssv/trangthai", requireAdminSession(), async (req, res) => {
-  try {
-    const mssv = req.params.mssv.trim();
-    const trangThai = String(req.body?.TrangThai ?? "").trim();
-    const allowed = ["Hoạt động", "Cảnh báo"];
+app.patch(
+  "/api/sinhvien/:mssv/trangthai",
+  requireAdminSession(),
+  async (req, res) => {
+    try {
+      const mssv = req.params.mssv.trim();
+      const trangThai = String(req.body?.TrangThai ?? "").trim();
+      const allowed = ["Hoạt động", "Cảnh báo"];
 
-    if (!allowed.includes(trangThai)) {
-      return res.status(400).json({
-        success: false,
-        message: "Trạng thái không hợp lệ.",
-      });
-    }
+      if (!allowed.includes(trangThai)) {
+        return res.status(400).json({
+          success: false,
+          message: "Trạng thái không hợp lệ.",
+        });
+      }
 
-    const pool = await poolPromise;
-    const result = await pool
-      .request()
-      .input("MSSV", sql.Char(10), mssv)
-      .input("TrangThai", sql.NVarChar(20), trangThai)
-      .query(`
+      const pool = await poolPromise;
+      const result = await pool
+        .request()
+        .input("MSSV", sql.Char(10), mssv)
+        .input("TrangThai", sql.NVarChar(20), trangThai).query(`
         UPDATE SINHVIEN
         SET TrangThai = @TrangThai
         WHERE RTRIM(MSSV) = @MSSV;
         SELECT @@ROWCOUNT AS affected;
       `);
 
-    if (!result.recordset[0]?.affected) {
-      return res.status(404).json({
+      if (!result.recordset[0]?.affected) {
+        return res.status(404).json({
+          success: false,
+          message: "Không tìm thấy sinh viên.",
+        });
+      }
+
+      await recordAdminActivity(pool, {
+        adminId: req.adminSession.id,
+        studentId: mssv,
+        type: "SinhVien",
+        title: "Cập nhật trạng thái sinh viên",
+        content: `Đã chuyển trạng thái sinh viên ${mssv} thành ${trangThai}.`,
+      });
+
+      return res.json({ success: true, MSSV: mssv, TrangThai: trangThai });
+    } catch (err) {
+      console.error("❌ Lỗi PATCH trạng thái sinh viên:", err);
+      return res.status(500).json({
         success: false,
-        message: "Không tìm thấy sinh viên.",
+        message: "Không thể cập nhật trạng thái sinh viên.",
       });
     }
+  },
+);
 
-    await recordAdminActivity(pool, {
-      adminId: req.adminSession.id,
-      studentId: mssv,
-      type: "SinhVien",
-      title: "Cập nhật trạng thái sinh viên",
-      content: `Đã chuyển trạng thái sinh viên ${mssv} thành ${trangThai}.`,
-    });
+// app.get("/api/academia/lop", (req, res) => {
+//   res.json({
+//     success: true,
+//     data: ACADEMIC_CLASS_IDS.map((classCode) => ({
+//       id: classCode,
+//       name: classCode,
+//     })),
+//   });
+// });
 
-    return res.json({ success: true, MSSV: mssv, TrangThai: trangThai });
-  } catch (err) {
-    console.error("❌ Lỗi PATCH trạng thái sinh viên:", err);
-    return res.status(500).json({
-      success: false,
-      message: "Không thể cập nhật trạng thái sinh viên.",
-    });
-  }
-});
+// app.get("/api/laysinhvien", async (req, res) => {
+//   try {
+//     const malop = req.query.id;
+//     const response = await fetch(DLU_STUDENT_API_URL, {
+//       method: "POST",
+//       headers: {
+//         "Content-Type": "application/json",
+//         "X-API-KEY": DLU_STUDENT_API_KEY,
+//       },
+//       body: JSON.stringify({ Id: malop }),
+//     });
+
+//     const kq = await response.json();
+
+//     if (!response.ok) {
+//       return res.status(502).json({ success: false });
+//     }
+
+//     res.json({ success: true, data: kq.body });
+//   } catch {
+//     return res.status(502).json({ success: false });
+//   }
+// });
 
 // Gửi cảnh báo mới — mức độ tự tăng dần theo lịch sử hiện có (1 -> 2 -> 3)
 // 9. KHỞI ĐỘNG SERVER

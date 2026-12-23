@@ -274,17 +274,90 @@ function StudentAnnouncementsPage({ students, initialStudent }: { students: Stud
   const [studentQuery, setStudentQuery] = useState(initialStudent ? `${initialStudent.name} · ${initialStudent.id}` : "");
   const [selectedStudentId, setSelectedStudentId] = useState(initialStudent?.id.trim() ?? "");
   const [sending, setSending] = useState(false);
+  const [recipientLoading, setRecipientLoading] = useState(true);
+  const [recipientError, setRecipientError] = useState("");
+  const [databaseRecipients, setDatabaseRecipients] = useState<StudentAccount[]>([]);
   const [feedback, setFeedback] = useState<{ kind: "success" | "error"; text: string } | null>(null);
-  const recipientStudents = initialStudent && !students.some((student) => student.id.trim() === initialStudent.id.trim())
-    ? [initialStudent, ...students]
-    : students;
+  useEffect(() => {
+    setRecipientMode(initialStudent ? "individual" : "all");
+    setStudentQuery(initialStudent ? `${initialStudent.name} · ${initialStudent.id.trim()}` : "");
+    setSelectedStudentId(initialStudent?.id.trim() ?? "");
+    setFeedback(null);
+  }, [initialStudent]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const loadRecipients = async () => {
+      setRecipientLoading(true);
+      setRecipientError("");
+      try {
+        const response = await fetch(`http://${window.location.hostname}:5000/api/admin/thongbao/nguoi-nhan`, {
+          cache: "no-store",
+          headers: adminAuthHeaders(),
+          signal: controller.signal,
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok || result.success !== true || !Array.isArray(result.students)) {
+          throw new Error(result.message || `Không tải được danh sách người nhận (HTTP ${response.status}).`);
+        }
+        const knownStudents = new Map(students.map((student) => [student.id.trim(), student]));
+        if (initialStudent) knownStudents.set(initialStudent.id.trim(), initialStudent);
+        const recipients = result.students.map((row: any): StudentAccount => {
+          const id = String(row.MSSV ?? "").trim();
+          const known = knownStudents.get(id);
+          const status = String(row.TrangThai ?? "").trim();
+          const statusMap: Record<string, StudentAccount["status"]> = {
+            "Hoạt động": "active",
+            "Cảnh báo": "warning",
+            "Tạm khóa": "suspended",
+            "Đình chỉ": "suspended",
+            "Bảo lưu": "reserved",
+            "Tốt nghiệp": "graduated",
+            "Thôi học": "dropout",
+          };
+          return {
+            id,
+            name: String(row.HoTen ?? known?.name ?? id).trim(),
+            email: String(row.Email ?? known?.email ?? "").trim(),
+            password: "",
+            gender: known?.gender ?? "Nam",
+            dateOfBirth: known?.dateOfBirth ?? "",
+            major: known?.major ?? "",
+            faculty: known?.faculty ?? "",
+            year: known?.year ?? 1,
+            gpa: known?.gpa ?? 0,
+            hasGradedCourses: known?.hasGradedCourses ?? false,
+            credits: known?.credits ?? 0,
+            attendance: known?.attendance ?? 0,
+            class: known?.class ?? "",
+            status: statusMap[status] ?? known?.status ?? "active",
+            createdAt: known?.createdAt ?? "",
+          };
+        }).filter((student: StudentAccount) => student.id);
+        setDatabaseRecipients(recipients);
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        setRecipientError(error instanceof Error ? error.message : "Không thể tải danh sách người nhận từ DB.");
+        setDatabaseRecipients([]);
+      } finally {
+        if (!controller.signal.aborted) setRecipientLoading(false);
+      }
+    };
+    void loadRecipients();
+    return () => controller.abort();
+  }, [initialStudent, students]);
+
+  const recipientStudents = databaseRecipients;
   const selectedStudent = recipientStudents.find((student) => student.id.trim() === selectedStudentId);
-  const selectedStudentHasAccount = students.some((student) => student.id.trim() === selectedStudentId);
+  const selectedStudentHasAccount = Boolean(selectedStudent);
   const matchingStudents = recipientStudents
     .filter((student) => {
-      const query = studentQuery.trim().toLocaleLowerCase("vi-VN");
-      return !query || [student.name, student.id, student.email, student.class]
-        .some((value) => String(value ?? "").toLocaleLowerCase("vi-VN").includes(query));
+      const queryWords = studentQuery.trim().toLocaleLowerCase("vi-VN").split(/[\s·,]+/).filter(Boolean);
+      if (!queryWords.length) return true;
+      const searchableText = [student.name, student.id, student.email, student.class]
+        .map((value) => String(value ?? "").toLocaleLowerCase("vi-VN"))
+        .join(" ");
+      return queryWords.every((word) => searchableText.includes(word));
     })
     .slice(0, 8);
 
@@ -346,7 +419,7 @@ function StudentAnnouncementsPage({ students, initialStudent }: { students: Stud
           </div>
 
           {recipientMode === "all" ? (
-            <div className="ad-recipient-summary"><span className="ad-recipient-summary-icon"><Icon path="M5 12h14m-7-7 7 7-7 7" size={17} /></span><span><strong>Toàn bộ sinh viên</strong><small>Thông báo sẽ xuất hiện trong hộp thư của tất cả sinh viên đang có trong hệ thống.</small></span><b>{students.length} SV</b></div>
+            <div className="ad-recipient-summary"><span className="ad-recipient-summary-icon"><Icon path="M5 12h14m-7-7 7 7-7 7" size={17} /></span><span><strong>Toàn bộ sinh viên</strong><small>Thông báo sẽ xuất hiện trong hộp thư của tất cả sinh viên đang có trong hệ thống.</small></span><b>{recipientLoading ? "…" : `${recipientStudents.length} SV`}</b></div>
           ) : (
             <div className="ad-student-picker">
               <label htmlFor="announcement-student-search">Tìm sinh viên</label>
@@ -354,11 +427,10 @@ function StudentAnnouncementsPage({ students, initialStudent }: { students: Stud
               {selectedStudent ? (
                 <>
                   <div className="ad-selected-student"><span className="ad-selected-avatar">{selectedStudent.name.trim().charAt(0).toLocaleUpperCase("vi-VN") || "S"}</span><span><strong>{selectedStudent.name}</strong><small>{selectedStudent.id} · {selectedStudent.class || "Chưa có lớp"}</small></span><button type="button" aria-label="Bỏ chọn sinh viên" onClick={() => { setSelectedStudentId(""); setStudentQuery(""); }}><Icon path="M18 6 6 18M6 6l12 12" size={17} /></button></div>
-                  {!selectedStudentHasAccount && <div className="ad-student-account-hint" role="status">Sinh viên này có trong API đào tạo nhưng chưa có tài khoản trong DB, nên hiện chưa thể nhận thông báo trong hệ thống.</div>}
                 </>
               ) : (
                 <div className="ad-student-results" role="listbox" aria-label="Kết quả tìm sinh viên">
-                  {matchingStudents.length ? matchingStudents.map((student) => <button type="button" role="option" aria-selected="false" key={student.id} onClick={() => { setSelectedStudentId(student.id.trim()); setStudentQuery(`${student.name} · ${student.id}`); }}><span className="ad-student-result-avatar">{student.name.trim().charAt(0).toLocaleUpperCase("vi-VN") || "S"}</span><span><strong>{student.name}</strong><small>{student.id} · {student.class || "Chưa có lớp"}</small></span><Icon path="M9 18l6-6-6-6" size={17} /></button>) : <p>Không tìm thấy sinh viên phù hợp.</p>}
+                  {recipientLoading ? <p>Đang tải danh sách sinh viên từ DB…</p> : recipientError ? <p>{recipientError}</p> : matchingStudents.length ? matchingStudents.map((student) => <button type="button" role="option" aria-selected="false" key={student.id} onClick={() => { setSelectedStudentId(student.id.trim()); setStudentQuery(`${student.name} · ${student.id}`); }}><span className="ad-student-result-avatar">{student.name.trim().charAt(0).toLocaleUpperCase("vi-VN") || "S"}</span><span><strong>{student.name}</strong><small>{student.id} · {student.class || "Chưa có lớp"}</small></span><Icon path="M9 18l6-6-6-6" size={17} /></button>) : <p>Không tìm thấy sinh viên trong DB.</p>}
                 </div>
               )}
               <small className="ad-field-hint">Thông báo chỉ được gửi đến MSSV đã chọn.</small>
@@ -1590,7 +1662,9 @@ function AcademicWarningsPage({
             const id = String(row.StudentID ?? "").trim();
             const cohort = Number(/ITK(\d{2})/.exec(String(row.ClassStudentID ?? ""))?.[1] ?? 0);
             const yearLevel = cohort ? Math.max(1, Math.min(4, 50 - cohort)) : 0;
-            const gpa = Number(row.AverageGatherScore4);
+            const rawGpa = row.AverageGatherScore4;
+            if (rawGpa == null || String(rawGpa).trim() === "") return [];
+            const gpa = Number(rawGpa);
             const threshold = yearLevel <= 2 ? 1.4 : 1.8;
             if (!id || !Number.isFinite(gpa) || !yearLevel || gpa >= threshold) return [];
             return [{ id, classId: String(row.ClassStudentID || ""), gpa, threshold, yearLevel }];
@@ -1962,6 +2036,7 @@ function AcademicWarningsPage({
   const issuedStudents = warningStudents.filter(
     (student) =>
       student.status !== "graduated" &&
+      student.hasGradedCourses !== false &&
       getCurrentLevel(student) >= 1,
   );
 
@@ -2422,9 +2497,9 @@ function AcademicWarningsPage({
                     </td>
                     <td>
                       <span
-                        className={`ad-score ${student.gpa < 2.5 ? "bad" : "ok"}`}
+                        className={`ad-score ${student.hasGradedCourses === false ? "" : student.gpa < 2.5 ? "bad" : "ok"}`}
                       >
-                        {student.gpa.toFixed(2)}
+                        {student.hasGradedCourses === false ? "—" : student.gpa.toFixed(2)}
                       </span>
                       {!student.hasGradedCourses && <small className="ad-warning-no-score">chưa có điểm</small>}
                     </td>
@@ -2508,13 +2583,37 @@ function AcademicWarningsPage({
           }}
           onClick={() => setWarningMenu(null)}
         >
-          {getCurrentLevel(warningMenu.student) < 3 && (getCurrentLevel(warningMenu.student) === 0 || getProposedLevel(warningMenu.student) > 0) && (
+          {getCurrentLevel(warningMenu.student) === 0 && (
             <button
               className="ad-warning-context-action warning"
               style={{ color: "#d97706" }}
               onClick={() => void openWarningForm(warningMenu.student)}
             >
-              <span>⚠️</span> {getProposedLevel(warningMenu.student) === 3 ? "Duyệt mức 3 · khóa" : getProposedLevel(warningMenu.student) === 2 ? "Xác nhận mức 2" : `Cảnh báo mức ${getCurrentLevel(warningMenu.student) + 1}`}
+              <span>⚠️</span> Gửi cảnh báo mức 1
+            </button>
+          )}
+
+          {getCurrentLevel(warningMenu.student) === 1 && (
+            <button
+              className="ad-warning-context-action warning"
+              style={{ color: "#c2410c" }}
+              disabled={getProposedLevel(warningMenu.student) !== 2}
+              title={getProposedLevel(warningMenu.student) === 2 ? "Xác nhận và gửi cảnh báo mức 2" : "Chưa đủ điều kiện theo dữ liệu học tập để đề xuất mức 2"}
+              onClick={() => void openWarningForm(warningMenu.student)}
+            >
+              <span>⚠️</span> Gửi cảnh báo mức 2
+            </button>
+          )}
+
+          {getCurrentLevel(warningMenu.student) === 2 && (
+            <button
+              className="ad-warning-context-action warning"
+              style={{ color: "#b91c1c" }}
+              disabled={getProposedLevel(warningMenu.student) !== 3}
+              title={getProposedLevel(warningMenu.student) === 3 ? "Xác nhận mức 3, khóa tài khoản và gửi thông báo" : "Chưa đủ điều kiện theo dữ liệu học tập để đề xuất mức 3"}
+              onClick={() => void openWarningForm(warningMenu.student)}
+            >
+              <span>🔒</span> Gửi cảnh báo mức 3 · khóa tài khoản
             </button>
           )}
 
@@ -2679,7 +2778,7 @@ function AcademicWarningsPage({
                   {
                     level: 1,
                     title: "Cảnh báo tự động theo GPA",
-                    desc: "Khi GPA tích lũy dưới ngưỡng năm học; cảnh báo được lưu trên trình duyệt này.",
+                    desc: "Khi GPA tích lũy dưới ngưỡng năm học; cảnh báo được lưu trong SQL Server và gửi đến sinh viên.",
                   },
                   {
                     level: 2,
@@ -2689,7 +2788,7 @@ function AcademicWarningsPage({
                   {
                     level: 3,
                     title: "Đề xuất khóa tài khoản",
-                    desc: "Admin xác nhận. Khi cảnh báo không dùng DB, thao tác chỉ được lưu trên trình duyệt.",
+                    desc: "Admin xác nhận; hệ thống lưu cảnh báo, khóa tài khoản sinh viên và gửi thông báo.",
                   },
                 ].map((row) => {
                   const isActive = nextWarningLevel === row.level;
